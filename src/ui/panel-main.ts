@@ -10,6 +10,7 @@ import { initCommitBox } from './commit-box.ts'
 import { conflictsDialog, initConflictsDialog } from './conflicts.dialog.ts'
 import { initDetails, renderDetailsEmpty } from './details.view.ts'
 import { $, $$, applyIcons, readPref } from './dom.utils.ts'
+import { initTooltips } from './tooltip.ts'
 import { initLayout, setTab } from './layout.ts'
 import { gotoCommit, initLog, selectRow } from './log.view.ts'
 import { state } from './panel.store.ts'
@@ -94,6 +95,7 @@ const init = async (): Promise<void> => {
   state.lastPickedId = readPref<string | null>(PREF_KEYS.lastPicked, null)
   state.stashesOpen = readPref(PREF_KEYS.stashesOpen, true)
   applyIcons()
+  initTooltips()
   initLayout()
   initLog()
   initDetails()

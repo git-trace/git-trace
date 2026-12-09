@@ -3,6 +3,7 @@
 import type { Blame, BlameStub, DiffQuery, FileCommit } from '#src/shared/git.types.ts'
 import { blameHtml, historyHtml, isUncommitted } from './blame-render.ts'
 import { $, $$, applyIcons, closest, icon } from './dom.utils.ts'
+import { initTooltips } from './tooltip.ts'
 import { esc } from './format.utils.ts'
 import { copyText, toastError } from './overlay.ts'
 import { errorText, request } from './request.service.ts'
@@ -224,6 +225,7 @@ const onAction = async (a: string): Promise<void> => {
 
 const init = async (): Promise<void> => {
   applyIcons()
+  initTooltips()
   const doc = await orca.document?.get()
   const parsed = doc?.content.kind === 'text' ? parseStub(doc.content.text) : null
   if (!parsed) return message('Not a blame file. Open blame from the Git Trace panel.')

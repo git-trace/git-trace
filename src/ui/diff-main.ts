@@ -3,6 +3,7 @@
 import type { DiffStub } from '#src/shared/git.types.ts'
 import { openBlameTab } from './blame-tab.service.ts'
 import { $, $$, applyIcons, closest, icon } from './dom.utils.ts'
+import { initTooltips } from './tooltip.ts'
 import { diffMessage, statsHtml } from './diff.view.ts'
 import { showFileDiff } from './image-diff.ts'
 import { esc } from './format.utils.ts'
@@ -72,6 +73,7 @@ const openFileTab = (mode: 'blame' | 'history'): void => {
 
 const init = async (): Promise<void> => {
   applyIcons()
+  initTooltips()
   const doc = await orca.document?.get()
   const parsed = doc?.content.kind === 'text' ? parseStub(doc.content.text) : null
   if (!parsed)

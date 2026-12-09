@@ -223,3 +223,29 @@
     opacity: 1;
   }
 }
+
+/* Tooltip bubble (tooltip.ts): shown in place of the browser's title tooltip. */
+.c-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 80;
+  max-width: 320px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--orca-popover, var(--bg));
+  color: var(--orca-popover-foreground, var(--fg));
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.28);
+  font: 12px/1.4 var(--orca-font-sans, system-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s var(--ease);
+  &.is-on {
+    opacity: 1;
+    visibility: visible;
+  }
+}

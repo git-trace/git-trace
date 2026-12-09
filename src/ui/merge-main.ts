@@ -2,6 +2,7 @@
 // worker, and shows the three-way editor, a whole-file choice, or what happened to the conflict.
 import type { ConflictData, ConflictInfo, MergeStub } from '#src/shared/git.types.ts'
 import { $, applyIcons, closest } from './dom.utils.ts'
+import { initTooltips } from './tooltip.ts'
 import { esc, plural } from './format.utils.ts'
 import type { MergeSide } from './merge-model.ts'
 import { mountMergeEditor } from './merge-editor.ts'
@@ -159,6 +160,7 @@ const watchRepo = (): void => {
 
 const init = async (): Promise<void> => {
   applyIcons()
+  initTooltips()
   $('#state').addEventListener('click', (e) => void onState(e))
   const doc = await orca.document?.get()
   const parsed = doc?.content.kind === 'text' ? parseStub(doc.content.text) : null
