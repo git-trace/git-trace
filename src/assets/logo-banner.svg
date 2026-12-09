@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 240" width="880" height="240" fill="none">
+  <defs>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="880" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141B24" />
+      <stop offset="100%" stop-color="#0B0F14" />
+    </linearGradient>
+
+    <linearGradient id="cardBorder" x1="0" y1="0" x2="880" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#333C4A" />
+      <stop offset="50%" stop-color="#1F2733" />
+      <stop offset="100%" stop-color="#2C3544" />
+    </linearGradient>
+
+    <radialGradient id="bannerGlow" cx="124" cy="120" r="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#58A6FF" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#3FB950" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0B0F14" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="bTraceGrad" x1="88" y1="162" x2="160" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#388BFD" />
+      <stop offset="50%" stop-color="#58A6FF" />
+      <stop offset="100%" stop-color="#3FB950" />
+    </linearGradient>
+
+    <filter id="bNodeGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="4" y="4" width="872" height="232" rx="32" fill="url(#cardBg)" stroke="url(#cardBorder)" stroke-width="2" />
+
+  <!-- Ambient glow -->
+  <circle cx="124" cy="120" r="110" fill="url(#bannerGlow)" />
+
+  <!-- Icon badge frame -->
+  <rect x="40" y="36" width="168" height="168" rx="38" fill="#0D1219" stroke="#252E3B" stroke-width="2" />
+
+  <!-- S-Trace mark centered at (124, 120) -->
+  <path
+    d="M 101 162 H 156 A 21 21 0 0 0 156 120 H 134"
+    stroke="url(#bTraceGrad)"
+    stroke-width="9"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 114 120 H 92 A 21 21 0 0 1 92 78 H 147"
+    stroke="url(#bTraceGrad)"
+    stroke-width="9"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 101 162 H 156 A 21 21 0 0 0 156 120 H 92 A 21 21 0 0 1 92 78 H 147"
+    stroke="#E6EDF3"
+    stroke-opacity="0.28"
+    stroke-width="1.5"
+    stroke-linecap="round"
+  />
+
+  <circle cx="88" cy="162" r="13" fill="#0D1117" stroke="#4493F8" stroke-width="7.5" />
+  <circle cx="160" cy="78" r="13" fill="#0D1117" stroke="#3FB950" stroke-width="7.5" />
+
+  <g filter="url(#bNodeGlow)">
+    <circle cx="124" cy="120" r="15" stroke="#58A6FF" stroke-opacity="0.35" stroke-width="1.5" />
+    <circle cx="124" cy="120" r="9" fill="#0D1117" stroke="#58A6FF" stroke-width="4.5" />
+    <circle cx="124" cy="120" r="3.8" fill="#E6EDF3" />
+  </g>
+
+  <!-- Wordmark -->
+  <text
+    x="248"
+    y="118"
+    font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    font-size="64"
+    font-weight="700"
+    letter-spacing="-1.5"
+    fill="#F0F6FC"
+  >Git <tspan fill="#58A6FF">Trace</tspan></text>
+
+  <!-- Tagline -->
+  <text
+    x="251"
+    y="158"
+    font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    font-size="18"
+    font-weight="500"
+    letter-spacing="1.6"
+    fill="#8B949E"
+  >FAST GIT PANEL &amp; MERGE EDITOR FOR ORCA</text>
+
+  <!-- Minimalist pill badge on the right -->
+  <rect x="742" y="96" width="90" height="32" rx="16" fill="#161F2C" stroke="#2D3B4E" stroke-width="1.5" />
+  <circle cx="762" cy="112" r="4" fill="#3FB950" />
+  <text
+    x="774"
+    y="117"
+    font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, monospace"
+    font-size="13"
+    font-weight="600"
+    fill="#C9D1D9"
+  >ORCA</text>
+</svg>
