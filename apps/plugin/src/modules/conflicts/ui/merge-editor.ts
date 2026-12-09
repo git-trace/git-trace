@@ -1,25 +1,21 @@
-// The three-way merge editor: Yours · Result · Theirs in columns that scroll together, » « to take a
-// side, × to ignore it, typing in the Result, F7 to the next conflict and Ctrl/Cmd+Z to undo a decision.
+// The three-way merge editor view: Yours, Result and Theirs in columns that scroll together, » « to take
+// a side, × to skip it, typing in the Result, F7 to jump between open changes, Ctrl/Cmd+Z to undo a
+// decision and Ctrl/Cmd+Enter to save. State lives in the session; this file paints it and wires events.
 import type { ConflictData } from '#src/modules/conflicts/conflicts.types.ts'
 import { $, $$, closest } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import {
-  applyNonConflicting,
-  buildRegions,
-  counts,
-  createMerge,
   hasConflictMarkers,
-  ignore,
-  isResolved,
+  mergedText,
+  remaining,
+  seekOpen,
+  skipSide,
+  useOneSided,
+  useSide,
   type Merge,
   type MergeSide,
-  nextOpen,
-  type RegionState,
-  resultText,
-  setManual,
-  splitLines,
-  take,
 } from './merge-model.ts'
+import { createMergeSession } from './merge-session.ts'
 import {
   gutterCellHtml,
   gutterColumnHtml,
@@ -46,166 +42,194 @@ export type MergeEditorHost = {
   ) => Promise<string | null>
 }
 
-type Snapshot = { regions: Merge['regions']; state: RegionState[] }
+const option = (value: string, label: string, hint: string) => ({ value, label, hint })
+
+/** Column names in screen order: Yours, its gutter, Result, Theirs' gutter, Theirs. */
+const COLUMNS = ['ours', 'gl', 'result', 'gr', 'theirs'] as const
+type Column = (typeof COLUMNS)[number]
+
+const paintCell = (m: Merge, column: Column, i: number): string => {
+  switch (column) {
+    case 'ours':
+    case 'theirs':
+      return sideCellHtml(m, i, column)
+    case 'result':
+      return resultCellHtml(m, i)
+    case 'gl':
+      return gutterCellHtml(m, i, 'ours')
+    case 'gr':
+      return gutterCellHtml(m, i, 'theirs')
+  }
+}
 
 export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: MergeEditorHost) => {
-  let m = createMerge(buildRegions(data.base ?? '', data.ours ?? '', data.theirs ?? ''))
-  const eol = /\r\n/.test(data.ours ?? '') ? '\r\n' : '\n'
-  const initial = resultText(m)
-  const history: Snapshot[] = []
+  const session = createMergeSession(data)
   let cursor = -1
-  let typing = -1
 
-  const col = (name: string): HTMLElement => $(`[data-col="${name}"]`, root)
+  const column = (name: Column): HTMLElement => $(`[data-col="${name}"]`, root)
   const scrollers = (): HTMLElement[] => $$('[data-col]', root)
 
-  const snapshot = (): void => {
-    history.push(structuredClone({ regions: m.regions, state: m.state }))
-    if (history.length > 200) history.shift()
+  const showNumbers = (): void => {
+    const numbers = resultNumbers(session.current())
+    $$('[data-col="result"] .p-merge_no', root).forEach((gutter, i) => {
+      gutter.textContent = numbers[i]
+    })
   }
 
-  const renumber = (): void => {
-    const nums = resultNumbers(m)
-    $$('[data-col="result"] .p-merge_no', root).forEach((el, i) => (el.textContent = nums[i]))
-  }
-
-  const updateCount = (): void => {
-    const c = counts(m)
-    const parts = [c.conflicts ? `${plural(c.conflicts, 'conflict')} left` : 'No conflicts left']
-    if (c.changes) parts.push(plural(c.changes, 'change'))
-    const el = $('.js-count', root)
-    el.textContent = parts.join(' · ')
-    el.classList.toggle('is-ok', !c.conflicts && !c.changes)
-    $<HTMLButtonElement>('[data-m="nonConflicting"]', root).disabled = !c.changes
-  }
-
-  const renderAll = (): void => {
-    const tops = scrollers().map((s) => [s.scrollTop, s.scrollLeft])
-    col('ours').innerHTML = sideColumnHtml(m, 'ours')
-    col('gl').innerHTML = gutterColumnHtml(m, 'ours')
-    col('result').innerHTML = resultColumnHtml(m)
-    col('gr').innerHTML = gutterColumnHtml(m, 'theirs')
-    col('theirs').innerHTML = sideColumnHtml(m, 'theirs')
-    scrollers().forEach((s, k) => ([s.scrollTop, s.scrollLeft] = tops[k] ?? [0, 0]))
-    renumber()
-    markCursor()
-    updateCount()
-  }
-
-  /** Redraws region i in every column; the Result cell is kept while it holds the caret. */
-  const renderRegion = (i: number, keepResult = false): void => {
-    const h = `${regionLines(m, i) * MERGE_LH}px`
-    const cls = regionClass(m, i)
-    const fresh = document.createElement('div')
-    for (const name of ['ours', 'gl', 'result', 'gr', 'theirs']) {
-      const old = col(name).querySelector<HTMLElement>(`:scope > [data-i="${i}"]`)
-      if (!old) continue
-      if (name === 'result' && keepResult) {
-        old.className = `p-merge_cell ${cls}`
-        old.style.height = h
-        continue
-      }
-      fresh.innerHTML =
-        name === 'ours' || name === 'theirs'
-          ? sideCellHtml(m, i, name)
-          : name === 'result'
-            ? resultCellHtml(m, i)
-            : gutterCellHtml(m, i, name === 'gl' ? 'ours' : 'theirs')
-      if (fresh.firstElementChild) old.replaceWith(fresh.firstElementChild)
-    }
-    renumber()
-    markCursor()
-    updateCount()
-  }
-
-  const regionTop = (i: number): number => {
-    let top = 0
-    for (let k = 0; k < i; k++) top += regionLines(m, k) * MERGE_LH
-    return top
+  const showCount = (): void => {
+    const left = remaining(session.current())
+    const label = $('.js-count', root)
+    const parts = [
+      left.conflicts ? `${plural(left.conflicts, 'conflict')} left` : 'No conflicts left',
+    ]
+    if (left.changes) parts.push(plural(left.changes, 'change'))
+    label.textContent = parts.join(' · ')
+    label.classList.toggle('is-ok', left.conflicts === 0 && left.changes === 0)
+    $<HTMLButtonElement>('[data-m="nonConflicting"]', root).disabled = left.changes === 0
   }
 
   const markCursor = (): void => {
-    for (const el of $$('.p-merge_cell.is-cursor', root)) el.classList.remove('is-cursor')
-    if (cursor >= 0)
-      for (const el of $$(`.p-merge_cell[data-i="${cursor}"]`, root)) el.classList.add('is-cursor')
+    $$('.p-merge_cell.is-cursor', root).forEach((c) => c.classList.remove('is-cursor'))
+    if (cursor < 0) return
+    $$(`.p-merge_cell[data-i="${cursor}"]`, root).forEach((c) => c.classList.add('is-cursor'))
   }
 
-  const go = (dir: 1 | -1): void => {
-    const next = nextOpen(m, cursor, dir)
-    if (next < 0) return
-    cursor = next
-    const view = col('result').clientHeight
-    const top = Math.max(0, regionTop(next) - (view - regionLines(m, next) * MERGE_LH) / 2)
-    for (const s of scrollers()) s.scrollTop = top
+  const paintAll = (): void => {
+    const m = session.current()
+    const offsets = scrollers().map((s) => ({ top: s.scrollTop, left: s.scrollLeft }))
+    column('ours').innerHTML = sideColumnHtml(m, 'ours')
+    column('gl').innerHTML = gutterColumnHtml(m, 'ours')
+    column('result').innerHTML = resultColumnHtml(m)
+    column('gr').innerHTML = gutterColumnHtml(m, 'theirs')
+    column('theirs').innerHTML = sideColumnHtml(m, 'theirs')
+    scrollers().forEach((s, k) => {
+      s.scrollTop = offsets[k]?.top ?? 0
+      s.scrollLeft = offsets[k]?.left ?? 0
+    })
+    showNumbers()
+    markCursor()
+    showCount()
+  }
+
+  /** Redraws one segment in every column. A Result cell that holds the caret is only restyled. */
+  const paintSegment = (i: number, keepResult = false): void => {
+    const m = session.current()
+    const height = `${regionLines(m, i) * MERGE_LH}px`
+    const scratch = document.createElement('div')
+    for (const name of COLUMNS) {
+      const old = column(name).querySelector<HTMLElement>(`:scope > [data-i="${i}"]`)
+      if (!old) continue
+      if (name === 'result' && keepResult) {
+        old.className = `p-merge_cell ${regionClass(m, i)}`
+        old.style.height = height
+        continue
+      }
+      scratch.innerHTML = paintCell(m, name, i)
+      if (scratch.firstElementChild) old.replaceWith(scratch.firstElementChild)
+    }
+    showNumbers()
+    markCursor()
+    showCount()
+  }
+
+  /** Applies one decision; `i` limits the redraw to that segment. */
+  const decide = (change: (m: Merge) => void, i?: number): void => {
+    session.decide(change)
+    if (i === undefined) paintAll()
+    else paintSegment(i)
+  }
+
+  const topOfSegment = (i: number): number => {
+    const m = session.current()
+    let px = 0
+    for (let k = 0; k < i; k++) px += regionLines(m, k) * MERGE_LH
+    return px
+  }
+
+  const jump = (step: 1 | -1): void => {
+    const m = session.current()
+    const target = seekOpen(m, cursor, step)
+    if (target < 0) return
+    cursor = target
+    const spare = column('result').clientHeight - regionLines(m, target) * MERGE_LH
+    const top = Math.max(0, topOfSegment(target) - spare / 2)
+    scrollers().forEach((s) => {
+      s.scrollTop = top
+    })
     markCursor()
   }
 
-  const decide = (fn: () => void, i?: number): void => {
-    snapshot()
-    fn()
-    if (i === undefined) renderAll()
-    else renderRegion(i)
+  const undo = (): void => {
+    if (session.undo()) paintAll()
   }
 
-  const undo = (): void => {
-    const s = history.pop()
-    if (!s) return
-    m = { regions: s.regions, state: s.state }
-    renderAll()
+  /** One-sided changes are offered before saving; false when the person backed out. */
+  const settleOneSided = async (): Promise<boolean> => {
+    const { changes } = remaining(session.current())
+    if (!changes) return true
+    const choice = await host.choose(
+      `${plural(changes, 'change')} not applied`,
+      'These were made on only one side and do not conflict.',
+      [
+        option('include', 'Apply them too', 'Recommended'),
+        option('leave', 'Leave them out', 'Those parts keep the base text'),
+      ],
+    )
+    if (!choice) return false
+    if (choice === 'include') decide(useOneSided)
+    return true
+  }
+
+  /** Asks before saving a Result that is knowingly unfinished; false when the person backed out. */
+  const confirmUnfinished = (text: string): Promise<boolean> | boolean => {
+    const { conflicts } = remaining(session.current())
+    if (conflicts)
+      return host.confirm(
+        `${plural(conflicts, 'conflict')} not resolved`,
+        'Save anyway? Unresolved parts keep the base text.',
+        'Save anyway',
+      )
+    if (hasConflictMarkers(text))
+      return host.confirm('The result still has conflict markers', 'Save it anyway?', 'Save anyway')
+    return true
+  }
+
+  const save = async (): Promise<void> => {
+    if (!(await settleOneSided())) return
+    const text = mergedText(session.current())
+    if (!(await confirmUnfinished(text))) return
+    await host.apply(text)
   }
 
   const onInput = (e: Event): void => {
     const cell = closest(e, '.p-merge_res')
     if (!cell) return
-    const i = Number(cell.dataset.i)
-    // One undo step per region edited, not per key.
-    if (typing !== i) snapshot()
-    typing = i
-    setManual(m, i, readResultCell(m, i, cell.innerText, eol))
-    renderRegion(i, true)
+    const at = Number(cell.dataset.i)
+    session.type(at, readResultCell(session.current(), at, cell.innerText, session.eol))
+    paintSegment(at, true)
   }
 
-  const apply = async (): Promise<void> => {
-    const c = counts(m)
-    if (c.changes) {
-      const choice = await host.choose(
-        `${plural(c.changes, 'change')} not applied`,
-        'These were made on only one side and do not conflict.',
-        [
-          { value: 'include', label: 'Apply them too', hint: 'Recommended' },
-          { value: 'leave', label: 'Leave them out', hint: 'Those parts keep the base text' },
-        ],
-      )
-      if (!choice) return
-      if (choice === 'include') decide(() => applyNonConflicting(m))
-    }
-    const content = resultText(m)
-    const left = counts(m).conflicts
-    if (
-      left &&
-      !(await host.confirm(
-        `${plural(left, 'conflict')} not resolved`,
-        'Save anyway? Unresolved parts keep the base text.',
-        'Save anyway',
-      ))
-    )
-      return
-    if (
-      !left &&
-      hasConflictMarkers(content) &&
-      !(await host.confirm(
-        'The result still has conflict markers',
-        'Save it anyway?',
-        'Save anyway',
-      ))
-    )
-      return
-    await host.apply(content)
+  const toolbar: Record<string, () => void> = {
+    prev: () => jump(-1),
+    next: () => jump(1),
+    nonConflicting: () => decide(useOneSided),
+    useCurrent: () => {
+      session.adoptWorkingCopy()
+      paintAll()
+      $('.js-warn', root).hidden = true
+    },
+    reset: () => {
+      session.restart()
+      paintAll()
+    },
+    ours: () => void host.acceptSide('ours'),
+    theirs: () => void host.acceptSide('theirs'),
+    apply: () => void save(),
   }
 
   const onClick = (e: MouseEvent): void => {
-    const b = closest(e, 'button')
-    if (!b) {
+    const button = closest(e, 'button')
+    if (!button) {
       const cell = closest(e, '.p-merge_cell.is-chunk')
       if (cell) {
         cursor = Number(cell.dataset.i)
@@ -213,69 +237,65 @@ export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: Me
       }
       return
     }
-    const i = Number(b.dataset.i)
-    if (b.dataset.take) return decide(() => take(m, i, b.dataset.take as MergeSide), i)
-    if (b.dataset.ign) return decide(() => ignore(m, i, b.dataset.ign as MergeSide), i)
-    const a = b.dataset.m
-    if (a === 'prev') go(-1)
-    else if (a === 'next') go(1)
-    else if (a === 'nonConflicting') decide(() => applyNonConflicting(m))
-    else if (a === 'useCurrent') {
-      decide(() => (m = createMerge([{ type: 'equal', lines: splitLines(data.current ?? '') }])))
-      $('.js-warn', root).hidden = true
-    } else if (a === 'reset')
-      decide(
-        () => (m = createMerge(buildRegions(data.base ?? '', data.ours ?? '', data.theirs ?? ''))),
-      )
-    else if (a === 'ours' || a === 'theirs') void host.acceptSide(a)
-    else if (a === 'apply') void apply()
+    const i = Number(button.dataset.i)
+    const { take, ign, m: action } = button.dataset
+    if (take) decide((m) => useSide(m, i, take as MergeSide), i)
+    else if (ign) decide((m) => skipSide(m, i, ign as MergeSide), i)
+    else if (action) toolbar[action]?.()
   }
 
-  /** The columns scroll together vertically; each keeps its own sideways scroll. */
-  const syncScroll = (e: Event): void => {
+  /** Columns scroll together vertically and each keeps its own horizontal position. */
+  const onScroll = (e: Event): void => {
     const top = (e.target as HTMLElement).scrollTop
-    for (const s of scrollers()) if (s.scrollTop !== top) s.scrollTop = top
+    scrollers().forEach((s) => {
+      if (s.scrollTop !== top) s.scrollTop = top
+    })
   }
 
   const onKey = (e: KeyboardEvent): void => {
     if (document.querySelector('.p-modal:not([hidden])')) return
-    if (e.key === 'F7') {
-      e.preventDefault()
-      go(e.shiftKey ? -1 : 1)
-    } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault()
-      void apply()
-    } else if (
-      (e.ctrlKey || e.metaKey) &&
-      !e.shiftKey &&
-      e.key.toLowerCase() === 'z' &&
-      !closest(e, '.p-merge_res')
-    ) {
-      e.preventDefault()
-      undo()
-    }
+    const mod = e.ctrlKey || e.metaKey
+    const key = e.key.toLowerCase()
+    const typingInResult = closest(e, '.p-merge_res') !== null
+    // Each shortcut swallows the key; Ctrl/Cmd+Z in the Result stays with the browser's own undo.
+    if (key === 'f7') jump(e.shiftKey ? -1 : 1)
+    else if (mod && key === 'enter') void save()
+    else if (mod && key === 'z' && !e.shiftKey && !typingInResult) undo()
+    else return
+    e.preventDefault()
   }
 
-  const edited =
-    data.current !== null && !hasConflictMarkers(data.current) && data.current !== initial
-  $('.js-warn', root).hidden = !edited
+  const listenForKeys = (on: boolean): void => {
+    if (on) document.addEventListener('keydown', onKey, true)
+    else document.removeEventListener('keydown', onKey, true)
+  }
+
+  const onFocusOut = (): void => session.stopTyping()
+
+  // The working file was edited after the conflict appeared (and is not just markers): say so.
+  const onDisk = data.current
+  const workingEdited =
+    onDisk !== null && onDisk !== mergedText(session.current()) && !hasConflictMarkers(onDisk)
+  $('.js-warn', root).hidden = !workingEdited
+
   root.addEventListener('click', onClick)
   root.addEventListener('input', onInput)
-  root.addEventListener('focusout', () => (typing = -1))
-  for (const s of scrollers()) s.addEventListener('scroll', syncScroll, { passive: true })
-  document.addEventListener('keydown', onKey, true)
-  renderAll()
-  // Start at the first real conflict; one-sided changes can wait for "Apply non-conflicting".
-  requestAnimationFrame(() => go(1))
+  root.addEventListener('focusout', onFocusOut)
+  scrollers().forEach((s) => s.addEventListener('scroll', onScroll, { passive: true }))
+  listenForKeys(true)
+  paintAll()
+  // Start on the first real conflict; one-sided changes can wait for "Apply non-conflicting".
+  requestAnimationFrame(() => jump(1))
 
   return {
     /** True when the person changed something since the editor opened. */
-    dirty: (): boolean => history.length > 0 || resultText(m) !== initial,
-    resolvedAll: (): boolean => m.regions.every((_, i) => isResolved(m, i)),
+    dirty: (): boolean => session.isDirty(),
+    resolvedAll: (): boolean => session.allSettled(),
     destroy: (): void => {
-      document.removeEventListener('keydown', onKey, true)
+      listenForKeys(false)
       root.removeEventListener('click', onClick)
       root.removeEventListener('input', onInput)
+      root.removeEventListener('focusout', onFocusOut)
     },
   }
 }
