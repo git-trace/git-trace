@@ -20,6 +20,7 @@
 }
 .p-log_body {
   position: relative;
+  container-type: inline-size;
   flex: 1;
   min-height: 0;
 }
@@ -32,7 +33,9 @@
 }
 .c-log_row {
   display: grid;
-  grid-template-columns: var(--graph-w) minmax(0, 1fr) minmax(70px, 140px) minmax(90px, 132px);
+  grid-template-columns:
+    var(--graph-w) minmax(0, 1fr) clamp(64px, 16cqi, 140px)
+    clamp(84px, 18cqi, 132px);
   align-items: center;
   height: 26px;
   padding-right: 8px;
@@ -72,6 +75,7 @@
   padding-right: 10px;
 }
 .c-log_text {
+  flex: 1 0 3em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -91,7 +95,8 @@
 .c-refs {
   display: inline-flex;
   gap: 4px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 60%;
   overflow: hidden;
 }
@@ -129,5 +134,15 @@
   }
   &.is-head {
     --lane: var(--orca-primary);
+  }
+}
+
+/* A narrow log drops the author column; the date keeps its place. */
+@container (max-width: 440px) {
+  .c-log_row:not(.is-more) {
+    grid-template-columns: var(--graph-w) minmax(0, 1fr) 84px;
+  }
+  .c-log_author {
+    display: none;
   }
 }

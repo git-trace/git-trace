@@ -95,10 +95,10 @@
     background: var(--bg);
     box-shadow: 4px 0 18px rgb(0 0 0 / 0.25);
     transform: translateX(-102%);
-    transition: transform 0.18s var(--ease);
   }
   & .l-log.is-branches-open .p-branches {
     transform: none;
+    animation: drawer-in 0.18s var(--ease);
   }
   & .l-log > .c-splitter[data-split='branches'] {
     display: none;
@@ -123,13 +123,12 @@
     height: var(--changes-h);
     border-top: 1px solid var(--line);
   }
-  & .c-log_author {
-    display: none;
-  }
-  & .c-log_date {
-    width: 64px;
-  }
 }
 .l-app:not(.is-narrow) #toggleBranches {
   display: none;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-102%);
+  }
 }
