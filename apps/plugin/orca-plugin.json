@@ -1,187 +1,135 @@
 {
-  "manifestVersion": 2,
   "id": "git-trace",
+  "manifestVersion": 2,
+  "pluginApi": 1,
   "name": "Git Trace",
   "version": "0.1.0",
-  "description": "A fast Git panel for Orca: virtualized commit graph, branch tree, changes and commits, stashes, a project and worktree switcher, and a three-way merge editor in its own tab.",
+  "description": "Git inside an Orca sidebar panel: a commit graph that stays fast on long histories, a branch tree, staging and committing, stashes, a project and worktree switcher, plus diff, blame and three-way merge views that open as editor tabs.",
   "license": "UNLICENSED",
   "repository": "https://github.com/duknd/orca-git-trace",
-  "engines": {
-    "orca": ">=1.4.291"
-  },
-  "execution": "trusted-worker",
-  "pluginApi": 1,
+  "engines": { "orca": ">=1.4.291" },
   "main": "src/worker.ts",
+  "execution": "trusted-worker",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "notifications:show" },
+    { "kind": "storage:own" },
+    { "kind": "settings:own" }
+  ],
   "contributes": {
-    "panels": [
+    "settings": [
       {
-        "id": "git",
-        "title": "Git Trace",
-        "icon": {
-          "path": "M9 19a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M9 19h8.5a3.5 3.5 0 0 0 0-7h-3 M10 12h-3.5a3.5 3.5 0 0 1 0-7H15 M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M21 5a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
-          "mode": "stroke"
-        },
-        "entry": "src/panel.html",
-        "ui": "html",
-        "whenHidden": "keep"
+        "type": "string",
+        "key": "pullMode",
+        "title": "How Update (pull) combines changes",
+        "default": "merge",
+        "enumLabels": ["Only fast-forward", "Merge commit", "Rebase onto upstream"],
+        "enum": ["ff-only", "merge", "rebase"]
+      },
+      {
+        "type": "string",
+        "key": "diffOpen",
+        "title": "Where file diffs open",
+        "description": "Choose what happens when you click a file in the commit details or in Changes.",
+        "default": "tab",
+        "enumLabels": ["A separate editor tab", "Within this panel"],
+        "enum": ["tab", "panel"]
+      },
+      {
+        "type": "integer",
+        "key": "logPageSize",
+        "title": "Log page size",
+        "description": "How many commits each log request fetches. The list is virtualized, so a bigger page only makes git work longer.",
+        "minimum": 50,
+        "maximum": 5000,
+        "default": 500
+      },
+      {
+        "type": "integer",
+        "key": "autoFetchMinutes",
+        "title": "Background fetch every (minutes)",
+        "description": "Fetches all remotes of the repository you are working in. Set 0 to never fetch on its own.",
+        "minimum": 0,
+        "maximum": 1440,
+        "default": 15
+      },
+      {
+        "type": "boolean",
+        "key": "notifyBehind",
+        "title": "Tell me about incoming commits",
+        "description": "Shows a desktop notification when a background fetch finds new commits on the current branch's upstream.",
+        "default": true
+      },
+      {
+        "type": "integer",
+        "key": "statusRefreshSeconds",
+        "title": "Status bar polling (seconds)",
+        "description": "Interval for re-reading the branch name and the ahead and behind counts. Set 0 to update only after workspace changes and Git Trace actions.",
+        "minimum": 0,
+        "maximum": 3600,
+        "default": 30
       }
+    ],
+    "statusBarItems": [
+      {
+        "text": "Git",
+        "id": "branch",
+        "icon": "branch",
+        "tooltip": "Git Trace: click to fetch",
+        "command": "gittrace.fetch"
+      }
+    ],
+    "events": [{ "on": "workspace.changed" }],
+    "keybindings": [{ "command": "gittrace.pull", "key": "Mod+Shift+U" }],
+    "commands": [
+      { "id": "gittrace.fetch", "title": "Git Trace: Fetch", "when": "workspace" },
+      { "id": "gittrace.pull", "title": "Git Trace: Update (Pull)", "when": "workspace" },
+      { "id": "gittrace.push", "title": "Git Trace: Push", "when": "workspace" },
+      { "id": "gittrace.showLog", "title": "Git Trace: Show Log", "when": "workspace" },
+      { "id": "gittrace.showChanges", "title": "Git Trace: Show Changes", "when": "workspace" },
+      { "id": "gittrace.showWorktrees", "title": "Git Trace: Show Worktrees", "when": "workspace" },
+      { "id": "gittrace.conflicts", "title": "Git Trace: Resolve Conflicts", "when": "workspace" },
+      { "id": "gittrace.switch", "title": "Git Trace: Switch Project or Worktree" }
     ],
     "customEditors": [
       {
         "id": "merge",
-        "title": "Git Trace Merge",
         "extensions": [".gittrace"],
+        "title": "Git Trace Merge",
         "entry": "src/merge.html",
         "contentKind": "text",
         "priority": "default"
       },
       {
         "id": "diff",
-        "title": "Git Trace Diff",
         "extensions": [".gitdiff"],
+        "title": "Git Trace Diff",
         "entry": "src/diff.html",
         "contentKind": "text",
         "priority": "default"
       },
       {
         "id": "blame",
-        "title": "Git Trace Blame",
         "extensions": [".gitblame"],
+        "title": "Git Trace Blame",
         "entry": "src/blame.html",
         "contentKind": "text",
         "priority": "default"
       }
     ],
-    "commands": [
+    "panels": [
       {
-        "id": "gittrace.fetch",
-        "title": "Git Trace: Fetch",
-        "when": "workspace"
-      },
-      {
-        "id": "gittrace.pull",
-        "title": "Git Trace: Update (Pull)",
-        "when": "workspace"
-      },
-      {
-        "id": "gittrace.push",
-        "title": "Git Trace: Push",
-        "when": "workspace"
-      },
-      {
-        "id": "gittrace.showLog",
-        "title": "Git Trace: Show Log",
-        "when": "workspace"
-      },
-      {
-        "id": "gittrace.showChanges",
-        "title": "Git Trace: Show Changes",
-        "when": "workspace"
-      },
-      {
-        "id": "gittrace.showWorktrees",
-        "title": "Git Trace: Show Worktrees",
-        "when": "workspace"
-      },
-      {
-        "id": "gittrace.conflicts",
-        "title": "Git Trace: Resolve Conflicts",
-        "when": "workspace"
-      },
-      {
-        "id": "gittrace.switch",
-        "title": "Git Trace: Switch Project or Worktree"
-      }
-    ],
-    "keybindings": [
-      {
-        "command": "gittrace.pull",
-        "key": "Mod+Shift+U"
-      }
-    ],
-    "events": [
-      {
-        "on": "workspace.changed"
-      }
-    ],
-    "statusBarItems": [
-      {
-        "id": "branch",
-        "text": "Git",
-        "icon": "branch",
-        "tooltip": "Git Trace: click to fetch",
-        "command": "gittrace.fetch"
-      }
-    ],
-    "settings": [
-      {
-        "key": "autoFetchMinutes",
-        "title": "Auto-fetch interval (minutes)",
-        "description": "Fetch all remotes of the focused repository in the background. 0 turns auto-fetch off.",
-        "type": "integer",
-        "default": 15,
-        "minimum": 0,
-        "maximum": 1440
-      },
-      {
-        "key": "statusRefreshSeconds",
-        "title": "Status bar refresh (seconds)",
-        "description": "How often the status bar re-reads the branch and ahead/behind counts. 0 refreshes only on workspace changes and actions.",
-        "type": "integer",
-        "default": 30,
-        "minimum": 0,
-        "maximum": 3600
-      },
-      {
-        "key": "notifyBehind",
-        "title": "Notify when the branch falls behind",
-        "description": "After a background fetch, show a notification when the current branch has new incoming commits.",
-        "type": "boolean",
-        "default": true
-      },
-      {
-        "key": "pullMode",
-        "title": "Update (pull) mode",
-        "type": "string",
-        "enum": ["ff-only", "merge", "rebase"],
-        "enumLabels": ["Fast-forward only", "Merge", "Rebase"],
-        "default": "merge"
-      },
-      {
-        "key": "logPageSize",
-        "title": "Commits loaded per page",
-        "description": "The log is virtualized, so larger pages only cost git time.",
-        "type": "integer",
-        "default": 500,
-        "minimum": 50,
-        "maximum": 5000
-      },
-      {
-        "key": "diffOpen",
-        "title": "Open diffs",
-        "description": "Where a file's diff opens when you click it in commit details or Changes.",
-        "type": "string",
-        "enum": ["tab", "panel"],
-        "enumLabels": ["In its own editor tab", "Inside the panel"],
-        "default": "tab"
+        "id": "git",
+        "entry": "src/panel.html",
+        "ui": "html",
+        "whenHidden": "keep",
+        "title": "Git Trace",
+        "icon": {
+          "mode": "stroke",
+          "path": "M9 19a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M9 19h8.5a3.5 3.5 0 0 0 0-7h-3 M10 12h-3.5a3.5 3.5 0 0 1 0-7H15 M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M21 5a3 3 0 1 1-6 0a3 3 0 1 1 6 0"
+        }
       }
     ]
-  },
-  "capabilities": [
-    {
-      "kind": "workspace:read"
-    },
-    {
-      "kind": "workspace:write"
-    },
-    {
-      "kind": "notifications:show"
-    },
-    {
-      "kind": "storage:own"
-    },
-    {
-      "kind": "settings:own"
-    }
-  ]
+  }
 }

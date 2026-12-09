@@ -6,7 +6,11 @@ import { isSettled, resultLines, type Merge, type MergeSide, type Stance } from 
 /** Pixel height of one line in every column. */
 export const MERGE_LH = 20
 
-const withoutBreak = (line: string): string => line.replace(/\r?\n$/, '')
+/** A line without its terminator, the form every column shows and colours. */
+export const withoutBreak = (line: string): string => line.replace(/\r?\n$/, '')
+
+/** HTML of each line of one segment in one column (tokens already wrapped), from the colour pass. */
+export type SegmentColors = (segment: number) => string[]
 
 /** "from", "from+1", ... one per line, joined by newlines. */
 const numberRun = (from: number, count: number): string => {
@@ -20,7 +24,7 @@ const el = (tag: string, attrs: Record<string, string | number>, inner: string):
   return `<${tag} ${list.join(' ')}>${inner}</${tag}>`
 }
 
-const linesOfSide = (m: Merge, i: number, side: MergeSide): string[] => {
+export const linesOfSide = (m: Merge, i: number, side: MergeSide): string[] => {
   const seg = m.segments[i]
   return seg.shape === 'stable' ? seg.lines : seg[side]
 }
@@ -73,23 +77,26 @@ export const sideStart = (m: Merge, i: number, side: MergeSide): number => {
   return first
 }
 
+/** One cell of a side column; `coloured` (one HTML string per line) replaces the plain text. */
 export const sideCellHtml = (
   m: Merge,
   i: number,
   side: MergeSide,
   start = sideStart(m, i, side),
+  coloured?: string[],
 ): string => {
   const lines = linesOfSide(m, i, side)
   const numbers = el('pre', { class: 'p-merge_no' }, numberRun(start, lines.length))
-  const text = el('pre', { class: 'p-merge_tx' }, esc(lines.map(withoutBreak).join('\n')))
+  const shown = coloured ? coloured.join('\n') : esc(lines.map(withoutBreak).join('\n'))
+  const text = el('pre', { class: 'p-merge_tx' }, shown)
   return cell(`${regionClass(m, i)} ${sideClass(m, i, side)}`, i, numbers + text, m)
 }
 
-export const sideColumnHtml = (m: Merge, side: MergeSide): string => {
+export const sideColumnHtml = (m: Merge, side: MergeSide, colors?: SegmentColors): string => {
   let first = 1
   const cells: string[] = []
   m.segments.forEach((_, i) => {
-    cells.push(sideCellHtml(m, i, side, first))
+    cells.push(sideCellHtml(m, i, side, first, colors?.(i)))
     first += linesOfSide(m, i, side).length
   })
   return cells.join('')
@@ -104,7 +111,12 @@ export const resultCellText = (m: Merge, i: number): string => {
   return rows.length ? rows.join('\n') + '\n' : ''
 }
 
-export const resultCellHtml = (m: Merge, i: number): string => {
+/**
+ * A Result cell. Colours are painted only here, when the cell is built: the browser edits the cell in
+ * place afterwards (see the editor), so what is typed stays uncoloured until the cell is built again.
+ */
+export const resultCellHtml = (m: Merge, i: number, coloured?: string[]): string => {
+  const body = coloured?.length ? coloured.join('\n') + '\n' : esc(resultCellText(m, i))
   const gutter = el('pre', { class: 'p-merge_no' }, '')
   const editable = el(
     'div',
@@ -114,13 +126,13 @@ export const resultCellHtml = (m: Merge, i: number): string => {
       spellcheck: 'false',
       'data-i': i,
     },
-    esc(resultCellText(m, i)),
+    body,
   )
   return cell(regionClass(m, i), i, gutter + editable, m)
 }
 
-export const resultColumnHtml = (m: Merge): string =>
-  m.segments.map((_, i) => resultCellHtml(m, i)).join('')
+export const resultColumnHtml = (m: Merge, colors?: SegmentColors): string =>
+  m.segments.map((_, i) => resultCellHtml(m, i, colors?.(i))).join('')
 
 /** Take and ignore buttons for a segment whose change on that side is still waiting for a decision. */
 const gutterButtons = (m: Merge, i: number, side: MergeSide): string => {

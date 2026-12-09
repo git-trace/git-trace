@@ -1,178 +1,211 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Git Trace</title>
-    <link rel="stylesheet" href="./assets/styles/main.css" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <link href="./assets/styles/main.css" rel="stylesheet" />
   </head>
   <body>
-    <div id="app" class="l-app">
+    <div class="l-app" id="app">
+      <!-- Top bar: project switcher, branch, sync buttons -->
       <header class="l-toolbar">
-        <button id="switcher" class="c-switch" aria-haspopup="dialog" aria-expanded="false">
+        <button
+          type="button"
+          class="c-switch"
+          id="switcher"
+          aria-expanded="false"
+          aria-haspopup="dialog"
+        >
           <span class="c-switch_proj"></span><span class="c-switch_wt"></span
           ><span class="c-switch_chev" data-icon="chevronDown"></span>
         </button>
-        <span id="branchChip" class="c-chip" hidden></span>
+        <span class="c-chip" id="branchChip" hidden></span>
         <span class="l-spacer"></span>
-        <span id="busy" class="c-spinner" role="status" aria-label="Working" hidden></span>
-        <div class="c-sync" role="group" aria-label="Sync with the remote">
-          <button class="c-sync_btn" data-act="fetch" title="Fetch all remotes" aria-label="Fetch">
+        <span class="c-spinner" id="busy" aria-label="Working" role="status" hidden></span>
+        <div class="c-sync" aria-label="Sync with the remote" role="group">
+          <button
+            type="button"
+            class="c-sync_btn"
+            data-act="fetch"
+            aria-label="Fetch"
+            title="Fetch all remotes"
+          >
             <span data-icon="fetch"></span>
           </button>
-          <button class="c-sync_btn" data-act="pull" title="Pull" aria-label="Pull">
-            <span data-icon="pull"></span><span id="pullCount" class="c-sync_n"></span>
+          <button type="button" class="c-sync_btn" data-act="pull" aria-label="Pull" title="Pull">
+            <span data-icon="pull"></span><span class="c-sync_n" id="pullCount"></span>
           </button>
-          <button class="c-sync_btn" data-act="push" title="Push…" aria-label="Push">
-            <span data-icon="push"></span><span id="pushCount" class="c-sync_n"></span>
+          <button type="button" class="c-sync_btn" data-act="push" aria-label="Push" title="Push…">
+            <span data-icon="push"></span><span class="c-sync_n" id="pushCount"></span>
           </button>
         </div>
         <span class="c-toolbar_sep" aria-hidden="true"></span>
         <button
+          type="button"
           class="c-icon_btn"
-          data-act="newBranch"
-          title="New branch…"
-          aria-label="New branch"
           data-icon="plus"
+          data-act="newBranch"
+          aria-label="New branch"
+          title="New branch…"
         ></button>
         <button
+          type="button"
           class="c-icon_btn"
-          data-act="refresh"
-          title="Refresh"
-          aria-label="Refresh"
           data-icon="refresh"
+          data-act="refresh"
+          aria-label="Refresh"
+          title="Refresh"
         ></button>
       </header>
+
+      <!-- Tabs -->
       <nav class="c-tabs" role="tablist">
-        <button class="c-tab is-active" data-tab="log" role="tab" aria-selected="true">
+        <button
+          type="button"
+          class="c-tab is-active"
+          data-tab="log"
+          aria-selected="true"
+          role="tab"
+        >
           <span data-icon="history"></span>Log
         </button>
-        <button class="c-tab" data-tab="changes" role="tab" aria-selected="false">
+        <button type="button" class="c-tab" data-tab="changes" aria-selected="false" role="tab">
           <span data-icon="changes"></span>Changes<span
-            id="changesCount"
             class="c-tab_count"
+            id="changesCount"
           ></span>
         </button>
-        <button class="c-tab" data-tab="board" role="tab" aria-selected="false">
+        <button type="button" class="c-tab" data-tab="board" aria-selected="false" role="tab">
           <span data-icon="branch"></span>Worktrees
         </button>
       </nav>
-      <div id="banner" class="c-banner" role="status" hidden></div>
+      <div class="c-banner" id="banner" role="status" hidden></div>
 
-      <main id="logView" class="l-view l-log is-no-details">
-        <aside id="branchesPane" class="l-pane p-branches">
-          <label class="c-search"
-            ><span data-icon="search"></span
-            ><input id="branchFilter" placeholder="Branch or tag" spellcheck="false"
-          /></label>
-          <div id="branchTree" class="c-tree" tabindex="0" role="tree"></div>
+      <!-- Log: branch tree | commit list | commit details -->
+      <main class="l-view l-log is-no-details" id="logView">
+        <aside class="l-pane p-branches" id="branchesPane">
+          <label class="c-search">
+            <span data-icon="search"></span
+            ><input placeholder="Branch or tag" spellcheck="false" id="branchFilter" />
+          </label>
+          <div class="c-tree" id="branchTree" role="tree" tabindex="0"></div>
         </aside>
         <div class="c-splitter" data-split="branches"></div>
-        <section id="logPane" class="l-pane p-log">
+        <section class="l-pane p-log" id="logPane">
           <div class="c-filters">
             <button
+              type="button"
               class="c-icon_btn"
               id="toggleBranches"
-              title="Branches"
-              aria-label="Branches"
               data-icon="sidebar"
+              aria-label="Branches"
+              title="Branches"
             ></button>
-            <label class="c-search is-grow"
-              ><span data-icon="search"></span
-              ><input id="textFilter" placeholder="Text or hash" spellcheck="false"
-            /></label>
-            <select id="branchSelect" class="c-select" title="Branch"></select>
-            <select id="userSelect" class="c-select" title="User">
-              <option value="">User</option>
+            <label class="c-search is-grow">
+              <span data-icon="search"></span
+              ><input placeholder="Text or hash" spellcheck="false" id="textFilter" />
+            </label>
+            <select class="c-select" id="branchSelect" title="Branch"></select>
+            <select title="User" id="userSelect" class="c-select">
+              <option value="" selected>User</option>
             </select>
-            <select id="dateSelect" class="c-select" title="Date">
-              <option value="">Date</option>
-              <option value="24 hours ago">Last 24 hours</option>
-              <option value="7 days ago">Last 7 days</option>
-              <option value="30 days ago">Last 30 days</option>
-              <option value="1 year ago">Last year</option>
+            <select title="Date" id="dateSelect" class="c-select">
+              <option value="" selected>Date</option>
+              <option value="24 hours ago">Past day</option>
+              <option value="7 days ago">Past week</option>
+              <option value="30 days ago">Past month</option>
+              <option value="1 year ago">Past year</option>
             </select>
           </div>
           <div class="p-log_body">
-            <div id="rows" class="c-log" tabindex="0" role="grid" aria-label="Commits"></div>
-            <div id="logEmpty" class="c-empty is-overlay" hidden></div>
+            <div class="c-log" id="rows" aria-label="Commits" role="grid" tabindex="0"></div>
+            <div class="c-empty is-overlay" id="logEmpty" hidden></div>
           </div>
         </section>
         <div class="c-splitter" data-split="details"></div>
-        <section id="detailsPane" class="l-pane p-details"></section>
+        <section class="l-pane p-details" id="detailsPane"></section>
       </main>
 
-      <main id="changesView" class="l-view l-changes" hidden>
+      <!-- Changes: file list and commit box | diff -->
+      <main class="l-view l-changes" id="changesView" hidden>
         <section class="l-pane p-changes">
-          <div id="changesList" class="c-changes"></div>
+          <div class="c-changes" id="changesList"></div>
           <div class="c-commit_box">
             <div class="c-commit_msg">
               <textarea
-                id="commitMessage"
                 class="c-field"
-                placeholder="Summary of the change&#10;&#10;Optional details after a blank line"
-                spellcheck="true"
+                id="commitMessage"
                 aria-label="Commit message"
+                spellcheck="true"
+                placeholder="Short summary of the change&#10;&#10;Longer explanation after an empty line (optional)"
               ></textarea>
-              <span id="subjectHint" class="c-commit_hint"></span>
+              <span class="c-commit_hint" id="subjectHint"></span>
             </div>
             <div class="c-commit_actions">
-              <label class="c-check"><input type="checkbox" id="amend" /> Amend</label>
+              <label class="c-check"><input id="amend" type="checkbox" /> Amend</label>
               <span class="l-spacer"></span>
-              <button id="commitPushBtn" class="c-btn" title="Ctrl/Cmd+Shift+Enter">
+              <button type="button" class="c-btn" id="commitPushBtn" title="Ctrl/Cmd+Shift+Enter">
                 Commit and push
               </button>
-              <button id="commitBtn" class="c-btn is-primary" title="Ctrl/Cmd+Enter">Commit</button>
+              <button type="button" title="Ctrl/Cmd+Enter" id="commitBtn" class="c-btn is-primary">
+                Commit
+              </button>
             </div>
           </div>
         </section>
         <div class="c-splitter" data-split="changes"></div>
-        <section id="changesDiff" class="l-pane p-diff"></section>
+        <section class="l-pane p-diff" id="changesDiff"></section>
       </main>
 
-      <main id="boardView" class="l-view l-board" hidden>
+      <!-- Worktree board -->
+      <main class="l-view l-board" id="boardView" hidden>
         <div class="c-board_bar">
           <span class="c-muted">Compare with</span>
-          <select id="boardBase" class="c-select" aria-label="Base branch"></select>
-          <span id="boardNote" class="c-board_note"></span>
+          <select class="c-select" id="boardBase" aria-label="Base branch"></select>
+          <span class="c-board_note" id="boardNote"></span>
           <span class="l-spacer"></span>
           <button
-            id="boardRefresh"
+            type="button"
             class="c-icon_btn"
-            title="Refresh"
-            aria-label="Refresh"
+            id="boardRefresh"
             data-icon="refresh"
+            aria-label="Refresh"
+            title="Refresh"
           ></button>
         </div>
-        <div id="boardList" class="c-board"></div>
+        <div class="c-board" id="boardList"></div>
       </main>
 
+      <!-- Project and worktree switcher popup -->
       <div
-        id="switcherPop"
         class="c-switcher"
-        role="dialog"
+        id="switcherPop"
         aria-label="Switch project or worktree"
+        role="dialog"
         hidden
       >
-        <label class="c-search"
-          ><span data-icon="search"></span
+        <label class="c-search">
+          <span data-icon="search"></span
           ><input
-            id="switcherFilter"
             placeholder="Find a project, worktree or branch"
-            spellcheck="false"
             autocomplete="off"
-        /></label>
-        <div id="switcherList" class="c-switcher_list" role="listbox"></div>
+            spellcheck="false"
+            id="switcherFilter"
+          />
+        </label>
+        <div class="c-switcher_list" id="switcherList" role="listbox"></div>
         <div class="c-switcher_foot">
           <label class="c-check"
-            ><input type="checkbox" id="followFocus" checked /> Follow the workspace open in
+            ><input id="followFocus" type="checkbox" checked /> Follow the workspace open in
             Orca</label
           >
           <span class="c-muted">Enter shows Git · Shift+Enter also opens it in Orca</span>
         </div>
       </div>
-      <div id="conflictsModal" class="p-modal" hidden></div>
+
+      <div class="p-modal" id="conflictsModal" hidden></div>
     </div>
-    <script type="module" src="./shell/panel-main.ts"></script>
+    <script src="./shell/panel-main.ts" type="module"></script>
   </body>
 </html>

@@ -1,6 +1,7 @@
 /* Merge editor tab styles. */
 @import url('./base/_base.css');
 @import url('./components/_c-controls.css');
+@import url('./components/_c-syntax.css');
 @import url('./components/_c-overlay.css');
 @import url('./panels/_p-dialog.css');
 @import url('./panels/_p-merge.css');

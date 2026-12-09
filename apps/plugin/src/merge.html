@@ -1,57 +1,78 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
-    <meta charset="utf-8" />
     <title>Merge</title>
-    <link rel="stylesheet" href="./assets/styles/merge.css" />
+    <meta charset="UTF-8" />
+    <link href="./assets/styles/merge.css" rel="stylesheet" />
   </head>
   <body>
     <div class="p-merge">
+      <!-- Toolbar: conflict navigation, bulk actions, final choices -->
       <header class="p-merge_bar">
         <button
+          type="button"
           class="c-icon_btn"
-          data-m="prev"
-          title="Previous conflict (Shift+F7)"
-          aria-label="Previous conflict"
           data-icon="chevronUp"
+          data-m="prev"
+          aria-label="Previous conflict"
+          title="Previous conflict (Shift+F7)"
         ></button>
         <button
+          type="button"
           class="c-icon_btn"
-          data-m="next"
-          title="Next conflict (F7)"
-          aria-label="Next conflict"
           data-icon="chevronDown"
+          data-m="next"
+          aria-label="Next conflict"
+          title="Next conflict (F7)"
         ></button>
         <span class="p-merge_count js-count"></span>
         <button
+          type="button"
           class="c-btn is-small"
           data-m="nonConflicting"
-          title="Take every change made on only one side"
+          title="Apply every change that only one side made"
         >
           Apply non-conflicting
         </button>
         <span class="l-spacer"></span>
         <span class="p-merge_path js-path"></span>
         <span class="l-spacer"></span>
-        <button class="c-btn is-small" data-m="reset" title="Start over from the conflict">
+        <button
+          type="button"
+          class="c-btn is-small"
+          data-m="reset"
+          title="Discard all decisions and start from the conflict again"
+        >
           Reset
         </button>
-        <button class="c-btn is-small" data-m="ours">Accept Yours</button>
-        <button class="c-btn is-small" data-m="theirs">Accept Theirs</button>
-        <button class="c-btn is-small is-primary" data-m="apply" title="Ctrl/Cmd+Enter">
+        <button class="c-btn is-small" data-m="ours" type="button">Accept Yours</button>
+        <button data-m="theirs" class="c-btn is-small" type="button">Accept Theirs</button>
+        <button
+          title="Ctrl/Cmd+Enter"
+          data-m="apply"
+          class="c-btn is-small is-primary"
+          type="button"
+        >
           Apply
         </button>
       </header>
-      <div id="editor" class="p-merge_editor">
+
+      <!-- The editor: a notice, one heading per column, then the five scrolling columns -->
+      <div class="p-merge_editor" id="editor">
         <div class="p-merge_warn js-warn" hidden>
-          <span>This file was edited after the conflict. Apply replaces it with the Result.</span>
-          <button class="c-btn is-small" data-m="useCurrent">Use current file as Result</button>
+          <span
+            >The file changed on disk after the conflict was made. Apply will overwrite it with the
+            Result.</span
+          >
+          <button type="button" class="c-btn is-small" data-m="useCurrent">
+            Use the file on disk as Result
+          </button>
         </div>
         <div class="p-merge_heads">
           <div><b>Yours</b> <span class="js-ours"></span></div>
-          <div></div>
+          <div aria-hidden="true"></div>
           <div><b>Result</b></div>
-          <div></div>
+          <div aria-hidden="true"></div>
           <div><b>Theirs</b> <span class="js-theirs"></span></div>
         </div>
         <div class="p-merge_body">
@@ -62,8 +83,10 @@
           <div class="p-merge_col" data-col="theirs"></div>
         </div>
       </div>
-      <div id="state" class="p-merge_state" hidden></div>
+
+      <!-- Shown instead of the editor when there is nothing to merge -->
+      <div class="p-merge_state" id="state" hidden></div>
     </div>
-    <script type="module" src="./modules/conflicts/ui/merge-main.ts"></script>
+    <script src="./modules/conflicts/ui/merge-main.ts" type="module"></script>
   </body>
 </html>

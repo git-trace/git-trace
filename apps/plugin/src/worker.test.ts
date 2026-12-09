@@ -1,220 +1,263 @@
-// The worker over a real repository in a temp folder: reads, writes, conflicts and the merge tab.
+// End-to-end checks of the worker against throwaway git repositories: every case drives the registered
+// requests the way the panel and the editor tabs do, and looks at the repository afterwards.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import * as main from './worker.ts'
+import * as entry from './worker.ts'
 
+const NOTES = 'notes.txt'
+const ORIGINAL = 'alpha\nbeta\ngamma\n'
+const lines = (a: string, b: string, c: string): string => [a, b, c].join('\n') + '\n'
+
+/** Runs git in a folder and returns stdout; a failing command throws and fails the test. */
 const git = (cwd: string, ...args: string[]): string =>
-  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  execFileSync('git', args, { stdio: ['pipe', 'pipe', 'pipe'], cwd, encoding: 'utf8' })
 
-const makeRepo = (): string => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'git-trace-'))
+const initRepo = (): string => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'trace-worker-'))
   git(dir, 'init', '-q', '-b', 'main')
-  git(dir, 'config', 'user.email', 't@example.com')
-  git(dir, 'config', 'user.name', 'Tester')
-  writeFileSync(path.join(dir, 'a.txt'), 'one\ntwo\nthree\n')
-  git(dir, 'add', '.')
-  git(dir, 'commit', '-q', '-m', 'first')
+  git(dir, 'config', 'user.email', 'dev@example.test')
+  git(dir, 'config', 'user.name', 'Dev')
+  writeFileSync(path.join(dir, NOTES), ORIGINAL)
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'initial notes')
   return dir
 }
 
-const mount = async (dir: string) => {
+type Mounted = Awaited<ReturnType<typeof mountOn>>
+
+/** Starts the worker with one fake Orca workspace that points at `dir`. */
+const mountOn = async (dir: string) => {
   const host = mockHost({
     results: {
       'workspace.list': {
         workspaces: [
-          { id: 'w1', kind: 'worktree', name: 'repo', path: dir, branch: 'main', hostId: null },
+          {
+            id: 'ws-1',
+            kind: 'worktree',
+            name: 'sandbox',
+            path: dir,
+            branch: 'main',
+            hostId: null,
+          },
         ],
         truncated: false,
       },
       'workspace.readContext': {
-        workspaceId: 'w1',
+        workspaceId: 'ws-1',
         branch: 'main',
-        displayName: 'repo',
+        displayName: 'sandbox',
         terminals: [],
       },
       'statusBar.update': { ok: true },
       'editor.open': { opened: true },
     },
   })
-  const worker = await mountWorker(main, { host })
+  const worker = await mountWorker(entry, { host })
   return { worker, host }
 }
 
-/** main and topic both change line two: merging topic stops on a conflict in a.txt. */
-const conflicted = (dir: string, base = 'main'): void => {
-  git(dir, 'checkout', '-q', '-b', 'topic')
-  writeFileSync(path.join(dir, 'a.txt'), 'one\nTOPIC\nthree\n')
-  git(dir, 'commit', '-q', '-am', 'topic change')
-  git(dir, 'checkout', '-q', base)
-  writeFileSync(path.join(dir, 'a.txt'), 'one\nMAIN\nthree\n')
-  git(dir, 'commit', '-q', '-am', 'main change')
+/** Creates a repository, hands it to `body`, and always stops the worker and removes the folders. */
+const inRepo = async (
+  body: (dir: string, mount: (at?: string) => Promise<Mounted>) => Promise<void>,
+  extraFolders: (dir: string) => string[] = () => [],
+): Promise<void> => {
+  const dir = initRepo()
+  const started: Mounted[] = []
+  const mount = async (at = dir) => {
+    const one = await mountOn(at)
+    started.push(one)
+    return one
+  }
+  try {
+    await body(dir, mount)
+  } finally {
+    for (const one of started) await one.worker.deactivate()
+    for (const folder of [...extraFolders(dir), dir])
+      rmSync(folder, { recursive: true, force: true })
+  }
 }
 
-test('reads the log, branches and status, and commits staged work', async () => {
-  const dir = makeRepo()
-  try {
-    const { worker } = await mount(dir)
-    writeFileSync(path.join(dir, 'b.txt'), 'new\n')
-    let st = await worker.request('git.status', { repo: dir })
+/** Leaves branch `side` and `base` disagreeing about the middle line of the notes file. */
+const divergeMiddleLine = (dir: string, side: string, base: string): void => {
+  git(dir, 'checkout', '-q', '-b', side)
+  writeFileSync(path.join(dir, NOTES), lines('alpha', 'beta from ' + side, 'gamma'))
+  git(dir, 'commit', '-q', '-am', 'edit on ' + side)
+  git(dir, 'checkout', '-q', base)
+  writeFileSync(path.join(dir, NOTES), lines('alpha', 'beta from ' + base, 'gamma'))
+  git(dir, 'commit', '-q', '-am', 'edit on ' + base)
+}
+
+test('a new file is reported as untracked until it is staged', async () => {
+  await inRepo(async (dir, mount) => {
+    const { worker } = await mount()
+    writeFileSync(path.join(dir, 'todo.md'), 'ship it\n')
+    const before = await worker.request('git.status', { repo: dir })
     assert.deepEqual(
-      st.files.map((f) => [f.path, f.kind]),
-      [['b.txt', 'untracked']],
+      before.files.map((f) => [f.path, f.kind]),
+      [['todo.md', 'untracked']],
     )
-    await worker.request('git.action', { repo: dir, op: 'stage', paths: ['b.txt'] })
-    await worker.request('git.action', { repo: dir, op: 'commit', message: 'add b' })
-    const page = await worker.request('git.log', { repo: dir })
+    await worker.request('git.action', { repo: dir, op: 'stage', paths: ['todo.md'] })
+    const after = await worker.request('git.status', { repo: dir })
+    // Staging turns it into a tracked change whose index column says "added".
     assert.deepEqual(
-      page.commits.map((c) => c.subject),
-      ['add b', 'first'],
+      after.files.map((f) => [f.path, f.kind, f.index]),
+      [['todo.md', 'changed', 'A']],
     )
-    const branches = await worker.request('git.branches', { repo: dir })
-    assert.equal(branches.head.branch, 'main')
-    st = await worker.request('git.status', { repo: dir })
-    assert.equal(st.files.length, 0)
-    const details = await worker.request('git.details', { repo: dir, hash: page.commits[0].hash })
-    assert.deepEqual(details.files, [{ status: 'A', path: 'b.txt', add: 1, del: 0 }])
-    await worker.deactivate()
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  })
 })
 
-test('refuses option-like input', async () => {
-  const dir = makeRepo()
-  try {
-    const { worker } = await mount(dir)
-    await assert.rejects(
-      worker.request('git.action', { repo: dir, op: 'checkout', ref: '--orphan' }),
+test('a commit made through the worker shows in the log, branches and details', async () => {
+  await inRepo(async (dir, mount) => {
+    const { worker } = await mount()
+    writeFileSync(path.join(dir, 'todo.md'), 'ship it\n')
+    await worker.request('git.action', { repo: dir, op: 'stage', paths: ['todo.md'] })
+    await worker.request('git.action', { repo: dir, op: 'commit', message: 'add the todo list' })
+    const log = await worker.request('git.log', { repo: dir })
+    assert.deepEqual(
+      log.commits.map((c) => c.subject),
+      ['add the todo list', 'initial notes'],
     )
-    await assert.rejects(
-      worker.request('git.action', { repo: dir, op: 'createBranch', name: 'bad name' }),
-    )
-    await assert.rejects(worker.request('git.diff', { repo: dir, stash: 'stash@{0}; rm' }))
-    await worker.deactivate()
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+    assert.equal((await worker.request('git.branches', { repo: dir })).head.branch, 'main')
+    assert.equal((await worker.request('git.status', { repo: dir })).files.length, 0)
+    const shown = await worker.request('git.details', { repo: dir, hash: log.commits[0].hash })
+    assert.deepEqual(shown.files, [{ status: 'A', path: 'todo.md', add: 1, del: 0 }])
+  })
 })
 
-test('stops a merge on a conflict, reads the three sides and writes the resolution', async () => {
-  const dir = makeRepo()
-  try {
-    conflicted(dir)
-    const { worker } = await mount(dir)
-    await assert.rejects(worker.request('git.action', { repo: dir, op: 'merge', ref: 'topic' }))
-    const info = await worker.request('git.conflicts', { repo: dir })
-    assert.equal(info.op, 'merge')
-    assert.equal(info.oursLabel, 'main')
-    assert.equal(info.theirsLabel, 'topic')
+test('input that could be read as a git option or a shell fragment is rejected', async () => {
+  await inRepo(async (dir, mount) => {
+    const { worker } = await mount()
+    const attempts = [
+      worker.request('git.action', { repo: dir, op: 'checkout', ref: '--detach' }),
+      worker.request('git.action', { repo: dir, op: 'createBranch', name: 'two words' }),
+      worker.request('git.diff', { repo: dir, stash: 'stash@{1}; touch pwned' }),
+    ]
+    for (const attempt of attempts) await assert.rejects(attempt)
+    assert.ok(!existsSync(path.join(dir, 'pwned')))
+  })
+})
+
+test('a conflicting merge stops, and the conflict endpoint returns all three versions', async () => {
+  await inRepo(async (dir, mount) => {
+    divergeMiddleLine(dir, 'develop', 'main')
+    const { worker } = await mount()
+    await assert.rejects(worker.request('git.action', { repo: dir, op: 'merge', ref: 'develop' }))
+    const overview = await worker.request('git.conflicts', { repo: dir })
     assert.deepEqual(
-      info.files.map((f) => [f.path, f.type]),
-      [['a.txt', 'both modified']],
+      [overview.op, overview.oursLabel, overview.theirsLabel],
+      ['merge', 'main', 'develop'],
     )
-    const data = await worker.request('git.conflict', { repo: dir, path: 'a.txt' })
     assert.deepEqual(
-      [data.base, data.ours, data.theirs],
-      ['one\ntwo\nthree\n', 'one\nMAIN\nthree\n', 'one\nTOPIC\nthree\n'],
+      overview.files.map((f) => [f.path, f.type]),
+      [[NOTES, 'both modified']],
     )
+    const sides = await worker.request('git.conflict', { repo: dir, path: NOTES })
+    assert.equal(sides.base, ORIGINAL)
+    assert.equal(sides.ours, lines('alpha', 'beta from main', 'gamma'))
+    assert.equal(sides.theirs, lines('alpha', 'beta from develop', 'gamma'))
+  })
+})
+
+test('a written resolution settles the file, finishes the merge and cannot be written twice', async () => {
+  await inRepo(async (dir, mount) => {
+    divergeMiddleLine(dir, 'develop', 'main')
+    const { worker } = await mount()
+    await assert.rejects(worker.request('git.action', { repo: dir, op: 'merge', ref: 'develop' }))
+    const resolved = 'alpha\nbeta from main\nbeta from develop\ngamma\n'
     await worker.request('git.action', {
       repo: dir,
       op: 'writeResolved',
-      path: 'a.txt',
-      content: 'one\nMAIN\nTOPIC\nthree\n',
+      path: NOTES,
+      content: resolved,
     })
-    assert.equal(readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'one\nMAIN\nTOPIC\nthree\n')
+    assert.equal(readFileSync(path.join(dir, NOTES), 'utf8'), resolved)
     assert.equal((await worker.request('git.conflicts', { repo: dir })).files.length, 0)
-    // A resolved file is not in conflict any more: a stale editor must not overwrite it.
+    // The file is no longer in conflict, so a second editor holding old text must not overwrite it.
     await assert.rejects(
-      worker.request('git.action', { repo: dir, op: 'writeResolved', path: 'a.txt', content: 'x' }),
+      worker.request('git.action', {
+        repo: dir,
+        op: 'writeResolved',
+        path: NOTES,
+        content: 'stale',
+      }),
     )
     await worker.request('git.action', { repo: dir, op: 'commitMerge' })
     assert.equal((await worker.request('git.status', { repo: dir })).inProgress, null)
-    await worker.deactivate()
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+    assert.equal(readFileSync(path.join(dir, NOTES), 'utf8'), resolved)
+  })
 })
 
-test('opens the merge editor through a stub git never lists', async () => {
-  const dir = makeRepo()
-  try {
-    conflicted(dir)
-    const { worker, host } = await mount(dir)
-    await assert.rejects(worker.request('git.action', { repo: dir, op: 'merge', ref: 'topic' }))
-    assert.deepEqual(await worker.request('merge.open', { repo: dir, path: 'a.txt' }), {
-      opened: true,
-    })
-    const [open] = host.callsOf('editor.open') as { workspaceId: string; path: string }[]
-    assert.equal(open.workspaceId, 'w1')
-    assert.equal(open.path, path.join('.git', 'git-trace', 'a.txt (merge).gittrace'))
-    assert.deepEqual(JSON.parse(readFileSync(path.join(dir, open.path), 'utf8')), {
-      v: 1,
-      repo: dir,
-      path: 'a.txt',
-    })
+test('merge.open writes a hidden stub, opens it in Orca and refuses paths outside the repo', async () => {
+  await inRepo(async (dir, mount) => {
+    divergeMiddleLine(dir, 'develop', 'main')
+    const { worker, host } = await mount()
+    await assert.rejects(worker.request('git.action', { repo: dir, op: 'merge', ref: 'develop' }))
+    const reply = await worker.request('merge.open', { repo: dir, path: NOTES })
+    assert.deepEqual(reply, { opened: true })
+    const calls = host.callsOf('editor.open') as { workspaceId: string; path: string }[]
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].workspaceId, 'ws-1')
+    assert.equal(calls[0].path, path.join('.git', 'git-trace', NOTES + ' (merge).gittrace'))
+    const stub = JSON.parse(readFileSync(path.join(dir, calls[0].path), 'utf8'))
+    assert.deepEqual(stub, { v: 1, repo: dir, path: NOTES })
+    // The stub lives under .git, so it never appears as an untracked file.
     assert.ok(!git(dir, 'status', '--porcelain').includes('gittrace'))
-    await assert.rejects(worker.request('merge.open', { repo: dir, path: '../x' }))
-    await worker.deactivate()
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+    await assert.rejects(worker.request('merge.open', { repo: dir, path: '../escape.txt' }))
+  })
 })
 
-test('a linked worktree keeps its stubs in an excluded folder', async () => {
-  const dir = makeRepo()
-  const linked = path.join(path.dirname(dir), `${path.basename(dir)}-wt`)
-  try {
-    git(dir, 'worktree', 'add', '-q', '-b', 'side', linked)
-    conflicted(linked, 'side')
-    const { worker, host } = await mount(linked)
-    await assert.rejects(worker.request('git.action', { repo: linked, op: 'merge', ref: 'topic' }))
-    await worker.request('merge.open', { repo: linked, path: 'a.txt' })
-    const [open] = host.callsOf('editor.open') as { path: string }[]
-    assert.equal(open.path, path.join('.git-trace', 'a.txt (merge).gittrace'))
-    assert.ok(existsSync(path.join(linked, open.path)))
-    assert.ok(!git(linked, 'status', '--porcelain').includes('.git-trace'))
-    await worker.deactivate()
-  } finally {
-    rmSync(linked, { recursive: true, force: true })
-    rmSync(dir, { recursive: true, force: true })
-  }
+test('in a linked worktree the stub goes to a folder git ignores through info/exclude', async () => {
+  let linked = ''
+  await inRepo(
+    async (dir, mount) => {
+      linked = `${dir}-linked`
+      git(dir, 'worktree', 'add', '-q', '-b', 'topic', linked)
+      divergeMiddleLine(linked, 'develop', 'topic')
+      const { worker, host } = await mount(linked)
+      await assert.rejects(
+        worker.request('git.action', { repo: linked, op: 'merge', ref: 'develop' }),
+      )
+      await worker.request('merge.open', { repo: linked, path: NOTES })
+      const [call] = host.callsOf('editor.open') as { path: string }[]
+      assert.equal(call.path, path.join('.git-trace', NOTES + ' (merge).gittrace'))
+      assert.ok(existsSync(path.join(linked, call.path)))
+      assert.ok(!git(linked, 'status', '--porcelain').includes('.git-trace'))
+    },
+    (dir) => [`${dir}-linked`],
+  )
 })
 
-test('the worktree board compares each worktree with the base and finds shared files', async () => {
-  const dir = makeRepo()
-  const feat = `${dir}-feat`
-  const other = `${dir}-other`
-  let worker: Awaited<ReturnType<typeof mount>>['worker'] | null = null
-  try {
-    git(dir, 'worktree', 'add', '-q', '-b', 'feat', feat)
-    git(dir, 'worktree', 'add', '-q', '-b', 'other', other)
-    writeFileSync(path.join(feat, 'a.txt'), 'one\nFEAT\nthree\n')
-    git(feat, 'commit', '-q', '-am', 'feat change')
-    writeFileSync(path.join(dir, 'a.txt'), 'one\nMAIN\nthree\n')
-    git(dir, 'commit', '-q', '-am', 'main change')
-    writeFileSync(path.join(other, 'a.txt'), 'one\ntwo\nOTHER\n')
-    ;({ worker } = await mount(dir))
-    const board = await worker.request('worktrees.board', { repo: dir })
-    assert.equal(board.base, 'main')
-    assert.equal(board.rows[0].isBase, true)
-    const row = (b: string) => board.rows.find((r) => r.branch === b)
-    const f = row('feat')
-    assert.equal(f?.ahead, 1)
-    assert.equal(f?.behind, 1)
-    assert.deepEqual(f?.conflicts, ['a.txt'])
-    const o = row('other')
-    assert.equal(o?.dirty, 1)
-    assert.deepEqual(
-      o?.overlaps.map((x) => x.files),
-      [['a.txt']],
-    )
-  } finally {
-    await worker?.deactivate()
-    rmSync(feat, { recursive: true, force: true })
-    rmSync(other, { recursive: true, force: true })
-    rmSync(dir, { recursive: true, force: true })
-  }
+test('the board lists each worktree against the base with ahead, behind, conflicts and overlaps', async () => {
+  await inRepo(
+    async (dir, mount) => {
+      const laneA = `${dir}-lane-a`
+      const laneB = `${dir}-lane-b`
+      git(dir, 'worktree', 'add', '-q', '-b', 'lane-a', laneA)
+      git(dir, 'worktree', 'add', '-q', '-b', 'lane-b', laneB)
+      writeFileSync(path.join(laneA, NOTES), lines('alpha', 'beta from lane-a', 'gamma'))
+      git(laneA, 'commit', '-q', '-am', 'edit on lane-a')
+      writeFileSync(path.join(dir, NOTES), lines('alpha', 'beta from main', 'gamma'))
+      git(dir, 'commit', '-q', '-am', 'edit on main')
+      // lane-b only has an uncommitted edit, on the last line.
+      writeFileSync(path.join(laneB, NOTES), lines('alpha', 'beta', 'gamma from lane-b'))
+      const { worker } = await mount()
+      const board = await worker.request('worktrees.board', { repo: dir })
+      assert.equal(board.base, 'main')
+      assert.equal(board.rows[0].isBase, true)
+      const byBranch = (name: string) => board.rows.find((r) => r.branch === name)
+      const a = byBranch('lane-a')
+      assert.deepEqual([a?.ahead, a?.behind], [1, 1])
+      assert.deepEqual(a?.conflicts, [NOTES])
+      const b = byBranch('lane-b')
+      assert.equal(b?.dirty, 1)
+      assert.deepEqual(
+        b?.overlaps.map((o) => o.files),
+        [[NOTES]],
+      )
+    },
+    (dir) => [`${dir}-lane-a`, `${dir}-lane-b`],
+  )
 })

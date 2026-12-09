@@ -1,9 +1,9 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
-    <meta charset="utf-8" />
     <title>Diff</title>
-    <link rel="stylesheet" href="./assets/styles/diff.css" />
+    <meta charset="UTF-8" />
+    <link href="./assets/styles/diff.css" rel="stylesheet" />
   </head>
   <body>
     <div class="p-difftab">
@@ -13,18 +13,23 @@
         <span class="js-stats"></span>
         <span class="l-spacer"></span>
         <span class="p-difftab_where js-where"></span>
-        <button class="c-btn is-small js-file-act" data-a="blame" hidden>Blame</button>
-        <button class="c-btn is-small js-file-act" data-a="history" hidden>History</button>
+        <button type="button" class="c-btn is-small js-file-act" data-a="blame" hidden>
+          Blame
+        </button>
+        <button type="button" class="c-btn is-small js-file-act" data-a="history" hidden>
+          History
+        </button>
         <button
+          type="button"
           class="c-icon_btn"
-          data-a="reload"
-          title="Reload"
-          aria-label="Reload"
           data-icon="refresh"
+          data-a="reload"
+          aria-label="Reload"
+          title="Reload"
         ></button>
       </header>
       <div class="c-diff" tabindex="0"></div>
     </div>
-    <script type="module" src="./modules/diff/ui/diff-main.ts"></script>
+    <script src="./modules/diff/ui/diff-main.ts" type="module"></script>
   </body>
 </html>

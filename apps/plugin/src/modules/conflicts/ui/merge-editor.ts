@@ -15,6 +15,7 @@ import {
   type Merge,
   type MergeSide,
 } from './merge-model.ts'
+import { columnColors, mergeLanguage, type MergeColumn } from './merge-colors.ts'
 import { createMergeSession } from './merge-session.ts'
 import {
   gutterCellHtml,
@@ -28,6 +29,7 @@ import {
   resultNumbers,
   sideCellHtml,
   sideColumnHtml,
+  type SegmentColors,
 } from './merge-render.ts'
 
 export type MergeEditorHost = {
@@ -48,13 +50,16 @@ const option = (value: string, label: string, hint: string) => ({ value, label, 
 const COLUMNS = ['ours', 'gl', 'result', 'gr', 'theirs'] as const
 type Column = (typeof COLUMNS)[number]
 
-const paintCell = (m: Merge, column: Column, i: number): string => {
+/** Colour source of each coloured column. */
+type Tint = Record<MergeColumn, SegmentColors>
+
+const paintCell = (m: Merge, column: Column, i: number, tint: Tint): string => {
   switch (column) {
     case 'ours':
     case 'theirs':
-      return sideCellHtml(m, i, column)
+      return sideCellHtml(m, i, column, undefined, tint[column](i))
     case 'result':
-      return resultCellHtml(m, i)
+      return resultCellHtml(m, i, tint.result(i))
     case 'gl':
       return gutterCellHtml(m, i, 'ours')
     case 'gr':
@@ -64,6 +69,15 @@ const paintCell = (m: Merge, column: Column, i: number): string => {
 
 export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: MergeEditorHost) => {
   const session = createMergeSession(data)
+  const lang = mergeLanguage(data.path)
+  // Yours and Theirs keep their text for the whole session; the Result is coloured again whenever a
+  // decision rebuilds a cell, never while the person types in it.
+  const tintOf = (m: Merge): Tint => ({
+    ours: columnColors(m, 'ours', lang),
+    theirs: columnColors(m, 'theirs', lang),
+    result: columnColors(m, 'result', lang),
+  })
+  let tint = tintOf(session.current())
   let cursor = -1
 
   const column = (name: Column): HTMLElement => $(`[data-col="${name}"]`, root)
@@ -96,12 +110,13 @@ export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: Me
 
   const paintAll = (): void => {
     const m = session.current()
+    tint = tintOf(m)
     const offsets = scrollers().map((s) => ({ top: s.scrollTop, left: s.scrollLeft }))
-    column('ours').innerHTML = sideColumnHtml(m, 'ours')
+    column('ours').innerHTML = sideColumnHtml(m, 'ours', tint.ours)
     column('gl').innerHTML = gutterColumnHtml(m, 'ours')
-    column('result').innerHTML = resultColumnHtml(m)
+    column('result').innerHTML = resultColumnHtml(m, tint.result)
     column('gr').innerHTML = gutterColumnHtml(m, 'theirs')
-    column('theirs').innerHTML = sideColumnHtml(m, 'theirs')
+    column('theirs').innerHTML = sideColumnHtml(m, 'theirs', tint.theirs)
     scrollers().forEach((s, k) => {
       s.scrollTop = offsets[k]?.top ?? 0
       s.scrollLeft = offsets[k]?.left ?? 0
@@ -115,6 +130,7 @@ export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: Me
   const paintSegment = (i: number, keepResult = false): void => {
     const m = session.current()
     const height = `${regionLines(m, i) * MERGE_LH}px`
+    if (!keepResult) tint.result = columnColors(m, 'result', lang)
     const scratch = document.createElement('div')
     for (const name of COLUMNS) {
       const old = column(name).querySelector<HTMLElement>(`:scope > [data-i="${i}"]`)
@@ -124,7 +140,7 @@ export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: Me
         old.style.height = height
         continue
       }
-      scratch.innerHTML = paintCell(m, name, i)
+      scratch.innerHTML = paintCell(m, name, i, tint)
       if (scratch.firstElementChild) old.replaceWith(scratch.firstElementChild)
     }
     showNumbers()

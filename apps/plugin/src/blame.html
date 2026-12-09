@@ -1,39 +1,41 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
-    <meta charset="utf-8" />
     <title>Blame</title>
-    <link rel="stylesheet" href="./assets/styles/blame.css" />
+    <meta charset="UTF-8" />
+    <link href="./assets/styles/blame.css" rel="stylesheet" />
   </head>
   <body>
     <div class="p-blame">
       <header class="p-blame_bar">
         <button
+          type="button"
           class="c-icon_btn"
-          data-a="back"
-          title="Back"
-          aria-label="Back"
           data-icon="back"
+          data-a="back"
+          aria-label="Back"
+          title="Back"
           hidden
         ></button>
         <div class="p-blame_modes" role="tablist">
-          <button data-mode="blame" role="tab">Blame</button>
-          <button data-mode="history" role="tab">History</button>
+          <button type="button" data-mode="blame" role="tab">Blame</button>
+          <button type="button" data-mode="history" role="tab">History</button>
         </div>
         <span class="p-blame_path js-path"></span>
         <span class="p-blame_rev js-rev"></span>
         <span class="l-spacer"></span>
         <button
+          type="button"
           class="c-icon_btn"
-          data-a="reload"
-          title="Reload"
-          aria-label="Reload"
           data-icon="refresh"
+          data-a="reload"
+          aria-label="Reload"
+          title="Reload"
         ></button>
       </header>
       <section class="p-blame_card js-card" hidden></section>
       <div class="p-blame_body js-body"></div>
     </div>
-    <script type="module" src="./modules/blame/ui/blame-main.ts"></script>
+    <script src="./modules/blame/ui/blame-main.ts" type="module"></script>
   </body>
 </html>
