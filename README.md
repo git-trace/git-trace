@@ -37,15 +37,14 @@ The first load asks for approval: it prints what the plugin is granted and the c
 
 ## Commands
 
-| Command                               | What it does                                                      |
-| ------------------------------------- | ----------------------------------------------------------------- |
-| `pnpm test`                           | Tests of every workspace (`orca plugin test` for the plugin)      |
-| `orca plugin test apps/plugin/src/ui` | Tests of one folder                                               |
-| `pnpm typecheck`                      | TypeScript                                                        |
-| `pnpm lint` / `pnpm lint:fix`         | ESLint                                                            |
-| `pnpm format:check`                   | Prettier                                                          |
-| `pnpm validate`                       | `orca plugin validate apps/plugin`: the manifest as Orca loads it |
-| `pnpm check`                          | `orca plugin check apps/plugin`: validate, then check the editors |
+| Command                       | What it does                                                      |
+| ----------------------------- | ----------------------------------------------------------------- |
+| `pnpm test`                   | Tests of every workspace (`orca plugin test` for the plugin)      |
+| `pnpm typecheck`              | TypeScript                                                        |
+| `pnpm lint` / `pnpm lint:fix` | ESLint                                                            |
+| `pnpm format:check`           | Prettier                                                          |
+| `pnpm validate`               | `orca plugin validate apps/plugin`: the manifest as Orca loads it |
+| `pnpm check`                  | `orca plugin check apps/plugin`: validate, then check the editors |
 
 - `apps/plugin/scripts/make-conflict-demo.sh [dir]` builds a throwaway repository stopped in a merge, for trying the conflicts dialog and the merge editor.
 - `orca plugin shot apps/plugin --panel git` saves a PNG of the panel; `orca plugin logs local.git-trace` prints the worker's log.
@@ -53,4 +52,4 @@ The first load asks for approval: it prints what the plugin is granted and the c
 
 ## License
 
-Proprietary. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+Proprietary. See [LICENSE](LICENSE).

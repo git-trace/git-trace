@@ -11,13 +11,13 @@ A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with g
 - **Log**: commit graph with lanes and ref badges, rendered as a virtual list and paged while you scroll, so tens of thousands of commits scroll smoothly. Filter by text, branch, author and date. The context menu copies the hash or message, checks out, creates a branch or tag, cherry-picks, reverts and resets the current branch.
 - **Branches**: local, remote and tags as a tree with `/` folders and favourites. Checkout, new branch or tag, rename, delete, merge, rebase, update (pull or fast-forward), push, and show the commits a branch has that the current one lacks.
 - **Commit details**: author, message, refs, parents, changed files with lines added and deleted, and buttons for Checkout, New Branch, Cherry-Pick and Revert. The branches containing the commit are read on demand, since `git branch --contains` is slow on big repositories.
-- **Diffs**: a file's diff opens in its own editor tab (or inside the panel, see `diffOpen`), with the changed span of each replaced line marked. Working-tree and staged diffs stay current while files change.
+- **Diffs**: a file's diff opens in its own editor tab (or inside the panel, see `diffOpen`), with syntax colours and the changed span of each replaced line marked. Working-tree and staged diffs stay current while files change.
 - **Changes**: conflicted, staged, unstaged and untracked files; stage, unstage, rollback; commit, amend, commit and push.
 - **Stashes**: newest first; apply, pop, drop, create a branch from a stash, and see its diff.
 - **Operations in progress**: a banner during a merge, rebase, cherry-pick or revert to continue, skip, abort or commit the merge.
-- **Conflicts**: a dialog listing conflicted files with whole-file Accept Yours / Accept Theirs, and a merge editor tab with Yours · Result · Theirs: take (» «) or ignore (×) each change, edit the Result, move between conflicts, undo, and Apply. Modify/delete and add/add conflicts are handled too.
+- **Conflicts**: a dialog listing conflicted files with whole-file Accept Yours / Accept Theirs, and a merge editor tab with Yours · Result · Theirs: take (» «) or ignore (×) each change, edit the Result, move between conflicts, undo, and Apply, with syntax colours in all three columns. Modify/delete and add/add conflicts are handled too.
 - **Worktrees**: every worktree of the project as a card: its agent (working, needs you, done), commits ahead of and behind a base branch, uncommitted files, the files it would conflict on when merged into the base (a real merge on git 2.38+, an overlap of changed files before that), and which other worktrees change the same files. Open it in Orca, show its log, or diff its commits against the base. The base is remembered per project.
-- **Blame & file history**: a tab per file with who last changed each line (newer commits marked brighter, uncommitted lines called out), and every commit that changed the file, renames followed. Pick a commit to open its diff, blame the file before that change, blame it at that commit, or show it in the log. Open it from the right-click menu of a file in a commit or in Changes, or from the Blame / History buttons of a diff tab.
+- **Blame & file history**: a tab per file with who last changed each line, in syntax colours, each commit with its own colour and every line shaded by the age of its commit (uncommitted lines called out), and every commit that changed the file, renames followed. Pick a commit to open its diff, blame the file before that change, blame it at that commit, or show it in the log. Open it from the right-click menu of a file in a commit or in Changes, or from the Blame / History buttons of a diff tab.
 - **Switcher**: jump between Orca's projects and worktrees, grouped by Git project and searchable.
 - **Status bar**: branch with ahead/behind counts, background fetch, and a notice when the branch falls behind.
 - **WSL**: workspaces Orca opens as `\\wsl.localhost\<Distro>\…` run git inside that distro, which avoids slow access and "dubious ownership" errors.
@@ -103,4 +103,4 @@ Git Trace lives in `apps/plugin` of the [orca-git-trace](https://github.com/dukn
 
 ## License
 
-Proprietary. See [LICENSE](LICENSE). Code derived from [Git Toolbox for Orca](https://github.com/serhii-f8/orca-GitToolBox) stays under the MIT License; its notice is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+Proprietary. See [LICENSE](LICENSE).
