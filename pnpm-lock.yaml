@@ -36,6 +36,8 @@ importers:
         specifier: ^8.75.0
         version: 8.75.0(eslint@10.16.0)(typescript@6.0.3)
 
+  apps/plugin: {}
+
 packages:
 
   '@cacheable/memory@2.2.0':

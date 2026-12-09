@@ -2,18 +2,16 @@
   "name": "orca-git-trace",
   "private": true,
   "type": "module",
-  "description": "Git Trace: a fast Git client panel and merge editor for Orca",
-  "imports": {
-    "#src/*": "./src/*"
-  },
+  "description": "Git Trace monorepo: the Orca plugin and, later, its website",
   "scripts": {
-    "test": "orca plugin test .",
-    "check": "orca plugin check .",
-    "validate": "orca plugin validate .",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "tsc -p apps/plugin --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "validate": "orca plugin validate apps/plugin",
+    "check": "orca plugin check apps/plugin",
     "prepare": "husky"
   },
   "devDependencies": {

@@ -1,25 +1,27 @@
 # AGENTS.md
 
-Guidance for coding agents working in this repository. Read [README.md](README.md) first for what the plugin does and how to run it.
+Guidance for coding agents working in this repository. Read [README.md](README.md) for the monorepo and [apps/plugin/README.md](apps/plugin/README.md) for what the plugin does.
 
 ## Project
 
+- Monorepo on pnpm workspaces: `apps/plugin` is the Orca plugin, `apps/web` the website (not started). Orca installs only `apps/plugin`, so it has no dependencies, no symlinks and imports nothing from outside its folder. Dev tools live at the root.
+- Paths in the sections below are relative to `apps/plugin/` unless they start with `apps/`.
 - **Git Trace**: an [Orca](https://github.com/stablyai/orca) plugin (id `git-trace`, dev key `local.git-trace`) with a Git panel, a merge editor tab and a diff tab.
 - Manifest: `orca-plugin.json` (`manifestVersion: 2`, `execution: trusted-worker`, `pluginApi: 1`, Orca `>=1.4.291`).
 - TypeScript is loaded by Orca as is: no build step, no bundler, no runtime dependencies. `devDependencies` are only for lint, format and type check.
 - License: proprietary (`LICENSE`). Code derived from Git Toolbox for Orca stays under MIT: keep `THIRD_PARTY_NOTICES` in the repository and in every copy that ships.
-- Package manager: pnpm 9. Orca's typings live in `.orca/types` (git-ignored); run `orca plugin types .` when they are missing.
+- Package manager: pnpm 9. Orca's typings live in `.orca/types` (git-ignored); run `orca plugin types apps/plugin` when they are missing.
 
 ## Commands
 
 ```sh
-pnpm exec tsc -p . --noEmit         # type check
+pnpm typecheck                      # tsc -p apps/plugin --noEmit
 pnpm exec eslint <files>            # lint the files you touched
 pnpm exec prettier --check <files>  # format check
-orca plugin test src/ui             # tests of one folder (src/ui, src/worker)
+orca plugin test apps/plugin/src/ui # tests of one folder
 pnpm test                           # all tests, including src/worker.test.ts on real repositories
-orca plugin validate .              # manifest, offline
-orca plugin check .                 # validate + static check of the custom editors
+pnpm validate                       # orca plugin validate apps/plugin (manifest, offline)
+pnpm check                          # orca plugin check apps/plugin (validate + editors)
 ```
 
 Run the narrowest check that covers the change. Run one heavy command at a time.
@@ -82,7 +84,7 @@ Three runtimes share one contract:
 
 **Change the manifest**
 
-- New commands, keybindings, events or capabilities need a new approval: `orca plugin dev reload . --approve <fingerprint>`.
+- New commands, keybindings, events or capabilities need a new approval: `orca plugin dev reload apps/plugin --approve <fingerprint>`.
 - Keep the Commands and Settings tables in `README.md` in step with `orca-plugin.json`.
 
 ## Rules that keep git safe
@@ -116,7 +118,7 @@ Three runtimes share one contract:
 
 - Tests sit next to the code as `*.test.ts` and import `{ assert, test }` (and `mockHost`, `mountWorker` for the worker) from `orca/testing`.
 - Parsers are tested with recorded git output; pure UI models are tested directly; `src/worker.test.ts` covers handlers end to end on temp repositories.
-- In Orca: `orca plugin dev watch . --check`, `orca plugin shot . --panel git`, `orca plugin dev request . git.status --data '{"repo":"/abs/path"}'`, `orca plugin logs local.git-trace`.
+- In Orca: `orca plugin dev watch apps/plugin --check`, `orca plugin shot apps/plugin --panel git`, `orca plugin dev request apps/plugin git.status --data '{"repo":"/abs/path"}'`, `orca plugin logs local.git-trace`.
 - `scripts/make-conflict-demo.sh [dir]` builds a repository stopped mid-merge for the conflicts dialog and the merge editor.
 
 ## Commits

@@ -1,0 +1,12 @@
+Copyright (c) 2026 duknd. All rights reserved.
+
+This software and associated documentation files (the "Software") are proprietary
+and confidential. Unauthorized copying, modification, distribution, sublicensing,
+or commercial use of the Software, via any medium, is strictly prohibited without
+prior written permission from the copyright holder.
+
+Portions of the Software are derived from Git Toolbox for Orca
+(https://github.com/serhii-f8/orca-GitToolBox), Copyright (c) 2026 Serhii Fedorenko,
+used under the MIT License. Those portions remain under the MIT License and the
+restrictions above do not apply to them. See THIRD_PARTY_NOTICES for the full
+copyright and permission notice.
