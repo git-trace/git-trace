@@ -1,9 +1,10 @@
 // Inline stroke icons (16×16 view box): they follow currentColor, so they take the Orca theme's colours.
 export const ICONS = {
   search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>',
-  fetch: '<path d="M8 2v8"/><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/><path d="M3 13h10"/>',
-  pull: '<path d="M3 3l7 7"/><path d="M10 4.5V10H4.5"/><path d="M3 13.5h10"/>',
-  push: '<path d="M4 12l7-7"/><path d="M5.5 5H11v5.5"/><path d="M3 14h10"/>',
+  fetch:
+    '<path d="M4.5 11.5h-.3a2.7 2.7 0 0 1-.1-5.4 4 4 0 0 1 7.8.4 2.5 2.5 0 0 1-.4 5h-.3"/><path d="M8 7.5v6.5"/><path d="m5.8 11.8 2.2 2.2 2.2-2.2"/>',
+  pull: '<path d="M8 2.5v8"/><path d="m4.5 7 3.5 3.5L11.5 7"/><path d="M3 13.5h10"/>',
+  push: '<path d="M8 10.5v-8"/><path d="M4.5 6 8 2.5 11.5 6"/><path d="M3 13.5h10"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
   minus: '<path d="M3 8h10"/>',
   stash:

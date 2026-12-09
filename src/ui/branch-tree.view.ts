@@ -14,7 +14,7 @@ import {
 } from './branch-ops.service.ts'
 import { type TreeRow, treeRows } from './branch-tree.utils.ts'
 import { $, closest, icon } from './dom.utils.ts'
-import { esc } from './format.utils.ts'
+import { esc, plural } from './format.utils.ts'
 import { tryAct } from './git-actions.service.ts'
 import { renderBranchSelect, setRefFilter } from './log.view.ts'
 import { copyText, type MenuItem, showMenu } from './overlay.ts'
@@ -83,7 +83,42 @@ export const renderTree = (): void => {
     .join('')
 }
 
-/** Current branch with its incoming and outgoing counts, beside the repository picker. */
+/** Pull and Push carry the incoming and outgoing counts, and say where they go. */
+const renderSync = (cur: LocalBranch | undefined, onBranch: boolean): void => {
+  const up = cur?.upstream
+  const set = (act: string, n: number, title: string, due: boolean): void => {
+    const b = $(`[data-act="${act}"]`)
+    b.title = title
+    b.classList.toggle('is-due', due)
+    $(`#${act}Count`).textContent = n ? String(n) : ''
+  }
+  const behind = up ? (cur?.behind ?? 0) : 0
+  const ahead = up ? (cur?.ahead ?? 0) : 0
+  set(
+    'pull',
+    behind,
+    !up
+      ? 'Pull (no upstream branch)'
+      : behind
+        ? `Pull ${plural(behind, 'commit')} from ${up}`
+        : `Pull from ${up}: up to date`,
+    behind > 0,
+  )
+  set(
+    'push',
+    ahead,
+    !up
+      ? onBranch
+        ? 'Push and set an upstream branch…'
+        : 'Push…'
+      : ahead
+        ? `Push ${plural(ahead, 'commit')} to ${up}…`
+        : `Push to ${up}: nothing to push`,
+    ahead > 0 || (!up && onBranch),
+  )
+}
+
+/** Current branch beside the repository picker; "local" when it has no upstream. */
 const renderBranchChip = (): void => {
   const b = state.branches
   const chip = $('#branchChip')
@@ -91,11 +126,11 @@ const renderBranchChip = (): void => {
   if (!b) return
   const cur = b.locals.find((l) => l.current)
   const name = b.head.branch ?? `detached ${b.head.sha?.slice(0, 8) ?? ''}`
-  const track = cur?.upstream
-    ? `${cur.behind ? `<span class="is-in" title="${cur.behind} incoming">↓${cur.behind}</span>` : ''}${cur.ahead ? `<span class="is-out" title="${cur.ahead} outgoing">↑${cur.ahead}</span>` : ''}`
-    : b.head.branch
+  const track =
+    !cur?.upstream && b.head.branch
       ? '<span class="is-none" title="No upstream branch; Push sets one">local</span>'
       : ''
+  renderSync(cur, !!b.head.branch)
   chip.innerHTML = `${icon('branch')}<span class="c-chip_name">${esc(name)}</span>${track}`
   chip.title = cur?.upstream ? `${name} tracks ${cur.upstream}` : name
 }

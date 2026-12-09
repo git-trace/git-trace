@@ -16,29 +16,18 @@
         <span id="branchChip" class="c-chip" hidden></span>
         <span class="l-spacer"></span>
         <span id="busy" class="c-spinner" role="status" aria-label="Working" hidden></span>
-        <div class="c-btn_group" role="group" aria-label="Sync">
-          <button
-            class="c-icon_btn"
-            data-act="fetch"
-            title="Fetch all remotes"
-            aria-label="Fetch"
-            data-icon="fetch"
-          ></button>
-          <button
-            class="c-icon_btn"
-            data-act="pull"
-            title="Update (pull)"
-            aria-label="Update"
-            data-icon="pull"
-          ></button>
-          <button
-            class="c-icon_btn"
-            data-act="push"
-            title="Push…"
-            aria-label="Push"
-            data-icon="push"
-          ></button>
+        <div class="c-sync" role="group" aria-label="Sync with the remote">
+          <button class="c-sync_btn" data-act="fetch" title="Fetch all remotes" aria-label="Fetch">
+            <span data-icon="fetch"></span>
+          </button>
+          <button class="c-sync_btn" data-act="pull" title="Pull" aria-label="Pull">
+            <span data-icon="pull"></span><span id="pullCount" class="c-sync_n"></span>
+          </button>
+          <button class="c-sync_btn" data-act="push" title="Push…" aria-label="Push">
+            <span data-icon="push"></span><span id="pushCount" class="c-sync_n"></span>
+          </button>
         </div>
+        <span class="c-toolbar_sep" aria-hidden="true"></span>
         <button
           class="c-icon_btn"
           data-act="newBranch"
