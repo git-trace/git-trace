@@ -1,0 +1,38 @@
+{
+  "name": "orca-git-trace",
+  "private": true,
+  "type": "module",
+  "description": "Git Trace: a fast Git client panel and merge editor for Orca",
+  "imports": {
+    "#src/*": "./src/*"
+  },
+  "scripts": {
+    "test": "orca plugin test .",
+    "check": "orca plugin check .",
+    "validate": "orca plugin validate .",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "lint-staged": {
+    "*.{js,ts,tsx}": [
+      "eslint --fix --no-warn-ignored",
+      "prettier --write"
+    ],
+    "*.{json,md,html,css,scss,yml,yaml}": "prettier --write"
+  }
+}
