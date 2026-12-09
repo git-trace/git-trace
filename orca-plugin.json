@@ -4,7 +4,7 @@
   "name": "Git Trace",
   "version": "0.1.0",
   "description": "A fast Git panel for Orca: virtualized commit graph, branch tree, changes and commits, stashes, a project and worktree switcher, and a three-way merge editor in its own tab.",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "repository": "https://github.com/duknd/orca-git-trace",
   "engines": {
     "orca": ">=1.4.291"

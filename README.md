@@ -1,8 +1,10 @@
+<p align="center">
+  <img src="src/assets/logo-banner.png" alt="Git Trace" width="760" />
+</p>
+
 # Git Trace
 
 A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with graph, branches, changes and commit, stashes, a worktree board, and a three-way merge editor that opens as a full tab.
-
-Based on [Git Toolbox for Orca](https://github.com/serhii-f8/orca-GitToolBox) (MIT) and rewritten in TypeScript for speed and the Orca look.
 
 ## Features
 
@@ -137,4 +139,4 @@ Conventions for contributors and coding agents are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Proprietary. See [LICENSE](LICENSE). Code derived from [Git Toolbox for Orca](https://github.com/serhii-f8/orca-GitToolBox) stays under the MIT License; its notice is in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
