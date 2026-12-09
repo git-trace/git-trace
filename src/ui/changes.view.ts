@@ -9,7 +9,8 @@ import { $, closest } from './dom.utils.ts'
 import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
 import { esc } from './format.utils.ts'
 import { tryAct } from './git-actions.service.ts'
-import { ask, showMenu } from './overlay.ts'
+import { ask, copyText, showMenu } from './overlay.ts'
+import { openBlameTab } from './blame-tab.service.ts'
 import { type ChangeGroup, type ChangeRow, changeGroups, git, state } from './panel.store.ts'
 import { errorText } from './request.service.ts'
 import {
@@ -311,7 +312,25 @@ export const initChanges = (): void => {
     if (stashRow) return stashMenu(e, state.stashes[Number(stashRow.dataset.stash)])
     const row = closest(e, '.c-file')
     const f = row ? rows[Number(row.dataset.i)] : null
-    if (f?.group !== 'conflicts') return
+    if (!f) return
+    if (f.group !== 'conflicts') {
+      // Untracked files have no history; a file deleted here is blamed as committed.
+      const tracked = f.group !== 'untracked'
+      const gone = f.worktree === 'D' || f.index === 'D'
+      return showMenu(e, [
+        {
+          label: 'Blame',
+          disabled: !tracked,
+          run: () => openBlameTab(state.repo, f.path, gone ? 'HEAD' : null, 'blame'),
+        },
+        {
+          label: 'File History',
+          disabled: !tracked,
+          run: () => openBlameTab(state.repo, f.oldPath ?? f.path, null, 'history'),
+        },
+        { label: 'Copy Path', run: () => copyText(f.path) },
+      ])
+    }
     showMenu(e, [
       { label: 'Merge…', run: () => conflictsDialog.resolve(f.path) },
       {

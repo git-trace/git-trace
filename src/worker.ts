@@ -15,7 +15,8 @@ import {
   status,
 } from './worker/git-read.ts'
 import { GitError } from './worker/git-runner.ts'
-import { openDiffTab, openMergeTab } from './worker/editor-stub.ts'
+import { openBlameTab, openDiffTab, openMergeTab } from './worker/editor-stub.ts'
+import { readBlame, readFileHistory } from './worker/file-history.ts'
 import { revealPanel } from './worker/reveal-panel.ts'
 import { createStatusTracker } from './worker/status-tracker.ts'
 import { listWorkspaces } from './worker/workspaces.ts'
@@ -141,6 +142,22 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
     }),
   )
   orca.panels.handle(
+    'git.blame',
+    safe((i) => readBlame(repoOf(i), i.path, i.rev || null)),
+  )
+  orca.panels.handle(
+    'git.fileHistory',
+    safe((i) => readFileHistory(repoOf(i), i.path, i.rev || null, i.skip, i.limit)),
+  )
+  orca.panels.handle(
+    'blame.open',
+    safe(async (i) => {
+      const mode = i.mode === 'history' ? ('history' as const) : ('blame' as const)
+      const stub = { v: 1 as const, repo: repoOf(i), path: i.path, rev: i.rev || null, mode }
+      return { opened: await openBlameTab(orca, stub) }
+    }),
+  )
+  orca.panels.handle(
     'git.action',
     safe(async (i, panelId) => {
       const output = await act(repoOf(i), i, panelId)
@@ -156,7 +173,11 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
   }
   orca.panels.handle(
     'ui.show',
-    safe((i: ViewRequest) => (show(i), { shown: true })),
+    safe(async (i: ViewRequest) => {
+      show(i)
+      if (i.reveal) await revealPanel('git')
+      return { shown: true }
+    }),
   )
   orca.panels.handle('ui.pending', () => {
     const p = pending

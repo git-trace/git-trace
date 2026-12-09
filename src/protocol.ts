@@ -1,5 +1,7 @@
 // The panel/editor <-> worker contract, declared once for both sides.
 import type {
+  Blame,
+  BlameStub,
   Board,
   Branches,
   CommitDetails,
@@ -8,6 +10,7 @@ import type {
   DiffQuery,
   DiffResult,
   DiffStub,
+  FileHistory,
   GitAction,
   LogPage,
   LogQuery,
@@ -43,6 +46,15 @@ declare module 'orca' {
     'worktrees.board': { input: Repo & { base?: string }; output: Board }
     /** Opens a file's diff in its own editor tab; tag names the version in the tab title. */
     'diff.open': { input: DiffStub & { tag: string }; output: { opened: boolean } }
+    /** Who last changed each line of a file; rev null is the working tree. */
+    'git.blame': { input: Repo & { path: string; rev: string | null }; output: Blame }
+    /** Commits that changed a file, newest first, following renames. */
+    'git.fileHistory': {
+      input: Repo & { path: string; rev: string | null; skip?: number; limit?: number }
+      output: FileHistory
+    }
+    /** Opens a file's blame or history in its own editor tab. */
+    'blame.open': { input: BlameStub; output: { opened: boolean } }
     'ui.show': { input: ViewRequest; output: { shown: boolean } }
     /** A view a command asked for while no panel was open to hear it. */
     'ui.pending': { output: { view: ViewRequest | null } }

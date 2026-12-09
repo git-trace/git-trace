@@ -4,13 +4,15 @@
 import { appendFile, mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { DiffStub, MergeStub } from '#src/shared/git.types.ts'
-import { assertPaths } from './git-guards.ts'
+import type { BlameStub, DiffStub, MergeStub } from '#src/shared/git.types.ts'
+import { assertPaths, assertRev } from './git-guards.ts'
 import { GitError, hostPath, runGit } from './git-runner.ts'
 import { localWorkspaces } from './workspaces.ts'
 
 export const STUB_EXT = '.gittrace'
 export const DIFF_EXT = '.gitdiff'
+export const BLAME_EXT = '.gitblame'
+const EXTS = [STUB_EXT, DIFF_EXT, BLAME_EXT]
 const STUB_DIR = 'git-trace'
 const MAX_AGE_MS = 2 * 24 * 3600_000
 
@@ -37,7 +39,7 @@ const stubFolder = async (repo: string): Promise<string> => {
 /** Removes our own stubs older than two days: regular files with our extensions, nothing else. */
 const sweep = async (dir: string): Promise<void> => {
   for (const entry of await readdir(dir).catch(() => [] as string[])) {
-    if (!entry.endsWith(STUB_EXT) && !entry.endsWith(DIFF_EXT)) continue
+    if (!EXTS.some((ext) => entry.endsWith(ext))) continue
     const file = path.join(dir, entry)
     const st = await stat(file).catch(() => null)
     if (st?.isFile() && Date.now() - st.mtimeMs > MAX_AGE_MS)
@@ -109,4 +111,19 @@ export const openDiffTab = (orca: OrcaWorkerApi, stub: DiffStub, tag: string): P
   if (oldPath) checkPath(oldPath)
   const base = file ? path.posix.basename(file) : stash ? 'stash' : 'changes'
   return openStub(orca, stub.repo, `${base} (${tag.replace(/[\\/:*?"<>|]/g, '_')})`, DIFF_EXT, stub)
+}
+
+/** Opens a file's blame or history in a tab; rev null is the working tree. */
+export const openBlameTab = (orca: OrcaWorkerApi, stub: BlameStub): Promise<boolean> => {
+  checkPath(stub.path)
+  if (stub.rev) assertRev(stub.rev)
+  const what = stub.mode === 'history' ? 'history' : 'blame'
+  const at = stub.rev ? ` ${stub.rev.slice(0, 8).replace(/[\\/:*?"<>|^~]/g, '_')}` : ''
+  return openStub(
+    orca,
+    stub.repo,
+    `${path.posix.basename(stub.path)} (${what}${at})`,
+    BLAME_EXT,
+    stub,
+  )
 }

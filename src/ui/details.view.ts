@@ -3,6 +3,7 @@
 import type { ChangedFile, Commit, CommitDetails } from '#src/shared/git.types.ts'
 import { checkout, cherryPick, newBranch, revertCommit } from './branch-ops.service.ts'
 import { $, closest, icon } from './dom.utils.ts'
+import { openBlameTab } from './blame-tab.service.ts'
 import { openDiffTab } from './diff-tab.service.ts'
 import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
 import {
@@ -16,7 +17,7 @@ import {
 } from './format.utils.ts'
 import { refBadges } from './log-render.ts'
 import { gotoCommit } from './log.view.ts'
-import { copyText } from './overlay.ts'
+import { copyText, showMenu } from './overlay.ts'
 import { git, state } from './panel.store.ts'
 import { errorText } from './request.service.ts'
 import { STATUS_NAMES } from './ui.constants.ts'
@@ -176,6 +177,14 @@ export const copyMessage = async (c: Commit): Promise<void> => {
   }
 }
 
+/** A changed file of the commit: its diff in a tab or in the panel, as the diffOpen setting says. */
+const openFile = (d: CommitDetails, f: ChangedFile): void => {
+  if (!state.diffInTab) return void showCommitDiff(d, f)
+  const short = d.hash.slice(0, 8)
+  const query = { hash: d.hash, parent: d.parents[0] ?? null, path: f.path, oldPath: f.oldPath }
+  void openDiffTab(query, f.status, `${short} · ${d.message.split('\n')[0]}`, short)
+}
+
 export const initDetails = (): void => {
   pane().addEventListener('click', (e) => {
     const d = state.details
@@ -188,11 +197,26 @@ export const initDetails = (): void => {
     const go = closest(e, '[data-goto]')
     if (go) return void gotoCommit(go.dataset.goto as string)
     const file = closest(e, '.c-files .c-file')
-    if (!file) return
-    const f = d.files[Number(file.dataset.i)]
-    if (!state.diffInTab) return void showCommitDiff(d, f)
-    const short = d.hash.slice(0, 8)
-    const query = { hash: d.hash, parent: d.parents[0] ?? null, path: f.path, oldPath: f.oldPath }
-    void openDiffTab(query, f.status, `${short} · ${d.message.split('\n')[0]}`, short)
+    if (file) openFile(d, d.files[Number(file.dataset.i)])
+  })
+  pane().addEventListener('contextmenu', (e) => {
+    const d = state.details
+    const file = closest(e, '.c-files .c-file')
+    const f = d && file ? d.files[Number(file.dataset.i)] : null
+    if (!d || !f) return
+    // A file deleted here is blamed as it was just before.
+    const gone = f.status === 'D'
+    const parent = d.parents[0] ?? null
+    showMenu(e, [
+      { label: 'Open Diff', run: () => openFile(d, f) },
+      '-',
+      {
+        label: gone ? 'Blame Before This Commit' : 'Blame at This Commit',
+        disabled: gone && !parent,
+        run: () => openBlameTab(state.repo, f.path, gone ? parent : d.hash, 'blame'),
+      },
+      { label: 'File History', run: () => openBlameTab(state.repo, f.path, d.hash, 'history') },
+      { label: 'Copy Path', run: () => copyText(f.path) },
+    ])
   })
 }

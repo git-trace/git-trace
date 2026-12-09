@@ -42,6 +42,14 @@
         "entry": "src/diff.html",
         "contentKind": "text",
         "priority": "default"
+      },
+      {
+        "id": "blame",
+        "title": "Git Trace Blame",
+        "extensions": [".gitblame"],
+        "entry": "src/blame.html",
+        "contentKind": "text",
+        "priority": "default"
       }
     ],
     "commands": [

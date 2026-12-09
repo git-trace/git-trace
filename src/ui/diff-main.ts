@@ -1,7 +1,8 @@
 // Diff editor tab entry: reads the stub Orca opened (repository and which diff), shows it full height,
 // and keeps a working-tree or staged diff current while the files change.
 import type { DiffStub } from '#src/shared/git.types.ts'
-import { $, applyIcons, closest, icon } from './dom.utils.ts'
+import { openBlameTab } from './blame-tab.service.ts'
+import { $, $$, applyIcons, closest, icon } from './dom.utils.ts'
 import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
 import { esc } from './format.utils.ts'
 import { errorText, request } from './request.service.ts'
@@ -50,6 +51,20 @@ const renderHeader = (): void => {
   $('.js-where').textContent = stub.where
   $('.js-where').title = stub.where
   document.title = shown
+  // Blame and history need one file that git knows; stashes and untracked files have none.
+  const known = !!stub.query.path && !stub.query.stash && !stub.query.untracked && st !== 'N'
+  for (const b of $$('.js-file-act')) b.hidden = !known
+}
+
+/** Blame / history of the file in the version this diff shows (before a deletion: the parent). */
+const openFileTab = (mode: 'blame' | 'history'): void => {
+  const q = stub.query
+  if (!q.path) return
+  const gone = stub.status === 'D'
+  let rev: string | null = null
+  if (q.hash) rev = gone && mode === 'blame' ? (q.parent ?? null) : q.hash
+  else if (q.staged || gone) rev = 'HEAD'
+  void openBlameTab(stub.repo, q.path, rev, mode)
 }
 
 const init = async (): Promise<void> => {
@@ -61,7 +76,9 @@ const init = async (): Promise<void> => {
   stub = parsed
   renderHeader()
   document.addEventListener('click', (e) => {
-    if (closest(e, '[data-a="reload"]')) void load(true)
+    const a = closest(e, '[data-a]')?.dataset.a
+    if (a === 'reload') void load(true)
+    else if (a === 'blame' || a === 'history') openFileTab(a)
   })
   let timer = 0
   const later = (): void => {

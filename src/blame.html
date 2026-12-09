@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Blame</title>
+    <link rel="stylesheet" href="./assets/styles/blame.css" />
+  </head>
+  <body>
+    <div class="p-blame">
+      <header class="p-blame_bar">
+        <button
+          class="c-icon_btn"
+          data-a="back"
+          title="Back"
+          aria-label="Back"
+          data-icon="back"
+          hidden
+        ></button>
+        <div class="p-blame_modes" role="tablist">
+          <button data-mode="blame" role="tab">Blame</button>
+          <button data-mode="history" role="tab">History</button>
+        </div>
+        <span class="p-blame_path js-path"></span>
+        <span class="p-blame_rev js-rev"></span>
+        <span class="l-spacer"></span>
+        <button
+          class="c-icon_btn"
+          data-a="reload"
+          title="Reload"
+          aria-label="Reload"
+          data-icon="refresh"
+        ></button>
+      </header>
+      <section class="p-blame_card js-card" hidden></section>
+      <div class="p-blame_body js-body"></div>
+    </div>
+    <script type="module" src="./ui/blame-main.ts"></script>
+  </body>
+</html>

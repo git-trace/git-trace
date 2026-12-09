@@ -11,7 +11,7 @@ import { conflictsDialog, initConflictsDialog } from './conflicts.dialog.ts'
 import { initDetails, renderDetailsEmpty } from './details.view.ts'
 import { $, $$, applyIcons, readPref } from './dom.utils.ts'
 import { initLayout, setTab } from './layout.ts'
-import { initLog, selectRow } from './log.view.ts'
+import { gotoCommit, initLog, selectRow } from './log.view.ts'
 import { state } from './panel.store.ts'
 import { onBusy, request } from './request.service.ts'
 import { initSwitcher, openSwitcher, toggleSwitcher } from './switcher.view.ts'
@@ -39,6 +39,7 @@ const showView = async (v: ViewRequest): Promise<void> => {
     await pickWorkspace(state.workspaces.find((w) => w.path === v.repo))
   }
   if (v.tab) setTab(v.tab)
+  if (v.commit) return gotoCommit(v.commit)
   if (v.conflicts) return conflictsDialog.open()
   if (v.switcher) return openSwitcher()
   if (v.select !== 'first') return
