@@ -5,10 +5,20 @@ import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'or
 const busyListeners = new Set<(busy: boolean) => void>()
 let busy = 0
 
+let shown = false
+let showTimer = 0
+const emit = (on: boolean): void => {
+  if (shown === on) return
+  shown = on
+  for (const fn of busyListeners) fn(on)
+}
+
+/** Quick background reads never flash the spinner: it shows after 300ms of work. */
 const setBusy = (delta: number): void => {
-  const before = busy > 0
   busy += delta
-  if (before !== busy > 0) for (const fn of busyListeners) fn(busy > 0)
+  clearTimeout(showTimer)
+  if (busy > 0) showTimer = setTimeout(() => emit(busy > 0), shown ? 0 : 300)
+  else emit(false)
 }
 
 export const onBusy = (fn: (busy: boolean) => void): void => {

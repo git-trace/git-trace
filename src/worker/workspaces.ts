@@ -19,11 +19,17 @@ const NOT_GIT: ProjectInfo = { git: false, project: null, root: null, main: fals
 
 /** Answers already known by path, so a context read never waits on paths asked before. */
 const known = new Map<string, ProjectInfo>()
+/** Folders that are not Git, with when to ask again (a later `git init` shows up then). */
+const notGit = new Map<string, number>()
+const NOT_GIT_TTL = 60_000
+
+const knownInfo = (path: string): ProjectInfo | undefined =>
+  known.get(path) ?? ((notGit.get(path) ?? 0) > Date.now() ? NOT_GIT : undefined)
 const asking = new Map<string, Promise<ProjectInfo>>()
 
-/** The repository a folder belongs to. Cached: it never changes for a worktree; failures are asked again. */
+/** The repository a folder belongs to. Cached: it never changes for a worktree; a non-Git folder for a minute. */
 export const projectOf = (path: string): Promise<ProjectInfo> => {
-  const hit = known.get(path)
+  const hit = knownInfo(path)
   if (hit) return Promise.resolve(hit)
   const pending = asking.get(path)
   if (pending) return pending
@@ -43,6 +49,7 @@ export const projectOf = (path: string): Promise<ProjectInfo> => {
     )
     .then((info) => {
       if (info.git) known.set(path, info)
+      else notGit.set(path, Date.now() + NOT_GIT_TTL)
       asking.delete(path)
       return info
     })
@@ -116,15 +123,21 @@ export const listWorkspaces = async (orca: OrcaWorkerApi): Promise<RepoContext> 
     const w = usable.find((x) => x.id === id)
     if (w) await projectOf(w.path)
   }
-  const unknown = usable.filter((w) => !known.has(w.path))
+  const unknown = usable.filter((w) => !knownInfo(w.path))
   if (unknown.length && !resolving) {
+    // Panels ask again on workspaces.updated, so post only when an answer differs from the guess
+    // they got (a Git project): posting for a folder that stays non-Git would loop.
+    const wasNotGit = new Set(unknown.filter((w) => notGit.has(w.path)).map((w) => w.path))
     resolving = mapLimit(unknown, 6, (w) => projectOf(w.path))
-      .then(() => orca.panels.post('workspaces.updated', {}))
+      .then((infos) => {
+        if (infos.some((info, k) => info.git || !wasNotGit.has(unknown[k].path)))
+          orca.panels.post('workspaces.updated', {})
+      })
       .catch(() => undefined)
       .finally(() => (resolving = null))
   }
   const entries: WorkspaceEntry[] = usable.map((w) => {
-    const info = known.get(w.path)
+    const info = knownInfo(w.path)
     return {
       id: w.id,
       kind: w.kind,
