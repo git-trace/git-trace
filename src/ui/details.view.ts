@@ -1,6 +1,7 @@
 // Commit details: author, message, refs, parents, the branches holding the commit (read lazily, since
 // `git branch --contains` is slow on big repositories) and the changed files with their diffs.
 import type { ChangedFile, Commit, CommitDetails } from '#src/shared/git.types.ts'
+import { checkout, cherryPick, newBranch, revertCommit } from './branch-ops.service.ts'
 import { $, closest, icon } from './dom.utils.ts'
 import { openDiffTab } from './diff-tab.service.ts'
 import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
@@ -38,7 +39,13 @@ export const fileRowHtml = (f: ChangedFile, i: number, extra = '', selected = fa
   const st = f.status
   const label = STATUS_NAMES[st] ?? st
   const title = `${label}: ${f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}`
-  return `<div class="c-file${selected ? ' is-selected' : ''}" data-i="${i}" title="${esc(title)}"><span class="c-st is-${esc(st === '?' ? 'N' : st)}" aria-label="${esc(label)}">${esc(st === '?' ? 'N' : st)}</span><span class="c-file_name">${esc(name)}</span><span class="c-file_dir">${esc(dir)}</span>${extra}</div>`
+  const counts =
+    f.add === undefined
+      ? ''
+      : f.add === null
+        ? '<span class="c-file_num c-muted">bin</span>'
+        : `<span class="c-file_num"><span class="is-add">+${f.add}</span><span class="is-del">−${f.del}</span></span>`
+  return `<div class="c-file${selected ? ' is-selected' : ''}" data-i="${i}" title="${esc(title)}"><span class="c-st is-${esc(st === '?' ? 'N' : st)}" aria-label="${esc(label)}">${esc(st === '?' ? 'N' : st)}</span><span class="c-file_name">${esc(name)}</span><span class="c-file_dir">${esc(dir)}</span>${counts}${extra}</div>`
 }
 
 const laneOf = (hash: string): number => {
@@ -54,6 +61,24 @@ const branchesHtml = (names: string[] | null): string => {
   if (!names.length) return '<span class="c-muted">None</span>'
   const shown = names.slice(0, 8).map(esc).join(', ')
   return names.length > 8 ? `${shown} and ${names.length - 8} more` : shown
+}
+
+const ACTS = [
+  ['checkout', 'Checkout', 'Check out the branch at this commit, or the commit itself (detached)'],
+  ['branch', 'New Branch…', 'Create a branch starting at this commit'],
+  ['pick', 'Cherry-Pick', 'Apply this commit on the current branch'],
+  ['revert', 'Revert', 'Make a new commit that undoes this one'],
+] as const
+
+/** The details as a log commit, for the actions the log menu shares. */
+const asCommit = (d: CommitDetails): Commit => ({ ...d, subject: d.message.split('\n')[0] })
+
+const runAct = (a: string, d: CommitDetails): void => {
+  const local = d.refs.find((r) => r.type === 'local')
+  if (a === 'checkout') void (local ? checkout(local.name) : checkout(d.hash, { detach: true }))
+  else if (a === 'branch') void newBranch(d.hash)
+  else if (a === 'pick') void cherryPick(asCommit(d))
+  else if (a === 'revert') void revertCommit(asCommit(d))
 }
 
 const renderDetails = (d: CommitDetails): void => {
@@ -88,6 +113,7 @@ const renderDetails = (d: CommitDetails): void => {
         ${d.parents.length ? metaRow(d.parents.length > 1 ? 'Parents' : 'Parent', parents) : ''}
         ${metaRow('Branches', branchesHtml(null), 'js-branches')}
       </div>
+      <div class="c-commit_acts">${ACTS.map(([a, label, title]) => `<button class="c-btn is-small" data-act-commit="${a}" title="${title}">${label}</button>`).join('')}</div>
     </div>
     <div class="c-section_head"><span>${n ? plural(n, 'changed file') : 'No file changes'}</span>${
       d.parents.length > 1 ? '<span class="c-muted">compared with first parent</span>' : ''
@@ -155,6 +181,8 @@ export const initDetails = (): void => {
     const d = state.details
     if (!d) return
     if (closest(e, '[data-back]')) return renderDetails(d)
+    const act = closest(e, '[data-act-commit]')
+    if (act) return runAct(act.dataset.actCommit as string, d)
     const copy = closest(e, '[data-copy]')
     if (copy) return void copyText(copy.dataset.copy as string)
     const go = closest(e, '[data-goto]')

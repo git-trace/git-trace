@@ -170,3 +170,17 @@
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* Lines added and deleted, right before the row's buttons. */
+.c-file_num {
+  display: inline-flex;
+  gap: 5px;
+  flex: none;
+  font: 11px var(--mono);
+  & .is-add {
+    color: var(--add);
+  }
+  & .is-del {
+    color: var(--del);
+  }
+}

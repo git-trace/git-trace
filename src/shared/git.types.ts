@@ -55,7 +55,14 @@ export type LogQuery = {
 export type LogPage = { commits: Commit[]; hasMore: boolean }
 
 export type FileStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T' | 'U' | '?' | string
-export type ChangedFile = { status: FileStatus; path: string; oldPath?: string }
+export type ChangedFile = {
+  status: FileStatus
+  path: string
+  oldPath?: string
+  /** Lines added and deleted; null for a binary file, absent when not read. */
+  add?: number | null
+  del?: number | null
+}
 
 export type CommitDetails = {
   hash: string

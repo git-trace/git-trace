@@ -1,6 +1,7 @@
 // Parsers over recorded git output.
 import { assert, test } from 'orca/testing'
 import {
+  parseNumstat,
   parseDecoration,
   parseLog,
   parseNameStatus,
@@ -83,4 +84,13 @@ test('reads porcelain v2 status with spaces, renames and conflicts', () => {
       ['notes.md', 'untracked', ''],
     ],
   )
+})
+
+test('numstat counts by new path, binary as null, renames included', () => {
+  const out = '3\t1\tsrc/a.ts\0-\t-\timg.png\0' + '2\t0\t\0old/b.ts\0new/b.ts\0'
+  const m = parseNumstat(out)
+  assert.deepEqual(m.get('src/a.ts'), { add: 3, del: 1 })
+  assert.deepEqual(m.get('img.png'), { add: null, del: null })
+  assert.deepEqual(m.get('new/b.ts'), { add: 2, del: 0 })
+  assert.equal(m.size, 3)
 })

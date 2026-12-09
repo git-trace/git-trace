@@ -180,6 +180,26 @@ export const parseNameStatus = (out: string): ChangedFile[] => {
   return files
 }
 
+/**
+ * `git diff --numstat -z`: "add\tdel\tpath\0", or for a rename "add\tdel\t\0old\0new\0". Keyed by the
+ * new path; "-" counts (a binary file) become null.
+ */
+export const parseNumstat = (
+  out: string,
+): Map<string, { add: number | null; del: number | null }> => {
+  const parts = out.split('\0')
+  const counts = new Map<string, { add: number | null; del: number | null }>()
+  for (let i = 0; i < parts.length;) {
+    const rec = parts[i++]
+    if (!rec) continue
+    const [a, d, inline] = rec.split('\t')
+    const path = inline || (i++, parts[i++])
+    const num = (s: string): number | null => (s === '-' ? null : Number(s))
+    if (path) counts.set(path, { add: num(a), del: num(d) })
+  }
+  return counts
+}
+
 /** `git status --porcelain=v2 --branch -z`, without the operation in progress. */
 export const parseStatus = (out: string): Omit<RepoStatus, 'inProgress'> => {
   const parts = out.split('\0')

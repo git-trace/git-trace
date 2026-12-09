@@ -19,6 +19,7 @@ import {
   parseDetails,
   parseLog,
   parseNameStatus,
+  parseNumstat,
   parseRefs,
   parseStashes,
   parseStatus,
@@ -120,19 +121,25 @@ export const commitDetails = async (repo: string, hash: string): Promise<CommitD
     ]),
   )
   const first = details.parents[0]
-  const filesOut = first
-    ? await runGit(repo, ['diff', '--name-status', '-z', '-M', first, details.hash, '--'])
-    : await runGit(repo, [
-        'diff-tree',
-        '--root',
-        '--no-commit-id',
-        '-r',
-        '-M',
-        '--name-status',
-        '-z',
-        details.hash,
-      ])
-  return { ...details, files: parseNameStatus(filesOut) }
+  const changes = (mode: string): Promise<string> =>
+    first
+      ? runGit(repo, ['diff', mode, '-z', '-M', first, details.hash, '--'])
+      : runGit(repo, [
+          'diff-tree',
+          '--root',
+          '--no-commit-id',
+          '-r',
+          '-M',
+          mode,
+          '-z',
+          details.hash,
+        ])
+  const [names, nums] = await Promise.all([changes('--name-status'), changes('--numstat')])
+  const counts = parseNumstat(nums)
+  return {
+    ...details,
+    files: parseNameStatus(names).map((f) => ({ ...f, ...counts.get(f.path) })),
+  }
 }
 
 /** Branches that contain a commit. Slow on big repositories, so the panel asks only when shown. */

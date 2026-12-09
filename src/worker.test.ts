@@ -75,7 +75,7 @@ test('reads the log, branches and status, and commits staged work', async () => 
     st = await worker.request('git.status', { repo: dir })
     assert.equal(st.files.length, 0)
     const details = await worker.request('git.details', { repo: dir, hash: page.commits[0].hash })
-    assert.deepEqual(details.files, [{ status: 'A', path: 'b.txt' }])
+    assert.deepEqual(details.files, [{ status: 'A', path: 'b.txt', add: 1, del: 0 }])
     await worker.deactivate()
   } finally {
     rmSync(dir, { recursive: true, force: true })
