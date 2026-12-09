@@ -1,96 +1,117 @@
-// The commit message box under the changes: subject length hint, amend, Commit and Commit and push.
+// The commit box under the changes list: message, amend checkbox, Commit and Commit and push.
 import { $ } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import { act } from '../../../core/ui/git-actions.service.ts'
 import { ask, toast, toastError } from '../../../core/ui/overlay.ts'
-import { changeGroups, git, state } from '../../../shell/panel.store.ts'
 import { errorCode, errorText } from '../../../core/ui/request.service.ts'
-import { clearChangesDiff } from './changes.view.ts'
+import { changeGroups, git, state } from '../../../shell/panel.store.ts'
+import { clearChangesDiff } from './changes.diff-pane.ts'
+import {
+  buttonState,
+  isPushRejection,
+  planCommit,
+  subjectHint,
+  successCaption,
+} from './commit-form.logic.ts'
 
-const message = (): HTMLTextAreaElement => $('#commitMessage')
-const amendBox = (): HTMLInputElement => $('#amend')
+const messageField = (): HTMLTextAreaElement => $('#commitMessage')
+const amendToggle = (): HTMLInputElement => $('#amend')
 
-const updateSubjectHint = (): void => {
-  const len = message().value.split('\n')[0].length
-  const hint = $('#subjectHint')
-  hint.textContent = len ? `${len}/72` : ''
-  hint.classList.toggle('is-over', len > 72)
-  hint.title =
-    len > 72 ? 'Subject lines read best at 72 characters or fewer' : 'Subject line length'
+const paintSubjectHint = (): void => {
+  const hint = subjectHint(messageField().value)
+  const badge = $('#subjectHint')
+  badge.textContent = hint.text
+  badge.classList.toggle('is-over', hint.over)
+  badge.title = hint.title
 }
 
-export const updateCommitButtons = (): void => {
-  const g = changeGroups()
-  const amend = amendBox().checked
-  const any = g.staged.length + g.unstaged.length > 0
-  for (const id of ['#commitBtn', '#commitPushBtn'])
-    $<HTMLButtonElement>(id).disabled = !any && !amend
-  $('#commitBtn').textContent = amend
-    ? 'Amend commit'
-    : g.staged.length
-      ? `Commit ${g.staged.length} staged`
-      : 'Commit'
-  $('#commitPushBtn').textContent = amend ? 'Amend and push' : 'Commit and push'
+export const paintCommitButtons = (): void => {
+  const { staged, unstaged } = changeGroups()
+  const view = buttonState(
+    { staged: staged.length, unstaged: unstaged.length },
+    amendToggle().checked,
+  )
+  for (const selector of ['#commitBtn', '#commitPushBtn'])
+    $<HTMLButtonElement>(selector).disabled = view.disabled
+  $('#commitBtn').textContent = view.commitLabel
+  $('#commitPushBtn').textContent = view.pushLabel
 }
 
-const commit = async (push: boolean): Promise<void> => {
-  const amend = amendBox().checked
-  const text = message().value.trim()
-  const g = changeGroups()
-  if (!text && !amend) {
-    message().focus()
-    return toast('Enter a commit message', '', { kind: 'error', timeout: 3000 })
-  }
-  let all = false
-  if (!g.staged.length && !amend) {
-    if (!g.unstaged.length) return
-    const ok = await ask({
-      title: 'Nothing is staged',
-      message: `Commit all ${plural(g.unstaged.length, 'changed tracked file')}? Unversioned files are not included.`,
-      ok: 'Commit All',
-    })
-    if (!ok) return
-    all = true
-  }
-  let done: boolean
+const askToCommitAll = async (trackedCount: number): Promise<boolean> => {
+  const heading = 'Nothing is staged'
+  const files = plural(trackedCount, 'changed tracked file')
+  const answer = await ask({
+    title: heading,
+    message: `Commit all ${files}? Unversioned files are not included.`,
+    ok: 'Commit All',
+  })
+  return Boolean(answer)
+}
+
+type CommitRequest = { message: string; amend: boolean; all: boolean; push: boolean }
+
+/** Sends the commit; resolves true when the commit exists (even if the push after it failed). */
+const sendCommit = async (req: CommitRequest): Promise<boolean> => {
   try {
-    done = await act(
-      'commit',
-      { message: text, amend, all, push },
-      { success: push ? 'Committed and pushed' : amend ? 'Commit amended' : 'Committed' },
-    )
+    return await act('commit', req, { success: successCaption(req.push, req.amend) })
   } catch (err) {
-    // A rejected push after a successful commit: the commit is made, so clear the form like a success.
-    done =
-      errorCode(err) === 'push_failed' || /^Committed, but the push failed/.test(errorText(err))
-    toastError(done ? 'Committed, but push failed' : 'Commit failed', err)
+    // The commit is already in the history when only the push failed, so the form is done with.
+    const committed = isPushRejection(errorCode(err), errorText(err))
+    toastError(committed ? 'Committed, but push failed' : 'Commit failed', err)
+    return committed
   }
-  if (!done) return
-  message().value = ''
-  amendBox().checked = false
-  updateSubjectHint()
-  updateCommitButtons()
+}
+
+const resetForm = (): void => {
+  messageField().value = ''
+  amendToggle().checked = false
+  paintSubjectHint()
+  paintCommitButtons()
   clearChangesDiff()
 }
 
-/** Amend starts from the last commit's message when the box is empty. */
-const onAmendToggle = async (): Promise<void> => {
-  if (amendBox().checked && !message().value.trim() && state.branches?.head.sha) {
-    const d = await git('git.details', { hash: 'HEAD' }).catch(() => null)
-    if (d && !message().value.trim()) message().value = d.message
-    updateSubjectHint()
+const submit = async (push: boolean): Promise<void> => {
+  const amend = amendToggle().checked
+  const message = messageField().value.trim()
+  const { staged, unstaged } = changeGroups()
+  const plan = planCommit({
+    text: message,
+    amend,
+    staged: staged.length,
+    unstaged: unstaged.length,
+  })
+  if (plan === 'nothing-to-commit') return
+  if (plan === 'need-message') {
+    messageField().focus()
+    toast('Enter a commit message', '', { kind: 'error', timeout: 3000 })
+    return
   }
-  updateCommitButtons()
+  const all = plan === 'confirm-commit-all'
+  if (all && !(await askToCommitAll(unstaged.length))) return
+  if (await sendCommit({ message, amend, all, push })) resetForm()
+}
+
+/** Ticking amend with an empty box fills in the message of the last commit. */
+const onAmendChange = async (): Promise<void> => {
+  const field = messageField()
+  if (amendToggle().checked && !field.value.trim() && state.branches?.head.sha) {
+    const last = await git('git.details', { hash: 'HEAD' }).catch(() => null)
+    // The user may have typed while the request was out; do not overwrite that.
+    if (last && !field.value.trim()) field.value = last.message
+    paintSubjectHint()
+  }
+  paintCommitButtons()
 }
 
 export const initCommitBox = (): void => {
-  $('#commitBtn').addEventListener('click', () => void commit(false))
-  $('#commitPushBtn').addEventListener('click', () => void commit(true))
-  amendBox().addEventListener('change', () => void onAmendToggle())
-  message().addEventListener('input', updateSubjectHint)
-  message().addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
-    e.preventDefault()
-    void commit(e.shiftKey)
+  $('#commitBtn').addEventListener('click', () => void submit(false))
+  $('#commitPushBtn').addEventListener('click', () => void submit(true))
+  amendToggle().addEventListener('change', () => void onAmendChange())
+  messageField().addEventListener('input', paintSubjectHint)
+  messageField().addEventListener('keydown', (ev) => {
+    const modified = ev.ctrlKey || ev.metaKey
+    if (ev.key !== 'Enter' || !modified) return
+    ev.preventDefault()
+    void submit(ev.shiftKey)
   })
 }

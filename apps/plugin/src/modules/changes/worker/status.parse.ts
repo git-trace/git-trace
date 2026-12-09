@@ -1,10 +1,75 @@
-// Parser for git status --porcelain=v2.
-import type { RepoStatus, StatusFile } from '#src/modules/changes/changes.types.ts'
+// Turns the output of `git status --porcelain=v2 --branch -z` into a RepoStatus.
+//
+// The output is a list of NUL-terminated records. A record starting with "# " carries one branch
+// header. Any other record describes a path and begins with a one-letter tag followed by
+// space-separated fields; the path is always the last field and may itself contain spaces, so
+// we count the fields in front of it instead of splitting the whole record.
+import type { RepoStatus, StatusFile, StatusFileKind } from '#src/modules/changes/changes.types.ts'
 
-/** `git status --porcelain=v2 --branch -z`, without the operation in progress. */
-export const parseStatus = (out: string): Omit<RepoStatus, 'inProgress'> => {
-  const parts = out.split('\0')
-  const status: Omit<RepoStatus, 'inProgress'> = {
+type BranchInfo = Omit<RepoStatus, 'inProgress'>
+
+/** How many fields precede the path for each tagged record, and what the record means. */
+const ENTRY_SHAPES: Record<string, { lead: number; kind: StatusFileKind; hasOrigin?: boolean }> = {
+  '1': { lead: 8, kind: 'changed' },
+  // A rename or copy is followed by one more record holding the original path.
+  '2': { lead: 9, kind: 'changed', hasOrigin: true },
+  u: { lead: 10, kind: 'conflict' },
+}
+
+/** Splits off the first `count` space-separated fields; the remainder keeps its spaces. */
+const takeFields = (record: string, count: number): { fields: string[]; rest: string } => {
+  const fields: string[] = []
+  let cursor = 0
+  while (fields.length < count) {
+    const gap = record.indexOf(' ', cursor)
+    if (gap === -1) {
+      fields.push(record.slice(cursor))
+      cursor = record.length
+      break
+    }
+    fields.push(record.slice(cursor, gap))
+    cursor = gap + 1
+  }
+  return { fields, rest: record.slice(cursor) }
+}
+
+// Untracked files have no state letters; "?" on both sides is what the panel keys on.
+const untrackedFile = (path: string): StatusFile => ({
+  path,
+  index: '?',
+  worktree: '?',
+  kind: 'untracked',
+})
+
+const applyHeader = (info: BranchInfo, record: string): void => {
+  const body = record.slice(2)
+  const gap = body.indexOf(' ')
+  const name = gap === -1 ? body : body.slice(0, gap)
+  const value = gap === -1 ? '' : body.slice(gap + 1)
+  switch (name) {
+    case 'branch.head':
+      info.branch = value === '(detached)' ? null : value
+      break
+    case 'branch.oid':
+      info.oid = value === '(initial)' ? null : value
+      break
+    case 'branch.upstream':
+      info.upstream = value
+      break
+    case 'branch.ab': {
+      const counts = value.match(/\+(\d+) -(\d+)/)
+      if (counts) {
+        info.ahead = Number(counts[1])
+        info.behind = Number(counts[2])
+      }
+      break
+    }
+  }
+}
+
+/** Parses the status output; the operation in progress is added by the caller. */
+export const parseStatus = (output: string): BranchInfo => {
+  const info: BranchInfo = {
     branch: null,
     oid: null,
     upstream: null,
@@ -12,54 +77,26 @@ export const parseStatus = (out: string): Omit<RepoStatus, 'inProgress'> => {
     behind: 0,
     files: [],
   }
-  const files: StatusFile[] = status.files
-  for (let i = 0; i < parts.length; i++) {
-    const line = parts[i]
-    if (!line) continue
-    if (line.startsWith('# ')) {
-      const [key, ...rest] = line.slice(2).split(' ')
-      const value = rest.join(' ')
-      if (key === 'branch.head') status.branch = value === '(detached)' ? null : value
-      else if (key === 'branch.oid') status.oid = value === '(initial)' ? null : value
-      else if (key === 'branch.upstream') status.upstream = value
-      else if (key === 'branch.ab') {
-        const m = /\+(\d+) -(\d+)/.exec(value)
-        if (m) {
-          status.ahead = Number(m[1])
-          status.behind = Number(m[2])
-        }
-      }
+  const records = output.split('\0')
+  let at = 0
+  while (at < records.length) {
+    const record = records[at++]
+    if (!record) continue
+    if (record.startsWith('# ')) {
+      applyHeader(info, record)
       continue
     }
-    const fields = line.split(' ')
+    if (record.startsWith('? ')) {
+      info.files.push(untrackedFile(record.slice(2)))
+      continue
+    }
+    const shape = record[1] === ' ' ? ENTRY_SHAPES[record[0]] : undefined
+    if (!shape) continue
+    const { fields, rest } = takeFields(record, shape.lead)
     const xy = fields[1] ?? '..'
-    // 1 XY sub mH mI mW hH hI path
-    if (line.startsWith('1 '))
-      files.push({
-        path: fields.slice(8).join(' '),
-        index: xy[0],
-        worktree: xy[1],
-        kind: 'changed',
-      })
-    // 2 XY sub mH mI mW hH hI Xscore path \0 origPath
-    else if (line.startsWith('2 '))
-      files.push({
-        path: fields.slice(9).join(' '),
-        oldPath: parts[++i],
-        index: xy[0],
-        worktree: xy[1],
-        kind: 'changed',
-      })
-    // u XY sub m1 m2 m3 mW h1 h2 h3 path
-    else if (line.startsWith('u '))
-      files.push({
-        path: fields.slice(10).join(' '),
-        index: xy[0],
-        worktree: xy[1],
-        kind: 'conflict',
-      })
-    else if (line.startsWith('? '))
-      files.push({ path: line.slice(2), index: '?', worktree: '?', kind: 'untracked' })
+    const file: StatusFile = { path: rest, index: xy[0], worktree: xy[1], kind: shape.kind }
+    if (shape.hasOrigin) file.oldPath = records[at++]
+    info.files.push(file)
   }
-  return status
+  return info
 }
