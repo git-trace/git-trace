@@ -1,189 +1,204 @@
-// The project and worktree switcher (Ctrl/Cmd+K): Orca's workspaces grouped by Git project, searchable,
-// Enter shows a workspace's Git here, Shift+Enter also opens it in Orca.
+// The project and worktree switcher (Ctrl/Cmd+K): Orca's workspaces grouped by Git project and
+// searchable. Enter shows a workspace's Git here; Shift+Enter also opens it in Orca.
 import type { WorkspaceEntry } from '#src/modules/workspaces/workspaces.types.ts'
 import { $, $$, closest, icon, writePref } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
 import { closePopups, onClosePopups } from '../../../core/ui/overlay.ts'
-import { currentWorkspace, state } from '../../../shell/panel.store.ts'
 import { PREF_KEYS } from '../../../core/ui/ui.constants.ts'
-import { pickWorkspace, scheduleWorkspaces } from './workspace.controller.ts'
+import { currentWorkspace, state } from '../../../shell/panel.store.ts'
+import { groupWorkspaces, stepToPickable } from './switcher-groups.utils.ts'
+import { pickWorkspace, scheduleWorkspaces as rereadWorkspaces } from './workspace.controller.ts'
 
-let items: WorkspaceEntry[] = []
-let active = 0
-const pop = (): HTMLElement => $('#switcherPop')
-const filter = (): HTMLInputElement => $('#switcherFilter')
-const isOpen = (): boolean => !pop().hidden
+/** Entries as listed on screen, in order: a row's `data-i` is its index here. */
+let listed: WorkspaceEntry[] = []
+let highlighted = 0
 
-/** The toolbar button: project, and the worktree when it has its own name. */
+const popup = (): HTMLElement => $('#switcherPop')
+const searchBox = (): HTMLInputElement => $('#switcherFilter')
+const toolbarButton = (): HTMLElement => $('#switcher')
+const isShown = (): boolean => !popup().hidden
+/** The workspace Orca has focused, when it is a Git one. */
+const focusedGitWorkspace = (): WorkspaceEntry | undefined =>
+  state.workspaces.find((w) => w.git && w.id === state.focusedId)
+
+const NO_MATCH_HTML =
+  '<div class="c-empty">' +
+  '<strong>No match</strong>' +
+  'Try a project, worktree or branch name.' +
+  '</div>'
+
+const BUTTON_HINT = 'Switch project or worktree (Ctrl/Cmd+K)'
+
+/** The toolbar button shows the project, plus the worktree when it has a name of its own. */
 export const renderSwitcher = (): void => {
-  const w = currentWorkspace()
-  const btn = $('#switcher')
-  $('.c-switch_proj', btn).textContent = w?.project ?? (w ? w.name : 'Choose a repository')
-  const wt = $('.c-switch_wt', btn)
-  wt.textContent = w?.name ?? ''
-  wt.hidden = !w || w.name === w.project
-  btn.title = w
-    ? `${w.project ?? ''} / ${w.name}\n${w.path}\nSwitch project or worktree (Ctrl/Cmd+K)`
-    : 'Switch project or worktree (Ctrl/Cmd+K)'
-  if (isOpen()) renderList()
+  const current = currentWorkspace()
+  const button = toolbarButton()
+  $('.c-switch_proj', button).textContent =
+    current?.project ?? current?.name ?? 'Choose a repository'
+  const worktree = $('.c-switch_wt', button)
+  worktree.textContent = current?.name ?? ''
+  worktree.hidden = !current || current.name === current.project
+  button.title = current
+    ? [`${current.project ?? ''} / ${current.name}`, current.path, BUTTON_HINT].join('\n')
+    : BUTTON_HINT
+  if (isShown()) renderList()
 }
 
-const groups = (): [string, WorkspaceEntry[]][] => {
-  const q = filter().value.trim().toLowerCase()
-  const map = new Map<string, WorkspaceEntry[]>()
-  for (const w of state.workspaces) {
-    const project = w.project ?? 'Not a Git repository'
-    const hay = `${project} ${w.name} ${w.branch ?? ''}`.toLowerCase()
-    if (q && !q.split(/\s+/).every((t) => hay.includes(t))) continue
-    map.set(project, [...(map.get(project) ?? []), w])
+const tag = (name: string, cls: string, inner = '', attrs = ''): string =>
+  `<${name} class="${cls}"${attrs}>${inner}</${name}>`
+
+const rowHtml = (w: WorkspaceEntry, index: number): string => {
+  const isCurrent = w.path === state.repo
+  const inOrca = w.id === state.focusedId
+  const classes = ['c-sw_item', isCurrent && 'is-current', !w.git && 'is-disabled'].filter(Boolean)
+  const cells = [
+    tag('span', 'c-sw_ico', icon(w.main ? 'folder' : 'branch')),
+    tag('span', 'c-sw_name', esc(w.name)),
+  ]
+  if (w.branch && w.branch !== w.name)
+    cells.push(tag('span', 'c-sw_branch', icon('branch') + esc(w.branch)))
+  if (inOrca) cells.push(tag('span', 'c-sw_here', 'in Orca', ' title="Open in Orca now"'))
+  cells.push(tag('span', 'l-spacer'))
+  if (isCurrent) cells.push(tag('span', 'c-sw_tick', icon('check')))
+  if (w.git && !inOrca) {
+    const attrs = ` data-open="${index}" title="Open this workspace in Orca" aria-label="Open in Orca"`
+    cells.push(tag('button', 'c-icon_btn c-sw_go', icon('open'), attrs))
   }
-  const cur = currentWorkspace()?.project
-  const rank = (p: string, l: WorkspaceEntry[]): number =>
-    p === cur ? 0 : l.some((w) => w.git) ? 1 : 2
-  return [...map.entries()]
-    .map(([p, l]): [string, WorkspaceEntry[]] => [
-      p,
-      l.sort(
-        (a, b) =>
-          Number(b.main) - Number(a.main) ||
-          a.name.localeCompare(b.name, undefined, { numeric: true }),
-      ),
-    ])
-    .sort((a, b) => rank(a[0], a[1]) - rank(b[0], b[1]) || a[0].localeCompare(b[0]))
+  const rowAttrs = ` role="option" aria-selected="${isCurrent}" data-i="${index}" title="${esc(w.path)}"`
+  return tag('div', classes.join(' '), cells.join(''), rowAttrs)
 }
 
-const itemHtml = (w: WorkspaceEntry, i: number): string => {
-  const current = w.path === state.repo
-  const focused = w.id === state.focusedId
-  const branch =
-    w.branch && w.branch !== w.name
-      ? `<span class="c-sw_branch">${icon('branch')}${esc(w.branch)}</span>`
-      : ''
-  const cls = ['c-sw_item', current ? 'is-current' : '', w.git ? '' : 'is-disabled'].join(' ')
-  return (
-    `<div class="${cls}" role="option" aria-selected="${current}" data-i="${i}" title="${esc(w.path)}">` +
-    `<span class="c-sw_ico">${icon(w.main ? 'folder' : 'branch')}</span><span class="c-sw_name">${esc(w.name)}</span>${branch}` +
-    (focused ? '<span class="c-sw_here" title="Open in Orca now">in Orca</span>' : '') +
-    `<span class="l-spacer"></span>${current ? `<span class="c-sw_tick">${icon('check')}</span>` : ''}` +
-    (w.git && !focused
-      ? `<button class="c-icon_btn c-sw_go" data-open="${i}" title="Open this workspace in Orca" aria-label="Open in Orca">${icon('open')}</button>`
-      : '') +
-    '</div>'
-  )
-}
-
-const mark = (): void => {
-  for (const el of $$('.c-sw_item.is-active', pop())) el.classList.remove('is-active')
-  const el = pop().querySelector<HTMLElement>(`.c-sw_item[data-i="${active}"]`)
-  el?.classList.add('is-active')
-  el?.scrollIntoView({ block: 'nearest' })
+const highlightRow = (): void => {
+  for (const row of $$('.c-sw_item.is-active', popup())) row.classList.remove('is-active')
+  const row = popup().querySelector<HTMLElement>(`.c-sw_item[data-i="${highlighted}"]`)
+  row?.classList.add('is-active')
+  row?.scrollIntoView({ block: 'nearest' })
 }
 
 const renderList = (): void => {
-  items = []
-  const html: string[] = []
-  for (const [project, list] of groups()) {
-    html.push(
-      `<div class="c-sw_group"><span>${esc(project)}</span><span class="c-group_n">${list.length}</span></div>`,
-    )
-    for (const w of list) html.push(itemHtml(w, items.push(w) - 1))
-  }
-  $('#switcherList').innerHTML =
-    html.join('') ||
-    '<div class="c-empty"><strong>No match</strong>Try a project, worktree or branch name.</div>'
-  const cur = items.findIndex((w) => w.path === state.repo)
-  active = Math.max(0, filter().value ? items.findIndex((w) => w.git) : cur)
-  mark()
-}
-
-const open = (): void => {
-  closePopups()
-  const r = $('#switcher').getBoundingClientRect()
-  pop().style.left = `${Math.max(6, r.left)}px`
-  pop().style.top = `${r.bottom + 4}px`
-  pop().hidden = false
-  $('#switcher').setAttribute('aria-expanded', 'true')
-  filter().value = ''
-  renderList()
-  filter().focus()
-  // New worktrees may exist since the panel loaded.
-  scheduleWorkspaces()
-}
-
-const close = (): void => {
-  pop().hidden = true
-  $('#switcher').setAttribute('aria-expanded', 'false')
-}
-
-export const toggleSwitcher = (): void => (isOpen() ? close() : open())
-export const openSwitcher = (): void => {
-  if (!isOpen()) open()
-}
-
-const pick = (w: WorkspaceEntry | undefined, openInOrca = false): void => {
-  if (!w?.git) return
-  close()
-  void pickWorkspace(w, openInOrca)
-}
-
-const onKey = (e: KeyboardEvent): void => {
-  const n = items.length
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    const step = e.key === 'ArrowDown' ? 1 : -1
-    for (let k = 1; k <= n; k++) {
-      const i = (((active + step * k) % n) + n) % n
-      if (items[i].git) {
-        active = i
-        break
-      }
+  const query = searchBox().value
+  const markup: string[] = []
+  listed = []
+  for (const group of groupWorkspaces(state.workspaces, query, currentWorkspace()?.project)) {
+    const count = tag('span', 'c-group_n', String(group.members.length))
+    markup.push(tag('div', 'c-sw_group', `<span>${esc(group.project)}</span>${count}`))
+    for (const w of group.members) {
+      listed.push(w)
+      markup.push(rowHtml(w, listed.length - 1))
     }
-    mark()
-  } else if (e.key === 'Enter') {
-    e.preventDefault()
-    pick(items[active], e.shiftKey)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    close()
-    $('#switcher').focus()
   }
+  $('#switcherList').innerHTML = markup.join('') || NO_MATCH_HTML
+  const shownAt = listed.findIndex((w) => w.path === state.repo)
+  highlighted = Math.max(0, query ? listed.findIndex((w) => w.git) : shownAt)
+  highlightRow()
+}
+
+const openPopup = (): void => {
+  closePopups()
+  const anchor = toolbarButton().getBoundingClientRect()
+  Object.assign(popup().style, {
+    left: `${Math.max(6, anchor.left)}px`,
+    top: `${anchor.bottom + 4}px`,
+  })
+  popup().hidden = false
+  toolbarButton().setAttribute('aria-expanded', 'true')
+  searchBox().value = ''
+  renderList()
+  searchBox().focus()
+  // Worktrees may have been added since the panel loaded.
+  rereadWorkspaces()
+}
+
+const closePopup = (): void => {
+  popup().hidden = true
+  toolbarButton().setAttribute('aria-expanded', 'false')
+}
+
+export const toggleSwitcher = (): void => (isShown() ? closePopup() : openPopup())
+
+export const openSwitcher = (): void => {
+  if (!isShown()) openPopup()
+}
+
+const choose = (w: WorkspaceEntry | undefined, alsoInOrca = false): void => {
+  if (!w?.git) return
+  closePopup()
+  void pickWorkspace(w, alsoInOrca)
+}
+
+const onSearchKey = (e: KeyboardEvent): void => {
+  switch (e.key) {
+    case 'ArrowDown':
+    case 'ArrowUp': {
+      e.preventDefault()
+      const landed = stepToPickable(listed, highlighted, e.key === 'ArrowDown' ? 1 : -1)
+      if (landed !== null) highlighted = landed
+      highlightRow()
+      break
+    }
+    case 'Enter':
+      e.preventDefault()
+      choose(listed[highlighted], e.shiftKey)
+      break
+    case 'Escape':
+      e.preventDefault()
+      closePopup()
+      toolbarButton().focus()
+      break
+  }
+}
+
+const wireFollowToggle = (): void => {
+  const toggle = $<HTMLInputElement>('#followFocus')
+  toggle.checked = state.follow
+  toggle.addEventListener('change', () => {
+    state.follow = toggle.checked
+    writePref(PREF_KEYS.follow, state.follow)
+    const inOrca = focusedGitWorkspace()
+    if (state.follow && inOrca && inOrca.path !== state.repo) void pickWorkspace(inOrca)
+  })
+}
+
+/** A click on a row's open button also opens it in Orca; a click on the row only shows its Git. */
+const onRowsClick = (e: MouseEvent): void => {
+  const openBtn = closest(e, '[data-open]')
+  if (openBtn) {
+    e.stopPropagation()
+    choose(listed[Number(openBtn.dataset.open)], true)
+    return
+  }
+  const row = closest(e, '.c-sw_item')
+  if (row) choose(listed[Number(row.dataset.i)])
+}
+
+/** Hovering moves the highlight, but never onto a row that cannot be picked. */
+const onRowsHover = (e: MouseEvent): void => {
+  const row = closest(e, '.c-sw_item:not(.is-disabled)')
+  const hovered = row ? Number(row.dataset.i) : highlighted
+  if (hovered === highlighted) return
+  highlighted = hovered
+  highlightRow()
+}
+
+const wireList = (): void => {
+  const rows = $('#switcherList')
+  rows.addEventListener('click', onRowsClick)
+  rows.addEventListener('mousemove', onRowsHover)
+}
+
+const dismissOnOutsideClick = (e: MouseEvent): void => {
+  const target = e.target as Node
+  const inside = popup().contains(target) || toolbarButton().contains(target)
+  if (isShown() && !inside) closePopup()
 }
 
 export const initSwitcher = (): void => {
-  const follow = $<HTMLInputElement>('#followFocus')
-  follow.checked = state.follow
-  follow.addEventListener('change', () => {
-    state.follow = follow.checked
-    writePref(PREF_KEYS.follow, state.follow)
-    const f = state.workspaces.find((w) => w.id === state.focusedId && w.git)
-    if (state.follow && f && f.path !== state.repo) void pickWorkspace(f)
-  })
-  $('#switcher').addEventListener('click', toggleSwitcher)
-  filter().addEventListener('input', renderList)
-  filter().addEventListener('keydown', onKey)
-  $('#switcherList').addEventListener('click', (e) => {
-    const go = closest(e, '[data-open]')
-    if (go) {
-      e.stopPropagation()
-      return pick(items[Number(go.dataset.open)], true)
-    }
-    const item = closest(e, '.c-sw_item')
-    if (item) pick(items[Number(item.dataset.i)])
-  })
-  $('#switcherList').addEventListener('mousemove', (e) => {
-    const item = closest(e, '.c-sw_item:not(.is-disabled)')
-    if (item && Number(item.dataset.i) !== active) {
-      active = Number(item.dataset.i)
-      mark()
-    }
-  })
-  document.addEventListener(
-    'mousedown',
-    (e) => {
-      const t = e.target as Node
-      if (isOpen() && !pop().contains(t) && !$('#switcher').contains(t)) close()
-    },
-    true,
-  )
-  onClosePopups(close)
+  wireFollowToggle()
+  wireList()
+  toolbarButton().addEventListener('click', toggleSwitcher)
+  searchBox().addEventListener('input', renderList)
+  searchBox().addEventListener('keydown', onSearchKey)
+  // Capture phase, so a click that something else swallows still dismisses the popup.
+  document.addEventListener('mousedown', dismissOnOutsideClick, true)
+  onClosePopups(closePopup)
 }

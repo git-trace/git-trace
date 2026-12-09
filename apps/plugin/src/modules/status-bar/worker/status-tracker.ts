@@ -1,215 +1,217 @@
 // The status bar branch indicator and background fetch for the focused repository. It also tells
 // panels when the repository changed outside them (a terminal commit, a checkout in another tool).
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { RepoStatus } from '#src/modules/changes/changes.types.ts'
 import { parseStatus } from '../../changes/worker/status.parse.ts'
 import { runGit } from '../../../core/worker/git-runner.ts'
-import { localWorkspaces, matchFocused, projectOf } from '../../workspaces/worker/workspaces.ts'
+import { matchFocused, type FocusContext } from '../../workspaces/worker/focus-match.ts'
+import { localWorkspaces, projectOf } from '../../workspaces/worker/workspaces.ts'
+import { countOf, describeStatus, type BarFields, type BarStatus } from './status-bar-text.ts'
 
-type Status = Omit<RepoStatus, 'inProgress'>
-type FocusContext = { workspaceId?: string; branch: string; displayName: string } | null
-type BarFields = {
-  visible: boolean
-  text?: string
-  tone?: 'neutral' | 'accent' | 'warning'
-  tooltip?: string
-}
+export { describeStatus } from './status-bar-text.ts'
 
-const NETWORK_TIMEOUT = 180_000
+const BAR_ITEM_ID = 'branch'
+const STATUS_TIMEOUT_MS = 20_000
+const FETCH_TIMEOUT_MS = 180_000
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+// `-z` records, branch header, tracked files only: untracked scanning is slow on large trees.
+const STATUS_ARGS = ['status', '-z', '--branch', '--porcelain=v2', '--untracked-files=no']
+const FETCH_ARGS = ['fetch', '--quiet', '--all', '--prune']
 
-/** Text, tone and tooltip of the status bar item for one status. */
-export const describeStatus = (name: string, st: Status): BarFields => {
-  const label = st.branch ?? (st.oid ? `detached ${st.oid.slice(0, 8)}` : 'no commits')
-  const parts = [label]
-  if (st.ahead) parts.push(`↑${st.ahead}`)
-  if (st.behind) parts.push(`↓${st.behind}`)
-  const changed = st.files.length
-  const tooltip = [
-    `${name}: ${label}`,
-    st.upstream ? `Tracking ${st.upstream}` : 'No upstream branch',
-    st.upstream ? `${st.ahead} outgoing, ${st.behind} incoming` : null,
-    // Untracked files are not scanned here (slow on big trees), so never claim "clean".
-    changed ? plural(changed, 'changed file') : 'No changes to tracked files',
-    'Click to fetch',
-  ]
-    .filter(Boolean)
-    .join('\n')
-  return {
-    visible: true,
-    text: parts.join(' ') + (changed ? ' *' : ''),
-    tone: st.behind ? 'warning' : st.ahead ? 'accent' : 'neutral',
-    tooltip,
-  }
-}
+const reasonOf = (err: unknown): string => String((err as Error)?.message ?? err)
+const ignore = (): void => undefined
 
 export const createStatusTracker = (orca: OrcaWorkerApi) => {
-  let repo: string | null = null
-  let name = ''
-  let running: Promise<Status | undefined> | null = null
-  let again = false
-  let fetching: Promise<void> | null = null
-  let scheduleGen = 0
-  let lastSig = { repo: '', sig: '' }
-  const lastBehind = new Map<string, number>()
+  /** The repository the bar describes, and the workspace name shown for it. */
+  let shownRepo: string | null = null
+  let shownName = ''
+
+  let inflight: Promise<BarStatus | undefined> | null = null
+  let rerunRequested = false
+  let fetchTurn: Promise<void> | null = null
+  let timerGeneration = 0
   let statusTimer: ReturnType<typeof setInterval> | null = null
   let fetchTimer: ReturnType<typeof setInterval> | null = null
+  let lastSeen: { repo: string; print: string } | null = null
+  /** Commits behind upstream already announced, per repository and branch. */
+  const announcedBehind = new Map<string, number>()
 
-  const setting = async <T>(key: string, fallback: T): Promise<T> => {
+  const readSetting = async <T>(key: string, fallback: T): Promise<T> => {
     try {
-      return ((await orca.settings.get(key)) as T) ?? fallback
+      const value = (await orca.settings.get(key)) as T | null | undefined
+      return value ?? fallback
     } catch {
       return fallback
     }
   }
 
-  const show = async (fields: BarFields): Promise<void> => {
+  const paint = async (fields: BarFields): Promise<void> => {
     try {
-      await orca.host.call('statusBar.update', { id: 'branch', ...fields })
+      await orca.host.call('statusBar.update', { ...fields, id: BAR_ITEM_ID })
     } catch (err) {
-      orca.log(`statusBar.update failed: ${(err as Error)?.message ?? err}`)
+      orca.log(`statusBar.update failed: ${reasonOf(err)}`)
     }
   }
 
-  const refreshOnce = async (): Promise<Status | undefined> => {
-    const target = repo
+  /** Tells panels the repository moved under them, once the picture differs from the last one. */
+  const noteExternalChange = (target: string, st: BarStatus): void => {
+    const print = JSON.stringify({
+      head: [st.branch, st.oid],
+      tracking: [st.upstream, st.ahead, st.behind],
+      files: st.files,
+    })
+    if (lastSeen && lastSeen.repo === target && lastSeen.print !== print) {
+      const change = { external: true, repo: target }
+      orca.panels.post('repo.changed', change)
+    }
+    lastSeen = { repo: target, print }
+  }
+
+  /** One status read. If the focus moved meanwhile its answer belongs to another repository. */
+  const probe = async (): Promise<BarStatus | undefined> => {
+    const target = shownRepo
     if (!target) {
-      await show({ visible: false })
+      await paint({ visible: false })
       return undefined
     }
     try {
-      const st = parseStatus(
-        await runGit(
-          target,
-          ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=no'],
-          { timeoutMs: 20_000 },
-        ),
-      )
-      // Focus moved while git ran: this status is the previous repository's.
-      if (repo !== target) {
-        again = true
+      const raw = await runGit(target, STATUS_ARGS, { timeoutMs: STATUS_TIMEOUT_MS })
+      const st = parseStatus(raw)
+      if (shownRepo !== target) {
+        rerunRequested = true
         return undefined
       }
-      const sig = JSON.stringify([st.branch, st.oid, st.upstream, st.ahead, st.behind, st.files])
-      if (lastSig.repo === target && lastSig.sig !== sig)
-        orca.panels.post('repo.changed', { repo: target, external: true })
-      lastSig = { repo: target, sig }
-      await show(describeStatus(name, st))
+      noteExternalChange(target, st)
+      await paint(describeStatus(shownName, st))
       return st
     } catch (err) {
-      if (repo !== target) {
-        again = true
+      if (shownRepo !== target) {
+        rerunRequested = true
         return undefined
       }
-      await show({
+      await paint({
         visible: true,
         text: 'Git: unavailable',
         tone: 'neutral',
-        tooltip: String((err as Error)?.message ?? err),
+        tooltip: reasonOf(err),
       })
       return undefined
     }
   }
 
-  /** A call while one runs is not dropped: the running one goes round again with the new repository. */
-  const refresh = (): Promise<Status | undefined> => {
-    if (running) {
-      again = true
-      return running
-    }
-    running = (async () => {
-      let st: Status | undefined
-      do {
-        again = false
-        st = await refreshOnce()
-      } while (again)
-      return st
-    })().finally(() => (running = null))
-    return running
+  const settle = async (): Promise<BarStatus | undefined> => {
+    let latest: BarStatus | undefined
+    do {
+      rerunRequested = false
+      latest = await probe()
+    } while (rerunRequested)
+    return latest
   }
 
-  const notifyBehind = async (target: string, st: Status): Promise<void> => {
-    if (!st.branch || !(await setting('notifyBehind', true))) return
-    const key = `${target}\n${st.branch}`
-    if (st.behind > (lastBehind.get(key) ?? 0)) {
-      void orca.host
-        .call('notifications.show', {
-          title: `${st.branch} is ${plural(st.behind, 'commit')} behind`,
-          body: `${name}: new commits on ${st.upstream ?? 'its upstream'}`,
-        })
-        .catch(() => undefined)
+  /** A call while one is running is not dropped: that run goes round again for the new repository. */
+  const refresh = (): Promise<BarStatus | undefined> => {
+    if (inflight) {
+      rerunRequested = true
+      return inflight
     }
-    lastBehind.set(key, st.behind)
+    inflight = settle().finally(() => {
+      inflight = null
+    })
+    return inflight
   }
 
-  const fetchOnce = async (quiet: boolean): Promise<void> => {
-    const target = repo
+  const announceBehind = async (target: string, st: BarStatus): Promise<void> => {
+    if (!st.branch || !(await readSetting('notifyBehind', true))) return
+    const slot = `${target}\n${st.branch}`
+    const before = announcedBehind.get(slot) ?? 0
+    announcedBehind.set(slot, st.behind)
+    if (st.behind <= before) return
+    const note = {
+      title: `${st.branch} is ${countOf(st.behind, 'commit')} behind`,
+      body: `${shownName}: new commits on ${st.upstream ?? 'its upstream'}`,
+    }
+    orca.host.call('notifications.show', note).catch(ignore)
+  }
+
+  const fetchRepo = async (quiet: boolean): Promise<void> => {
+    const target = shownRepo
     if (!target) return
     try {
-      await runGit(target, ['fetch', '--all', '--prune', '--quiet'], { timeoutMs: NETWORK_TIMEOUT })
+      await runGit(target, FETCH_ARGS, { timeoutMs: FETCH_TIMEOUT_MS })
     } catch (err) {
-      if (!quiet) throw err
-      orca.log(`auto-fetch failed: ${(err as Error)?.message ?? err}`)
-      return
+      if (quiet) {
+        orca.log(`auto-fetch failed: ${reasonOf(err)}`)
+        return
+      }
+      throw err
     }
-    const st = await refresh()
-    orca.panels.post('repo.changed', { repo: target, reason: 'fetch' })
-    if (quiet && st && repo === target) await notifyBehind(target, st)
+    const after = await refresh()
+    const fetched = { reason: 'fetch', repo: target }
+    orca.panels.post('repo.changed', fetched)
+    if (quiet && after && shownRepo === target) await announceBehind(target, after)
   }
 
-  /** One fetch at a time: an auto-fetch is skipped while one runs, a requested fetch waits for it. */
+  /** Fetches never overlap: a background one is skipped while another runs; a requested one queues. */
   const fetchNow = async (quiet: boolean): Promise<void> => {
-    if (fetching && quiet) return
-    while (fetching) await fetching
-    const run = fetchOnce(quiet)
-    const done = run.then(
-      () => undefined,
-      () => undefined,
-    )
-    fetching = done
-    void done.then(() => {
-      if (fetching === done) fetching = null
+    if (quiet && fetchTurn) return
+    while (fetchTurn) await fetchTurn
+    const job = fetchRepo(quiet)
+    const turn = job.then(ignore, ignore)
+    fetchTurn = turn
+    void turn.then(() => {
+      if (fetchTurn === turn) fetchTurn = null
     })
-    return run
+    return job
   }
 
-  const reschedule = async (): Promise<void> => {
-    const gen = ++scheduleGen
-    const statusSec = Number(await setting('statusRefreshSeconds', 30))
-    const fetchMin = Number(await setting('autoFetchMinutes', 15))
-    // Two overlapping calls would both set timers: only the newest one may.
-    if (gen !== scheduleGen) return
-    if (statusTimer) clearInterval(statusTimer)
-    if (fetchTimer) clearInterval(fetchTimer)
-    statusTimer = statusSec > 0 ? setInterval(() => void refresh(), statusSec * 1000) : null
-    fetchTimer = fetchMin > 0 ? setInterval(() => void fetchNow(true), fetchMin * 60_000) : null
+  const everyMs = (ms: number, task: () => void): ReturnType<typeof setInterval> | null =>
+    ms > 0 ? setInterval(task, ms) : null
+
+  const stop = (): void => {
+    for (const timer of [statusTimer, fetchTimer]) if (timer) clearInterval(timer)
+    statusTimer = null
+    fetchTimer = null
   }
 
-  const focus = async (context: FocusContext): Promise<void> => {
+  /** (Re)starts the polling timers from the settings. Only the newest of overlapping calls wins. */
+  const applySettings = async (): Promise<void> => {
+    const generation = ++timerGeneration
+    const [seconds, minutes] = (
+      await Promise.all([
+        readSetting('statusRefreshSeconds', 30),
+        readSetting('autoFetchMinutes', 15),
+      ])
+    ).map(Number)
+    if (generation !== timerGeneration) return
+    stop()
+    statusTimer = everyMs(seconds * 1000, () => void refresh())
+    fetchTimer = everyMs(minutes * 60_000, () => void fetchNow(true))
+  }
+
+  /** The workspace Orca focused, when it is a Git project (a plain folder keeps the last repository). */
+  const gitWorkspaceFor = async (context: NonNullable<FocusContext>) => {
+    const local = await localWorkspaces(orca)
+    const shown = local.find((w) => w.path === shownRepo)
+    const id = matchFocused(local, context, shown?.id ?? null)
+    const focused = local.find((w) => w.id === id)
+    return focused && (await projectOf(focused.path)).git ? focused : undefined
+  }
+
+  const followFocus = async (context: FocusContext): Promise<void> => {
     try {
-      const usable = await localWorkspaces(orca)
-      // Settings or another full page: keep showing the last repository.
+      // Settings or another full page reports no context: keep showing the last repository as is.
       if (!context) return
-      const current = usable.find((w) => w.path === repo)
-      const ws = usable.find((w) => w.id === matchFocused(usable, context, current?.id ?? null))
-      // A folder that is not Git keeps the last repository, as the panel does.
-      if (ws && (await projectOf(ws.path)).git) {
-        repo = ws.path
-        name = ws.name
+      const focused = await gitWorkspaceFor(context)
+      if (focused) {
+        shownRepo = focused.path
+        shownName = focused.name
       }
     } catch (err) {
-      orca.log(`workspace.list failed: ${(err as Error)?.message ?? err}`)
+      orca.log(`workspace.list failed: ${reasonOf(err)}`)
     }
     await refresh()
   }
 
-  const stop = (): void => {
-    if (statusTimer) clearInterval(statusTimer)
-    if (fetchTimer) clearInterval(fetchTimer)
-  }
-
-  return { focus, refresh, fetchNow, reschedule, stop, repo: () => repo }
+  return { followFocus, refresh, fetchNow, applySettings, stop, repo: () => shownRepo }
 }
 
 export type StatusTracker = ReturnType<typeof createStatusTracker>

@@ -1,156 +1,100 @@
-// Orca's workspaces as Git sees them: which project each worktree belongs to, and which one is focused.
+// Orca's workspaces as Git sees them: the project each worktree belongs to and which one is focused.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { RepoContext, WorkspaceEntry } from '#src/modules/workspaces/workspaces.types.ts'
-import { mapLimit, runGit } from '../../../core/worker/git-runner.ts'
+import { mapLimit } from '../../../core/worker/git-runner.ts'
+import {
+  bareBranch,
+  focusCandidates,
+  type FocusContext,
+  type HostWorkspace,
+} from './focus-match.ts'
+import { projectOf, recallProject, wasRecordedNonGit, type ProjectInfo } from './project-info.ts'
 
-type HostWorkspace = {
-  id: string
-  kind: string
-  name: string
-  project?: string | null
-  path: string
-  branch: string | null
-  hostId: string | null
-}
-type FocusContext = { workspaceId?: string; branch: string; displayName: string } | null
-type ProjectInfo = { git: boolean; project: string | null; root: string | null; main: boolean }
+export { focusCandidates, matchFocused } from './focus-match.ts'
+export { projectOf } from './project-info.ts'
 
-const NOT_GIT: ProjectInfo = { git: false, project: null, root: null, main: false }
+/** How many of the best focus matches are resolved before answering (the rest ride along later). */
+const RESOLVE_BEFORE_REPLY = 4
+const BACKGROUND_PARALLEL = 6
 
-/** Answers already known by path, so a context read never waits on paths asked before. */
-const known = new Map<string, ProjectInfo>()
-/** Folders that are not Git, with when to ask again (a later `git init` shows up then). */
-const notGit = new Map<string, number>()
-const NOT_GIT_TTL = 60_000
-
-const knownInfo = (path: string): ProjectInfo | undefined =>
-  known.get(path) ?? ((notGit.get(path) ?? 0) > Date.now() ? NOT_GIT : undefined)
-const asking = new Map<string, Promise<ProjectInfo>>()
-
-/** The repository a folder belongs to. Cached: it never changes for a worktree; a non-Git folder for a minute. */
-export const projectOf = (path: string): Promise<ProjectInfo> => {
-  const hit = knownInfo(path)
-  if (hit) return Promise.resolve(hit)
-  const pending = asking.get(path)
-  if (pending) return pending
-  const run = runGit(
-    path,
-    ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'],
-    { timeoutMs: 15_000 },
-  )
-    .then(
-      (out): ProjectInfo => {
-        const [common, top] = out.trim().split('\n')
-        const root = common.replace(/\/\.git\/?$/, '')
-        const name = root.split('/').filter(Boolean).pop() ?? root
-        return { git: true, project: name.replace(/\.git$/, ''), root, main: top === root }
-      },
-      () => NOT_GIT,
-    )
-    .then((info) => {
-      if (info.git) known.set(path, info)
-      else notGit.set(path, Date.now() + NOT_GIT_TTL)
-      asking.delete(path)
-      return info
-    })
-  asking.set(path, run)
-  return run
-}
-
-const plainBranch = (b: string | null | undefined): string =>
-  (b ?? '').replace(/^refs\/heads\//, '')
-
-/** A first guess while git is asked: Orca's own project name, else the folder layout. */
-const guessProject = (w: HostWorkspace): string => {
-  if (w.project) return w.project
-  const parts = w.path.replace(/\\/g, '/').split('/').filter(Boolean)
-  const i = parts.lastIndexOf('workspaces')
-  return i >= 0 && parts[i + 1] && i + 2 < parts.length ? parts[i + 1] : (parts.at(-1) ?? w.path)
-}
-
-/**
- * Every workspace that fits the focus, best evidence first. Orca names the focused one by id;
- * older Orca only by display name and branch, which several worktrees can share ("main").
- */
-export const focusCandidates = (workspaces: HostWorkspace[], context: FocusContext): string[] => {
-  if (!context) return []
-  const id = context.workspaceId
-  if (id) {
-    const idPath = id.includes('::') ? id.slice(id.indexOf('::') + 2) : null
-    const hit = workspaces.find((w) => w.id === id) ?? workspaces.find((w) => w.path === idPath)
-    if (hit) return [hit.id]
-  }
-  const branch = plainBranch(context.branch)
-  const byBoth = workspaces.filter(
-    (w) => w.name === context.displayName && plainBranch(w.branch) === branch,
-  )
-  if (byBoth.length) return byBoth.map((w) => w.id)
-  const byName = workspaces.filter((w) => w.name === context.displayName)
-  if (byName.length) return byName.map((w) => w.id)
-  return branch ? workspaces.filter((w) => plainBranch(w.branch) === branch).map((w) => w.id) : []
-}
-
-/** The one focused workspace, or null when there is none or it stays ambiguous. */
-export const matchFocused = (
-  workspaces: HostWorkspace[],
-  context: FocusContext,
-  prefer: string | null = null,
-): string | null => {
-  const ids = focusCandidates(workspaces, context)
-  if (ids.length === 1) return ids[0]
-  return prefer && ids.includes(prefer) ? prefer : null
-}
+const runsOnThisMachine = (hostId: string | null | undefined): boolean =>
+  !hostId || hostId === 'local'
 
 /** Local workspaces only: git runs on this machine. */
 export const localWorkspaces = async (orca: OrcaWorkerApi): Promise<HostWorkspace[]> => {
-  const { workspaces } = await orca.host.call('workspace.list')
-  return workspaces.filter((w) => !w.hostId || w.hostId === 'local')
+  const reply = await orca.host.call('workspace.list')
+  return reply.workspaces.filter((w) => runsOnThisMachine(w.hostId))
 }
 
-let resolving: Promise<unknown> | null = null
+/** Folder-layout guess shown while git has not answered: Orca's project name, else the layout. */
+export const provisionalProject = (w: HostWorkspace): string => {
+  if (w.project) return w.project
+  const segments = w.path.split(/[\\/]+/).filter(Boolean)
+  const anchor = segments.lastIndexOf('workspaces')
+  const ownerFolder = anchor >= 0 && anchor + 2 < segments.length ? segments[anchor + 1] : undefined
+  return ownerFolder ?? segments[segments.length - 1] ?? w.path
+}
+
+let backgroundScan: Promise<void> | null = null
+
+/**
+ * Resolves every still-unknown path off the reply's critical path, then tells panels to ask again.
+ * Panels re-ask on `workspaces.updated`, so it is only posted when an answer differs from the guess
+ * they were given (a Git project): posting for a folder that stays non-Git would loop forever.
+ */
+const scanInBackground = (orca: OrcaWorkerApi, pending: HostWorkspace[]): void => {
+  if (pending.length === 0 || backgroundScan) return
+  const knownPlain = new Set(pending.filter((w) => wasRecordedNonGit(w.path)).map((w) => w.path))
+  backgroundScan = (async () => {
+    try {
+      const infos = await mapLimit(pending, BACKGROUND_PARALLEL, (w) => projectOf(w.path))
+      const news = infos.some((info, k) => info.git || !knownPlain.has(pending[k].path))
+      if (news) orca.panels.post('workspaces.updated', {})
+    } catch {
+      // A failed scan only means the next listing tries again.
+    } finally {
+      backgroundScan = null
+    }
+  })()
+}
+
+const entryFor = (w: HostWorkspace, info: ProjectInfo | undefined): WorkspaceEntry => ({
+  path: w.path,
+  name: w.name,
+  kind: w.kind,
+  id: w.id,
+  branch: bareBranch(w.branch) || null,
+  ...(info ?? {
+    git: true,
+    project: provisionalProject(w),
+    root: null,
+    main: false,
+    pending: true,
+  }),
+})
 
 /**
  * Answers at once from what is known: the focused workspace is resolved first, the rest in the
- * background, after which panels hear `workspaces.updated` and ask again.
+ * background.
  */
 export const listWorkspaces = async (orca: OrcaWorkerApi): Promise<RepoContext> => {
-  const [usable, context] = await Promise.all([
+  const [local, context]: [HostWorkspace[], FocusContext] = await Promise.all([
     localWorkspaces(orca),
     orca.host.call('workspace.readContext').catch(() => null),
   ])
-  const candidates = focusCandidates(usable, context)
-  for (const id of candidates.slice(0, 4)) {
-    const w = usable.find((x) => x.id === id)
-    if (w) await projectOf(w.path)
+  const candidates = focusCandidates(local, context)
+  for (const id of candidates.slice(0, RESOLVE_BEFORE_REPLY)) {
+    const match = local.find((w) => w.id === id)
+    if (match) await projectOf(match.path)
   }
-  const unknown = usable.filter((w) => !knownInfo(w.path))
-  if (unknown.length && !resolving) {
-    // Panels ask again on workspaces.updated, so post only when an answer differs from the guess
-    // they got (a Git project): posting for a folder that stays non-Git would loop.
-    const wasNotGit = new Set(unknown.filter((w) => notGit.has(w.path)).map((w) => w.path))
-    resolving = mapLimit(unknown, 6, (w) => projectOf(w.path))
-      .then((infos) => {
-        if (infos.some((info, k) => info.git || !wasNotGit.has(unknown[k].path)))
-          orca.panels.post('workspaces.updated', {})
-      })
-      .catch(() => undefined)
-      .finally(() => (resolving = null))
-  }
-  const entries: WorkspaceEntry[] = usable.map((w) => {
-    const info = knownInfo(w.path)
-    return {
-      id: w.id,
-      kind: w.kind,
-      name: w.name,
-      path: w.path,
-      branch: plainBranch(w.branch) || null,
-      ...(info ?? { git: true, project: guessProject(w), root: null, main: false, pending: true }),
-    }
-  })
+  scanInBackground(
+    orca,
+    local.filter((w) => !recallProject(w.path)),
+  )
   return {
-    workspaces: entries,
+    workspaces: local.map((w) => entryFor(w, recallProject(w.path))),
     focused: candidates.length === 1 ? candidates[0] : null,
     candidates,
-    hasContext: !!context,
+    hasContext: Boolean(context),
   }
 }

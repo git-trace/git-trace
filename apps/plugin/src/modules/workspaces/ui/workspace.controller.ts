@@ -1,168 +1,159 @@
-// Which repository the panel shows: Orca's workspaces, following Orca's focus, the person's picks,
-// and the refresh that re-reads everything about the repository.
+// Which repository the panel shows: Orca's workspaces, following Orca's focus, the person's picks.
 import type { RepoContext, WorkspaceEntry } from '#src/modules/workspaces/workspaces.types.ts'
 import { loadBoard, resetBoard } from '../../worktrees/ui/board.view.ts'
-import { loadBranches } from '../../branches/ui/branch-tree.view.ts'
-import { clearChangesDiff, loadStatus, refreshStashes } from '../../changes/ui/changes.view.ts'
+import { clearChangesDiff } from '../../changes/ui/changes.view.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
 import { resetDetails } from '../../log/ui/details.view.ts'
+import { resetLogFilters } from '../../log/ui/log-filters.view.ts'
 import { $, writePref } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
-import { resetLogFilters } from '../../log/ui/log-filters.view.ts'
-import { loadLog, refreshLog } from '../../log/ui/log.view.ts'
 import { toast, toastError } from '../../../core/ui/overlay.ts'
-import { emptyFilters, state } from '../../../shell/panel.store.ts'
-import { request } from '../../../core/ui/request.service.ts'
-import { renderSwitcher } from './switcher.view.ts'
+import { errorText, request } from '../../../core/ui/request.service.ts'
 import { PREF_KEYS } from '../../../core/ui/ui.constants.ts'
+import { emptyFilters, state } from '../../../shell/panel.store.ts'
+import { refreshAll } from './repo-refresh.ts'
+import { renderSwitcher } from './switcher.view.ts'
+import { nextRepoPath, resolveFocus } from './workspace-follow.utils.ts'
 
-const refreshing = new Map<string, Promise<void>>()
+export { refreshAll } from './repo-refresh.ts'
 
-/**
- * Re-reads branches, status, stashes and the log. A background refresh (after an action, a fetch, the
- * window regaining focus) only redraws what changed, keeping scroll positions, selection and diffs.
- */
-export const refreshAll = (background = true): Promise<void> => {
-  const repo = state.repo
-  if (!repo) return Promise.resolve()
-  const key = `${repo}\n${background}`
-  const running = refreshing.get(key)
-  if (running) return running
-  const run = (async () => {
-    // Branches first: the log's HEAD marker and the status comparison read them.
-    const first = await Promise.allSettled([loadBranches(), refreshStashes()])
-    const rest = await Promise.allSettled([
-      loadStatus(),
-      background ? refreshLog() : loadLog(false),
-    ])
-    const failed = [...first, ...rest].find((r) => r.status === 'rejected')
-    if (failed && repo === state.repo)
-      toastError('Could not read the repository', (failed as PromiseRejectedResult).reason)
-  })().finally(() => refreshing.delete(key))
-  refreshing.set(key, run)
-  return run
+const READ_DEBOUNCE_MS = 300
+
+/** Fills the log area with a message when there is no repository to show. */
+const showNothing = (reason: string): void => {
+  const area = $('#logEmpty')
+  area.hidden = false
+  area.innerHTML = `<strong>Nothing to show</strong>${esc(reason)}`
 }
 
-const showFatal = (text: string): void => {
-  const el = $('#logEmpty')
-  el.hidden = false
-  el.innerHTML = `<strong>Nothing to show</strong>${esc(text)}`
-}
+const noStashFlags = { stashKept: false, stashConflict: false }
 
+/** Shows another repository (or none): everything tied to the previous one is dropped first. */
 export const setRepo = async (path: string | null): Promise<void> => {
-  state.repo = path
-  state.filters = emptyFilters()
-  state.sig = { log: '', branches: '', status: '', stashes: '' }
-  state.stashes = []
-  state.branches = null
-  state.status = null
-  state.branchSel = null
-  state.changeSel = null
-  state.conflictCount = null
-  state.stashConflict = false
-  state.stashKept = false
-  state.lastOp = ''
+  const fresh = {
+    repo: path,
+    filters: emptyFilters(),
+    sig: { branches: '', log: '', stashes: '', status: '' },
+    stashes: [],
+    branches: null,
+    status: null,
+    branchSel: null,
+    changeSel: null,
+    conflictCount: null,
+    ...noStashFlags,
+    lastOp: '',
+  } satisfies Partial<typeof state>
+  Object.assign(state, fresh)
   resetLogFilters()
   conflictsDialog.close()
   renderSwitcher()
   resetDetails()
   clearChangesDiff()
-  $('#branchTree').innerHTML = ''
+  $('#branchTree').replaceChildren()
   resetBoard()
-  if (path) await refreshAll(false)
-  if (path && state.tab === 'board') void loadBoard()
+  if (!path) return
+  await refreshAll(false)
+  if (state.tab === 'board') void loadBoard()
+}
+
+/** Brings a workspace up in Orca's own window. */
+export const openInOrca = async (workspaceId: string): Promise<void> => {
+  try {
+    await request('workspace.focus', { workspaceId })
+  } catch (err) {
+    toastError('Could not open the workspace in Orca', err)
+  }
+}
+
+let readTicket = 0
+let lastListPrint = ''
+
+const focusHints = () => ({
+  lastPickedId: state.lastPickedId,
+  shownId: state.workspaces.find((w) => w.path === state.repo)?.id,
+  focusedId: state.focusedId,
+})
+
+/** Applies a fresh Orca report to the focus bookkeeping; true when the focus moved to another workspace. */
+const trackFocus = (ctx: RepoContext): { moved: boolean; firstRead: boolean } => {
+  const seen = resolveFocus(ctx, focusHints())
+  const firstRead = state.focusedId === undefined
+  const moved = Boolean(seen) && seen !== state.focusedId
+  if (moved) state.focusedId = seen
+  else if (firstRead && seen === null) state.focusedId = null
+  return { moved, firstRead }
 }
 
 /**
- * Which workspace Orca has focused. Orca names it by display name and branch, which several workspaces
- * can share, so ties go to what the person last picked or what the panel shows. undefined when Orca
- * reports no focus (Settings is open), null when the match stays ambiguous: neither moves the panel.
- */
-const resolveFocus = (ctx: RepoContext): string | null | undefined => {
-  if (!ctx.hasContext) return undefined
-  const ids = ctx.candidates.length ? ctx.candidates : ctx.focused ? [ctx.focused] : []
-  if (ids.length <= 1) return ids[0] ?? null
-  const shown = state.workspaces.find((w) => w.path === state.repo)?.id
-  return [state.lastPickedId, shown, state.focusedId].find((p) => p && ids.includes(p)) ?? null
-}
-
-let seq = 0
-let listSig = ''
-/**
- * Reads Orca's workspaces. Follows Orca's focus only when the focused workspace actually changes:
- * workspace.changed also fires for terminals opening and closing, which must not move the panel.
+ * Reads Orca's workspaces. The panel follows Orca's focus only when the focused workspace really
+ * changes: `workspace.changed` also fires for terminals opening and closing, which must not move it.
  */
 export const loadWorkspaces = async (): Promise<void> => {
-  const mine = ++seq
-  const pickSeq = state.pickSeq
+  const ticket = ++readTicket
+  const pickAtStart = state.pickSeq
   let ctx: RepoContext
   try {
     ctx = await request('repo.context')
   } catch (err) {
-    if (mine === seq && !state.repo) showFatal(String((err as Error)?.message ?? err))
+    if (ticket === readTicket && !state.repo) showNothing(errorText(err))
     return
   }
-  // A newer read started, or the person picked a workspace meanwhile: this answer is stale.
-  if (mine !== seq) return
-  const sig = JSON.stringify(ctx.workspaces)
-  const listChanged = sig !== listSig
-  listSig = sig
-  state.workspaces = ctx.workspaces
+  // A newer read began, or the person picked a workspace in the meantime: this answer is stale.
+  if (ticket !== readTicket) return
 
-  const fid = resolveFocus(ctx)
-  const firstLoad = state.focusedId === undefined
-  const focusMoved = !!fid && fid !== state.focusedId
-  if (focusMoved) state.focusedId = fid
-  else if (firstLoad && fid === null) state.focusedId = null
+  const print = JSON.stringify(ctx.workspaces)
+  const listChanged = print !== lastListPrint
+  lastListPrint = print
+  const { workspaces } = ctx
+  state.workspaces = workspaces
 
-  const focused = state.workspaces.find((w) => w.id === state.focusedId && w.git)
-  const plain =
-    focusMoved && !firstLoad && state.repo
-      ? state.workspaces.find((w) => w.id === state.focusedId && !w.git)
-      : null
-  if (plain)
+  const { moved, firstRead } = trackFocus(ctx)
+  const focusedWs = state.workspaces.find((w) => w.id === state.focusedId)
+  const focused = focusedWs?.git ? focusedWs : undefined
+  if (moved && !firstRead && state.repo && focusedWs && !focusedWs.git) {
     toast(
-      `${plain.name} is not a Git repository`,
+      `${focusedWs.name} is not a Git repository`,
       'The panel keeps showing the previous repository.',
-      { timeout: 4000 },
+      {
+        timeout: 4000,
+      },
     )
-  let next = state.repo
-  if (focusMoved && focused && state.follow && pickSeq === state.pickSeq) next = focused.path
-  if (!next) {
-    const last = state.workspaces.find((w) => w.id === state.lastPickedId && w.git)
-    next = focused?.path ?? last?.path ?? state.workspaces.find((w) => w.git)?.path ?? null
-  } else if (!state.workspaces.some((w) => w.path === next)) {
-    // The workspace was removed from Orca.
-    next = focused?.path ?? state.workspaces.find((w) => w.git)?.path ?? null
   }
-  if (next !== state.repo) await setRepo(next)
-  else if (listChanged || focusMoved) renderSwitcher()
-  if (!next) showFatal('Add a Git repository or worktree to Orca to see it here.')
+
+  const next = nextRepoPath({
+    workspaces: state.workspaces,
+    current: state.repo,
+    focused,
+    followFocus: moved && state.follow && pickAtStart === state.pickSeq,
+    lastPickedId: state.lastPickedId,
+  })
+  const repoChanges = next !== state.repo
+  if (repoChanges) await setRepo(next)
+  else if (listChanged || moved) renderSwitcher()
+  if (!next) showNothing('Add a Git repository or worktree to Orca to see it here.')
 }
 
-let wsTimer = 0
+let readTimer = 0
 export const scheduleWorkspaces = (): void => {
-  clearTimeout(wsTimer)
-  wsTimer = setTimeout(() => void loadWorkspaces(), 300)
+  clearTimeout(readTimer)
+  readTimer = setTimeout(() => void loadWorkspaces(), READ_DEBOUNCE_MS)
 }
 
-/** Shows a workspace's Git; openInOrca also brings it up in Orca's window. */
+/** Shows a workspace's Git; `alsoInOrca` brings it up in Orca's window too. */
 export const pickWorkspace = async (
-  w: WorkspaceEntry | undefined,
-  openInOrca = false,
+  ws: WorkspaceEntry | undefined,
+  alsoInOrca = false,
 ): Promise<void> => {
-  if (!w?.git) return
-  // A pick wins over any workspace read in flight, and breaks later ties toward it.
-  state.pickSeq++
-  seq++
-  state.lastPickedId = w.id
-  writePref(PREF_KEYS.lastPicked, w.id)
-  if (openInOrca) {
-    // Orca will report this focus by name only; record it so it is not read as a move elsewhere.
-    state.focusedId = w.id
-    request('workspace.focus', { workspaceId: w.id }).catch((err) =>
-      toastError('Could not open the workspace in Orca', err),
-    )
+  if (!ws?.git) return
+  // A pick beats any workspace read still in flight, and decides later ties in its favour.
+  state.pickSeq += 1
+  readTicket += 1
+  state.lastPickedId = ws.id
+  writePref(PREF_KEYS.lastPicked, ws.id)
+  if (alsoInOrca) {
+    // Orca will report this focus by name only; note it so it is not read as a move elsewhere.
+    state.focusedId = ws.id
+    void openInOrca(ws.id)
   }
-  if (w.path !== state.repo) await setRepo(w.path)
+  if (ws.path !== state.repo) await setRepo(ws.path)
 }
