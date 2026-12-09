@@ -1,265 +1,156 @@
-// The branch tree beside the log: HEAD, local branches with folders and favourites, remotes and tags.
-// Click filters the log, double click checks out, the context menu has the branch operations.
+// The branch tree of the log view: draws the rows, handles clicks and keeps the branch header fresh.
 import type { LocalBranch, RemoteBranch, Tag } from '#src/modules/branches/branches.types.ts'
-import {
-  checkout,
-  deleteBranch,
-  deleteTag,
-  mergeRef,
-  newBranch,
-  pull,
-  push,
-  rebaseOnto,
-  renameBranch,
-} from './branch-ops.service.ts'
-import { type TreeRow, treeRows } from './branch-tree.utils.ts'
 import { $, closest, icon } from '../../../core/ui/dom.utils.ts'
-import { esc, plural } from '../../../core/ui/format.utils.ts'
-import { tryAct } from '../../../core/ui/git-actions.service.ts'
+import { esc } from '../../../core/ui/format.utils.ts'
+import { showMenu } from '../../../core/ui/overlay.ts'
+import { git, state } from '../../../shell/panel.store.ts'
 import { fillBranchPicker } from '../../log/ui/log-filters.view.ts'
 import { setRefFilter } from '../../log/ui/log.view.ts'
-import { copyText, type MenuItem, showMenu } from '../../../core/ui/overlay.ts'
-import { git, state } from '../../../shell/panel.store.ts'
+import { isFavorite } from './branch-favorites.service.ts'
+import { renderBranchHeader } from './branch-header.view.ts'
+import { headMenu, localBranchMenu, remoteBranchMenu, tagMenu } from './branch-menus.ts'
+import { checkout } from './branch-ops.service.ts'
+import { type TreeRow, treeRows } from './branch-tree.utils.ts'
 
-let rows: TreeRow[] = []
-const tree = (): HTMLElement => $('#branchTree')
+/** The rows currently on screen; a click reads its row back through the data-i index. */
+let shownRows: TreeRow[] = []
 
-const isFavorite = (name: string): boolean => {
-  const list = state.favorites[state.repo ?? '']
-  return list ? list.includes(name) : ['main', 'master'].includes(name)
+const treeEl = (): HTMLElement => $('#branchTree')
+
+// Row markup -------------------------------------------------------------------------------------
+
+const FIXED_ICONS = { folder: 'folder', remoteRoot: 'cloud', tag: 'tag', head: 'head' } as const
+
+const iconSlot = (glyph: Parameters<typeof icon>[0], extra = '', title = ''): string => {
+  const titleAttr = title ? ` title="${title}"` : ''
+  return `<span class="c-tree_ico${extra}"${titleAttr}>${icon(glyph)}</span>`
 }
 
-const toggleFavorite = async (name: string): Promise<void> => {
-  const key = state.repo ?? ''
-  const list =
-    state.favorites[key] ??
-    ['main', 'master'].filter((n) => state.branches?.locals.some((l) => l.name === n))
-  state.favorites[key] = list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
-  await orca.storage.set('favorites', state.favorites).catch(() => undefined)
-  renderTree()
+const rowIcon = (row: TreeRow): string => {
+  if (row.kind in FIXED_ICONS) return iconSlot(FIXED_ICONS[row.kind as keyof typeof FIXED_ICONS])
+  if (row.kind !== 'local' && row.kind !== 'remote') return ''
+
+  const isLocal = row.kind === 'local'
+  const branch = row.item as LocalBranch & RemoteBranch
+  if (isLocal && branch.current) return iconSlot('check', ' is-current', 'Current branch')
+  return isFavorite(isLocal ? branch.name : branch.branch)
+    ? iconSlot('star', ' is-fav', 'Favorite')
+    : iconSlot('branch')
 }
 
-const trackHtml = (it: LocalBranch): string => {
-  if (it.gone)
+/** Incoming and outgoing counts of a local branch, or "gone" when its upstream was deleted. */
+const trackBadge = (branch: LocalBranch): string => {
+  if (branch.gone) {
     return '<span class="c-track"><span class="is-gone" title="Upstream branch is gone">gone</span></span>'
-  if (!it.ahead && !it.behind) return ''
-  const tip = `${it.behind} incoming, ${it.ahead} outgoing (${esc(it.upstream ?? '')})`
-  return `<span class="c-track" title="${tip}">${it.behind ? `<span class="is-in">↓${it.behind}</span>` : ''}${
-    it.ahead ? `<span class="is-out">↑${it.ahead}</span>` : ''
-  }</span>`
+  }
+  if (!branch.ahead && !branch.behind) return ''
+  const incoming = branch.behind ? `<span class="is-in">↓${branch.behind}</span>` : ''
+  const outgoing = branch.ahead ? `<span class="is-out">↑${branch.ahead}</span>` : ''
+  const tip = `${branch.behind} incoming, ${branch.ahead} outgoing (${esc(branch.upstream ?? '')})`
+  return `<span class="c-track" title="${tip}">${incoming}${outgoing}</span>`
 }
 
-const iconHtml = (r: TreeRow): string => {
-  if (r.kind === 'folder') return `<span class="c-tree_ico">${icon('folder')}</span>`
-  if (r.kind === 'remoteRoot') return `<span class="c-tree_ico">${icon('cloud')}</span>`
-  if (r.kind === 'tag') return `<span class="c-tree_ico">${icon('tag')}</span>`
-  if (r.kind === 'head') return `<span class="c-tree_ico">${icon('head')}</span>`
-  if (r.kind !== 'local' && r.kind !== 'remote') return ''
-  const name = r.kind === 'local' ? (r.item as LocalBranch).name : (r.item as RemoteBranch).branch
-  if (r.kind === 'local' && (r.item as LocalBranch).current)
-    return `<span class="c-tree_ico is-current" title="Current branch">${icon('check')}</span>`
-  if (isFavorite(name))
-    return `<span class="c-tree_ico is-fav" title="Favorite">${icon('star')}</span>`
-  return `<span class="c-tree_ico">${icon('branch')}</span>`
+const rowMarkup = (row: TreeRow, index: number): string => {
+  const classes = ['c-tree_node']
+  if (row.folder) classes.push('is-folder')
+  if (row.open) classes.push('is-open')
+  if (row.kind === 'section') classes.push('is-section')
+  if (state.branchSel === row.key) classes.push('is-selected')
+
+  const subject = (row.item as LocalBranch | undefined)?.subject
+  const tooltip = subject ? ` title="${esc(row.ref)}\n${esc(subject)}"` : ''
+  const chevron = `<span class="c-tree_chev">${row.folder ? icon('chevron') : ''}</span>`
+  const badge = row.kind === 'local' ? trackBadge(row.item as LocalBranch) : ''
+  const label = `<span class="c-tree_label">${esc(row.label)}</span>`
+
+  return `<div class="${classes.join(' ')}" data-i="${index}" style="--depth:${row.depth}"${tooltip}>${chevron}${rowIcon(row)}${label}${badge}</div>`
 }
 
 export const renderTree = (): void => {
-  const q = $<HTMLInputElement>('#branchFilter').value
-  rows = treeRows(state.branches, { query: q, collapsed: state.collapsed, isFavorite })
-  tree().innerHTML = rows
-    .map((r, i) => {
-      const chev = `<span class="c-tree_chev">${r.folder ? icon('chevron') : ''}</span>`
-      const cls = [
-        'c-tree_node',
-        r.folder ? 'is-folder' : '',
-        r.open ? 'is-open' : '',
-        r.kind === 'section' ? 'is-section' : '',
-        state.branchSel === r.key ? 'is-selected' : '',
-      ]
-      const subject = (r.item as LocalBranch | undefined)?.subject
-      const title = subject ? ` title="${esc(r.ref)}\n${esc(subject)}"` : ''
-      const track = r.kind === 'local' ? trackHtml(r.item as LocalBranch) : ''
-      return `<div class="${cls.join(' ')}" data-i="${i}" style="--depth:${r.depth}"${title}>${chev}${iconHtml(r)}<span class="c-tree_label">${esc(r.label)}</span>${track}</div>`
-    })
-    .join('')
+  const query = $<HTMLInputElement>('#branchFilter').value
+  shownRows = treeRows(state.branches, { query, collapsed: state.collapsed, isFavorite })
+  treeEl().innerHTML = shownRows.map(rowMarkup).join('')
 }
 
-/** Pull and Push carry the incoming and outgoing counts, and say where they go. */
-const renderSync = (cur: LocalBranch | undefined, onBranch: boolean): void => {
-  const up = cur?.upstream
-  const set = (act: string, n: number, title: string, due: boolean): void => {
-    const b = $(`[data-act="${act}"]`)
-    b.title = title
-    b.classList.toggle('is-due', due)
-    $(`#${act}Count`).textContent = n ? String(n) : ''
-  }
-  const behind = up ? (cur?.behind ?? 0) : 0
-  const ahead = up ? (cur?.ahead ?? 0) : 0
-  set(
-    'pull',
-    behind,
-    !up
-      ? 'Pull (no upstream branch)'
-      : behind
-        ? `Pull ${plural(behind, 'commit')} from ${up}`
-        : `Pull from ${up}: up to date`,
-    behind > 0,
-  )
-  set(
-    'push',
-    ahead,
-    !up
-      ? onBranch
-        ? 'Push and set an upstream branch…'
-        : 'Push…'
-      : ahead
-        ? `Push ${plural(ahead, 'commit')} to ${up}…`
-        : `Push to ${up}: nothing to push`,
-    ahead > 0 || (!up && onBranch),
-  )
-}
-
-/** Current branch beside the repository picker; "local" when it has no upstream. */
-const renderBranchChip = (): void => {
-  const b = state.branches
-  const chip = $('#branchChip')
-  chip.hidden = !b
-  if (!b) return
-  const cur = b.locals.find((l) => l.current)
-  const name = b.head.branch ?? `detached ${b.head.sha?.slice(0, 8) ?? ''}`
-  const track =
-    !cur?.upstream && b.head.branch
-      ? '<span class="is-none" title="No upstream branch; Push sets one">local</span>'
-      : ''
-  renderSync(cur, !!b.head.branch)
-  chip.innerHTML = `${icon('branch')}<span class="c-chip_name">${esc(name)}</span>${track}`
-  chip.title = cur?.upstream ? `${name} tracks ${cur.upstream}` : name
-}
+// Loading ----------------------------------------------------------------------------------------
 
 export const loadBranches = async (): Promise<void> => {
-  const repo = state.repo
-  const branches = await git('git.branches')
-  if (repo !== state.repo) return
-  state.branches = branches
-  const sig = JSON.stringify(branches)
-  if (sig === state.sig.branches) return
-  state.sig.branches = sig
+  const requestedFor = state.repo
+  const fresh = await git('git.branches')
+  // The user switched repository while this request was in flight.
+  if (requestedFor !== state.repo) return
+  state.branches = fresh
+
+  const signature = JSON.stringify(fresh)
+  if (signature === state.sig.branches) return
+  state.sig.branches = signature
+
   fillBranchPicker()
-  const scroll = tree().scrollTop
+  const keepScroll = treeEl().scrollTop
   renderTree()
-  tree().scrollTop = scroll
-  renderBranchChip()
+  treeEl().scrollTop = keepScroll
+  renderBranchHeader()
 }
 
-const localMenu = (it: LocalBranch, cur: string): MenuItem[] => [
-  { head: it.name },
-  { label: 'Checkout', run: () => checkout(it.name), disabled: it.current },
-  { label: `New Branch from '${it.name}'…`, run: () => newBranch(it.name) },
-  {
-    label: 'Show Commits Not in Current Branch',
-    run: () => setRefFilter(`HEAD..${it.name}`),
-    disabled: it.current,
-  },
-  '-',
-  { label: `Merge '${it.name}' into '${cur}'`, run: () => mergeRef(it.name), disabled: it.current },
-  {
-    label: `Rebase '${cur}' onto '${it.name}'`,
-    run: () => rebaseOnto(it.name),
-    disabled: it.current,
-  },
-  '-',
-  it.current
-    ? {
-        label: 'Update (Pull)',
-        run: () => pull(),
-        disabled: !it.upstream,
-        why: 'No upstream branch: Push sets one',
-      }
-    : {
-        label: 'Update (Fast-Forward)',
-        run: () => tryAct('updateBranch', { branch: it.name }, { success: `Updated ${it.name}` }),
-        disabled: !it.upstream,
-        why: 'No upstream branch to update from',
-      },
-  { label: 'Push…', run: () => push(it.name) },
-  '-',
-  {
-    label: isFavorite(it.name) ? 'Remove from Favorites' : 'Add to Favorites',
-    run: () => toggleFavorite(it.name),
-  },
-  { label: 'Rename…', run: () => renameBranch(it.name) },
-  { label: 'Copy Branch Name', run: () => copyText(it.name) },
-  { label: 'Delete', danger: true, run: () => deleteBranch(it.name), disabled: it.current },
-]
+// Interaction ------------------------------------------------------------------------------------
 
-const remoteMenu = (it: RemoteBranch, cur: string): MenuItem[] => [
-  { head: it.name },
-  { label: 'Checkout', run: () => checkout(it.name, { remote: true }) },
-  { label: `New Branch from '${it.name}'…`, run: () => newBranch(it.name, it.branch) },
-  { label: 'Show Commits Not in Current Branch', run: () => setRefFilter(`HEAD..${it.name}`) },
-  '-',
-  { label: `Merge '${it.name}' into '${cur}'`, run: () => mergeRef(it.name) },
-  { label: `Rebase '${cur}' onto '${it.name}'`, run: () => rebaseOnto(it.name) },
-  '-',
-  {
-    label: isFavorite(it.branch) ? 'Remove from Favorites' : 'Add to Favorites',
-    run: () => toggleFavorite(it.branch),
-  },
-  { label: 'Copy Branch Name', run: () => copyText(it.name) },
-  { label: 'Delete Remote Branch', danger: true, run: () => deleteBranch(it.name, true) },
-]
-
-const tagMenu = (it: Tag, cur: string): MenuItem[] => [
-  { head: `tag ${it.name}` },
-  { label: 'Checkout Tag (Detached)', run: () => checkout(it.name, { detach: true }) },
-  { label: `New Branch from '${it.name}'…`, run: () => newBranch(it.name) },
-  { label: `Merge '${it.name}' into '${cur}'`, run: () => mergeRef(it.name) },
-  '-',
-  { label: 'Copy Tag Name', run: () => copyText(it.name) },
-  { label: 'Delete Tag', danger: true, run: () => deleteTag(it.name) },
-]
-
-const rowAt = (e: Event): TreeRow | null => {
-  const el = closest(e, '.c-tree_node')
-  return el ? rows[Number(el.dataset.i)] : null
+const rowOf = (ev: Event): TreeRow | null => {
+  const node = closest(ev, '.c-tree_node')
+  return node ? shownRows[Number(node.dataset.i)] : null
 }
 
-const select = (r: TreeRow): void => {
-  state.branchSel = r.key
+const selectRow = (row: TreeRow): void => {
+  state.branchSel = row.key
   renderTree()
+}
+
+const onRowClick = (ev: MouseEvent): void => {
+  const row = rowOf(ev)
+  if (!row) return
+  if (row.folder) {
+    // Folders and sections toggle; the set holds the keys that are collapsed.
+    if (state.collapsed.has(row.key)) state.collapsed.delete(row.key)
+    else state.collapsed.add(row.key)
+    renderTree()
+    return
+  }
+  selectRow(row)
+  if (row.ref) setRefFilter(row.ref)
+  $('#logView').classList.remove('is-branches-open')
+}
+
+const onRowDoubleClick = (ev: MouseEvent): void => {
+  const row = rowOf(ev)
+  if (!row?.ref) return
+  if (row.kind === 'local' && !(row.item as LocalBranch).current) void checkout(row.ref)
+  else if (row.kind === 'remote') void checkout(row.ref, { remote: true })
+}
+
+const onRowContextMenu = (ev: MouseEvent): void => {
+  const row = rowOf(ev)
+  if (!row || row.folder) return
+  selectRow(row)
+  const ctx = { head: state.branches?.head.branch ?? 'HEAD', repaint: renderTree }
+  switch (row.kind) {
+    case 'local':
+      showMenu(ev, localBranchMenu(row.item as LocalBranch, ctx))
+      break
+    case 'remote':
+      showMenu(ev, remoteBranchMenu(row.item as RemoteBranch, ctx))
+      break
+    case 'tag':
+      showMenu(ev, tagMenu(row.item as Tag, ctx))
+      break
+    case 'head':
+      showMenu(ev, headMenu())
+      break
+  }
 }
 
 export const initBranchTree = (): void => {
-  tree().addEventListener('click', (e) => {
-    const r = rowAt(e)
-    if (!r) return
-    if (r.folder) {
-      if (!state.collapsed.delete(r.key)) state.collapsed.add(r.key)
-      return renderTree()
-    }
-    select(r)
-    if (r.ref) setRefFilter(r.ref)
-    $('#logView').classList.remove('is-branches-open')
-  })
-  tree().addEventListener('dblclick', (e) => {
-    const r = rowAt(e)
-    if (r?.kind === 'local' && !(r.item as LocalBranch).current) void checkout(r.ref as string)
-    if (r?.kind === 'remote') void checkout(r.ref as string, { remote: true })
-  })
-  tree().addEventListener('contextmenu', (e) => {
-    const r = rowAt(e)
-    if (!r || r.folder) return
-    select(r)
-    const cur = state.branches?.head.branch ?? 'HEAD'
-    if (r.kind === 'local') showMenu(e, localMenu(r.item as LocalBranch, cur))
-    else if (r.kind === 'remote') showMenu(e, remoteMenu(r.item as RemoteBranch, cur))
-    else if (r.kind === 'tag') showMenu(e, tagMenu(r.item as Tag, cur))
-    else if (r.kind === 'head')
-      showMenu(e, [
-        { label: 'New Branch…', run: () => newBranch('HEAD') },
-        { label: 'Update (Pull)', run: () => pull() },
-        { label: 'Push…', run: () => push() },
-      ])
-  })
+  const tree = treeEl()
+  tree.addEventListener('click', onRowClick)
+  tree.addEventListener('dblclick', onRowDoubleClick)
+  tree.addEventListener('contextmenu', onRowContextMenu)
   $('#branchFilter').addEventListener('input', renderTree)
 }

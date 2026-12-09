@@ -1,118 +1,92 @@
-// Writes on branches, tags and remotes: fetch, pull, push, checkout, create, rename, delete, merge,
-// rebase. Arguments are validated here; nothing the panel sends is passed to git as an option.
-import type { ActionHandlers, PullMode } from '#src/core/worker/action.types.ts'
+// Writes on branches, tags and remotes. Every value is checked by the guards before it becomes a
+// git argument, so nothing the panel sends can be read by git as an option.
+import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
 import { assertRefName, assertRev } from '../../../core/worker/git-guards.ts'
-import { GitError, gitConfig, runGit } from '../../../core/worker/git-runner.ts'
-import { status } from '../../changes/worker/status.read.ts'
+import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 import { splitRemoteName } from './branches.parse.ts'
 import { remoteNames } from './branches.read.ts'
+import { NETWORK, pullArgs, push, trackedUpstream } from './branches.sync.ts'
 
-const NETWORK = { timeoutMs: 180_000 }
+/** Runs git with the arguments given as plain parameters. */
+const git = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args)
 
-const pullArgs = (mode: PullMode): string[] =>
-  mode === 'rebase'
-    ? ['pull', '--rebase', '--autostash']
-    : mode === 'ff-only'
-      ? ['pull', '--ff-only']
-      : ['pull', '--no-rebase']
+/** Same, for commands that reach the network and get the longer timeout. */
+const gitOnline = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args, NETWORK)
 
-const defaultRemote = async (repo: string): Promise<string> => {
-  const remotes = await remoteNames(repo)
-  if (!remotes.length) throw new GitError('This repository has no remotes')
-  return remotes.includes('origin') ? 'origin' : remotes[0]
+/** True when a local branch called `name` exists. */
+const hasLocalBranch = async (repo: string, name: string): Promise<boolean> => {
+  const fullRef = `refs/heads/${name}`
+  const found = await runGit(repo, ['rev-parse', '--quiet', '--verify', fullRef], {
+    okExitCodes: [0, 1],
+  })
+  return found.trim() !== ''
 }
 
-/** The upstream a branch tracks, read from config (splitting "remote/x" breaks on "team/a/x"). */
-const upstreamOf = async (
+/** Checks out a remote branch through the local branch of the same name, created to track it. */
+const checkoutRemoteBranch = async (repo: string, remoteRef: string): Promise<string> => {
+  const { branch } = splitRemoteName(remoteRef, await remoteNames(repo))
+  if (await hasLocalBranch(repo, branch)) return git(repo, 'checkout', branch, '--')
+  return git(repo, 'checkout', '-b', branch, '--track', remoteRef, '--')
+}
+
+const checkout = (repo: string, a: { ref: string; remote?: boolean; detach?: boolean }) => {
+  const target = assertRev(a.ref)
+  if (a.remote) return checkoutRemoteBranch(repo, target)
+  // The closing "--" makes git read the name as a ref only, so a ref called "docs" can never
+  // be mistaken for the docs/ folder and restore its files.
+  const detach = a.detach ? ['--detach'] : []
+  return git(repo, 'checkout', ...detach, target, '--')
+}
+
+/** Fast-forwards a branch that is not checked out, straight from the ref it tracks. */
+const updateBranch = async (repo: string, branchInput: string): Promise<string> => {
+  const branch = assertRefName(branchInput, 'branch')
+  const tracked = await trackedUpstream(repo, branch)
+  if (!tracked) throw new GitError(`${branch} has no upstream branch`)
+  return gitOnline(repo, 'fetch', tracked.remote, `${tracked.merge}:refs/heads/${branch}`)
+}
+
+const createBranch = (repo: string, a: { name: string; start?: string; checkout?: boolean }) => {
+  const created = assertRefName(a.name, 'branch name')
+  const base = a.start ? assertRev(a.start) : 'HEAD'
+  return a.checkout
+    ? git(repo, 'checkout', '-b', created, base, '--')
+    : git(repo, 'branch', created, base)
+}
+
+const deleteBranch = async (
   repo: string,
-  name: string,
-): Promise<{ remote: string; merge: string } | null> => {
-  const [remote, merge] = await Promise.all([
-    gitConfig(repo, `branch.${name}.remote`),
-    gitConfig(repo, `branch.${name}.merge`),
-  ])
-  return remote && remote !== '.' && merge ? { remote, merge } : null
-}
-
-export const push = async (repo: string, branch?: string, force?: boolean): Promise<string> => {
-  const st = await status(repo)
-  const args = ['push', ...(force ? ['--force-with-lease'] : [])]
-  if (branch && branch !== st.branch) {
-    // A branch that is not checked out: to its upstream, else the same name on the default remote.
-    const name = assertRefName(branch, 'branch')
-    const up = await upstreamOf(repo, name)
-    if (up) args.push(up.remote, `refs/heads/${name}:${up.merge}`)
-    else args.push('-u', await defaultRemote(repo), name)
-  } else if (!st.upstream) {
-    if (!st.branch) throw new GitError('HEAD is detached; check out a branch to push')
-    args.push('-u', await defaultRemote(repo), 'HEAD')
-  }
-  return runGit(repo, args, NETWORK)
-}
-
-const checkout = async (
-  repo: string,
-  ref: string,
-  remote?: boolean,
-  detach?: boolean,
+  a: { name: string; remote?: boolean; force?: boolean },
 ): Promise<string> => {
-  const target = assertRev(ref)
-  if (remote) {
-    // A remote branch: check out the local one of the same name, creating a tracking branch.
-    const { branch: local } = splitRemoteName(target, await remoteNames(repo))
-    const has = await runGit(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${local}`], {
-      okExitCodes: [0, 1],
-    })
-    if (has.trim()) return runGit(repo, ['checkout', local, '--'])
-    return runGit(repo, ['checkout', '-b', local, '--track', target, '--'])
-  }
-  // The trailing "--" reads the name as a ref only: a "docs" ref must never restore a docs/ folder.
-  return runGit(repo, ['checkout', ...(detach ? ['--detach'] : []), target, '--'])
+  const target = assertRefName(a.name, 'branch')
+  if (!a.remote) return git(repo, 'branch', a.force ? '-D' : '-d', target)
+  const parts = splitRemoteName(target, await remoteNames(repo))
+  return gitOnline(repo, 'push', parts.remote, '--delete', parts.branch)
+}
+
+const createTag = (repo: string, a: { name: string; hash: string; message?: string }) => {
+  const tagName = assertRefName(a.name, 'tag name')
+  const commit = assertRev(a.hash)
+  if (!a.message) return git(repo, 'tag', tagName, commit)
+  // An annotated tag reads its message from stdin, which keeps it out of the argument list.
+  return runGit(repo, ['tag', '-a', '-F', '-', tagName, commit], { input: String(a.message) })
 }
 
 export const branchActions: ActionHandlers<BranchAction> = {
-  fetch: (repo) => runGit(repo, ['fetch', '--all', '--prune', '--tags'], NETWORK),
+  fetch: (repo) => gitOnline(repo, 'fetch', '--all', '--prune', '--tags'),
   pull: async (repo, _a, ctx) => runGit(repo, pullArgs(await ctx.pullMode()), NETWORK),
   push: (repo, a) => push(repo, a.branch, a.force),
-  updateBranch: async (repo, a) => {
-    // Fast-forward a branch that is not checked out from its upstream.
-    const name = assertRefName(a.branch, 'branch')
-    const up = await upstreamOf(repo, name)
-    if (!up) throw new GitError(`${name} has no upstream branch`)
-    return runGit(repo, ['fetch', up.remote, `${up.merge}:refs/heads/${name}`], NETWORK)
+  updateBranch: (repo, a) => updateBranch(repo, a.branch),
+  checkout: (repo, a) => checkout(repo, a),
+  createBranch: (repo, a) => createBranch(repo, a),
+  renameBranch: (repo, a) => {
+    const from = assertRefName(a.from, 'branch')
+    return git(repo, 'branch', '-m', from, assertRefName(a.to, 'new name'))
   },
-  checkout: (repo, a) => checkout(repo, a.ref, a.remote, a.detach),
-  createBranch: (repo, a) => {
-    const name = assertRefName(a.name, 'branch name')
-    const start = a.start ? assertRev(a.start) : 'HEAD'
-    return a.checkout
-      ? runGit(repo, ['checkout', '-b', name, start, '--'])
-      : runGit(repo, ['branch', name, start])
-  },
-  renameBranch: (repo, a) =>
-    runGit(repo, [
-      'branch',
-      '-m',
-      assertRefName(a.from, 'branch'),
-      assertRefName(a.to, 'new name'),
-    ]),
-  deleteBranch: async (repo, a) => {
-    const name = assertRefName(a.name, 'branch')
-    if (!a.remote) return runGit(repo, ['branch', a.force ? '-D' : '-d', name])
-    const { remote, branch } = splitRemoteName(name, await remoteNames(repo))
-    return runGit(repo, ['push', remote, '--delete', branch], NETWORK)
-  },
-  merge: (repo, a) => runGit(repo, ['merge', '--no-edit', assertRev(a.ref)]),
-  rebase: (repo, a) => runGit(repo, ['rebase', assertRev(a.ref)]),
-  createTag: (repo, a) => {
-    const args = [
-      'tag',
-      ...(a.message ? ['-a', '-F', '-'] : []),
-      assertRefName(a.name, 'tag name'),
-      assertRev(a.hash),
-    ]
-    return runGit(repo, args, a.message ? { input: String(a.message) } : {})
-  },
-  deleteTag: (repo, a) => runGit(repo, ['tag', '-d', assertRefName(a.name, 'tag')]),
+  deleteBranch: (repo, a) => deleteBranch(repo, a),
+  merge: (repo, a) => git(repo, 'merge', '--no-edit', assertRev(a.ref)),
+  rebase: (repo, a) => git(repo, 'rebase', assertRev(a.ref)),
+  createTag: (repo, a) => createTag(repo, a),
+  deleteTag: (repo, a) => git(repo, 'tag', '-d', assertRefName(a.name, 'tag')),
 }

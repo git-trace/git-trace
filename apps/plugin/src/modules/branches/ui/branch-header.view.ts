@@ -1,0 +1,64 @@
+// The branch chip beside the repository picker and the counters on the Pull and Push buttons.
+import { $, icon } from '../../../core/ui/dom.utils.ts'
+import { esc, plural } from '../../../core/ui/format.utils.ts'
+import { state } from '../../../shell/panel.store.ts'
+import type { LocalBranch } from '#src/modules/branches/branches.types.ts'
+
+type SyncButton = { action: 'pull' | 'push'; count: number; tip: string; due: boolean }
+
+const paintSyncButton = ({ action, count, tip, due }: SyncButton): void => {
+  const button = $(`[data-act="${action}"]`)
+  button.title = tip
+  button.classList.toggle('is-due', due)
+  $(`#${action}Count`).textContent = count > 0 ? String(count) : ''
+}
+
+const pullButton = (upstream: string | null | undefined, behind: number): SyncButton => {
+  let tip = 'Pull (no upstream branch)'
+  if (upstream) {
+    tip =
+      behind > 0
+        ? `Pull ${plural(behind, 'commit')} from ${upstream}`
+        : `Pull from ${upstream}: up to date`
+  }
+  return { action: 'pull', count: behind, tip, due: behind > 0 }
+}
+
+const pushButton = (
+  upstream: string | null | undefined,
+  ahead: number,
+  onBranch: boolean,
+): SyncButton => {
+  let tip: string
+  if (!upstream) tip = onBranch ? 'Push and set an upstream branch…' : 'Push…'
+  else if (ahead > 0) tip = `Push ${plural(ahead, 'commit')} to ${upstream}…`
+  else tip = `Push to ${upstream}: nothing to push`
+  return { action: 'push', count: ahead, tip, due: ahead > 0 || (!upstream && onBranch) }
+}
+
+/** Pull and Push show the incoming and outgoing counts and name the branch they act on. */
+const paintSyncButtons = (current: LocalBranch | undefined, onBranch: boolean): void => {
+  const upstream = current?.upstream
+  paintSyncButton(pullButton(upstream, upstream ? (current?.behind ?? 0) : 0))
+  paintSyncButton(pushButton(upstream, upstream ? (current?.ahead ?? 0) : 0, onBranch))
+}
+
+/** Shows the checked-out branch, flagged "local" while it has no upstream. */
+export const renderBranchHeader = (): void => {
+  const data = state.branches
+  const chipEl = $('#branchChip')
+  chipEl.hidden = !data
+  if (!data) return
+
+  const current = data.locals.find((l) => l.current)
+  const onBranch = data.head.branch !== null
+  const name = data.head.branch ?? `detached ${data.head.sha?.slice(0, 8) ?? ''}`
+  const localFlag =
+    onBranch && !current?.upstream
+      ? '<span class="is-none" title="No upstream branch; Push sets one">local</span>'
+      : ''
+
+  paintSyncButtons(current, onBranch)
+  chipEl.innerHTML = `${icon('branch')}<span class="c-chip_name">${esc(name)}</span>${localFlag}`
+  chipEl.title = current?.upstream ? `${name} tracks ${current.upstream}` : name
+}
