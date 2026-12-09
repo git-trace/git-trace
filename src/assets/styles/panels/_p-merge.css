@@ -142,11 +142,9 @@
   &.s-none.is-chunk:not(.is-resolved) {
     background: none;
   }
-  .p-merge_col > &.is-cursor {
-    box-shadow:
-      inset 3px 0 var(--orca-primary),
-      inset 0 1px color-mix(in srgb, var(--k) 40%, transparent),
-      inset 0 -1px color-mix(in srgb, var(--k) 40%, transparent);
+  /* The current change: a bar on its line numbers, which sit over the cell's left edge. */
+  &.is-cursor > .p-merge_no {
+    box-shadow: inset 3px 0 var(--orca-primary);
   }
 }
 .p-merge_no {
