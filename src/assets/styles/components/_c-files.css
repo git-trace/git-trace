@@ -1,0 +1,172 @@
+/* Changed files, groups, stashes and the commit box. */
+.c-files {
+  padding: 2px 0 10px;
+}
+.c-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px 0 12px;
+  white-space: nowrap;
+  cursor: default;
+  &:hover {
+    background: var(--hover);
+  }
+  &.is-selected {
+    background: var(--sel);
+  }
+  & .c-file_name {
+    flex: none;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .c-file_dir {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 11.5px;
+    direction: rtl;
+    text-align: left;
+  }
+  & .c-file_acts {
+    display: none;
+    gap: 1px;
+  }
+  &:hover .c-file_acts,
+  &.is-selected .c-file_acts {
+    display: flex;
+  }
+  & .c-file_acts .c-icon_btn {
+    width: 22px;
+    height: 22px;
+  }
+}
+.c-st {
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 4px;
+  flex: none;
+  font: 600 10.5px/1 var(--mono);
+  color: var(--muted);
+  &.is-A,
+  &.is-N {
+    color: var(--add);
+    background: color-mix(in srgb, var(--add) 15%, transparent);
+  }
+  &.is-M,
+  &.is-T {
+    color: var(--mod);
+    background: color-mix(in srgb, var(--mod) 15%, transparent);
+  }
+  &.is-D {
+    color: var(--del);
+    background: color-mix(in srgb, var(--del) 15%, transparent);
+  }
+  &.is-R,
+  &.is-C {
+    color: var(--info);
+    background: color-mix(in srgb, var(--info) 15%, transparent);
+  }
+  &.is-U {
+    color: #fff;
+    background: var(--del);
+  }
+  & .c-icon {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+.c-changes {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 6px;
+}
+.c-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  background: var(--bg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  &.is-conflicts {
+    color: var(--del);
+  }
+  &.is-stash {
+    cursor: pointer;
+    border-top: 1px solid var(--line);
+  }
+  & .c-icon_btn {
+    width: 22px;
+    height: 22px;
+  }
+}
+.c-group_n:not(:empty) {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 10.5px;
+  line-height: 16px;
+  letter-spacing: 0;
+}
+.c-group_caret svg {
+  width: 11px;
+  height: 11px;
+  transition: transform 0.12s;
+}
+.c-group_caret.is-open svg {
+  transform: rotate(90deg);
+}
+.c-stash_none {
+  padding: 4px 12px 10px;
+  font-size: 12px;
+}
+
+.c-commit_box {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.c-commit_msg {
+  position: relative;
+  & textarea {
+    min-height: 64px;
+    max-height: 40vh;
+    font-size: 12.5px;
+  }
+}
+.c-commit_hint {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font: 10.5px var(--mono);
+  color: var(--muted);
+  pointer-events: none;
+  &.is-over {
+    color: var(--mod);
+  }
+}
+.c-commit_actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

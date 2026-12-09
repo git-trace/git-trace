@@ -1,0 +1,169 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Git Trace</title>
+    <link rel="stylesheet" href="./assets/styles/main.css" />
+  </head>
+  <body>
+    <div id="app" class="l-app">
+      <header class="l-toolbar">
+        <button id="switcher" class="c-switch" aria-haspopup="dialog" aria-expanded="false">
+          <span class="c-switch_proj"></span><span class="c-switch_wt"></span
+          ><span class="c-switch_chev" data-icon="chevronDown"></span>
+        </button>
+        <span id="branchChip" class="c-chip" hidden></span>
+        <span class="l-spacer"></span>
+        <span id="busy" class="c-spinner" role="status" aria-label="Working" hidden></span>
+        <div class="c-btn_group" role="group" aria-label="Sync">
+          <button
+            class="c-icon_btn"
+            data-act="fetch"
+            title="Fetch all remotes"
+            aria-label="Fetch"
+            data-icon="fetch"
+          ></button>
+          <button
+            class="c-icon_btn"
+            data-act="pull"
+            title="Update (pull)"
+            aria-label="Update"
+            data-icon="pull"
+          ></button>
+          <button
+            class="c-icon_btn"
+            data-act="push"
+            title="Push…"
+            aria-label="Push"
+            data-icon="push"
+          ></button>
+        </div>
+        <button
+          class="c-icon_btn"
+          data-act="newBranch"
+          title="New branch…"
+          aria-label="New branch"
+          data-icon="plus"
+        ></button>
+        <button
+          class="c-icon_btn"
+          data-act="refresh"
+          title="Refresh"
+          aria-label="Refresh"
+          data-icon="refresh"
+        ></button>
+      </header>
+      <nav class="c-tabs" role="tablist">
+        <button class="c-tab is-active" data-tab="log" role="tab" aria-selected="true">
+          <span data-icon="history"></span>Log
+        </button>
+        <button class="c-tab" data-tab="changes" role="tab" aria-selected="false">
+          <span data-icon="changes"></span>Changes<span
+            id="changesCount"
+            class="c-tab_count"
+          ></span>
+        </button>
+      </nav>
+      <div id="banner" class="c-banner" role="status" hidden></div>
+
+      <main id="logView" class="l-view l-log is-no-details">
+        <aside id="branchesPane" class="l-pane p-branches">
+          <label class="c-search"
+            ><span data-icon="search"></span
+            ><input id="branchFilter" placeholder="Branch or tag" spellcheck="false"
+          /></label>
+          <div id="branchTree" class="c-tree" tabindex="0" role="tree"></div>
+        </aside>
+        <div class="c-splitter" data-split="branches"></div>
+        <section id="logPane" class="l-pane p-log">
+          <div class="c-filters">
+            <button
+              class="c-icon_btn"
+              id="toggleBranches"
+              title="Branches"
+              aria-label="Branches"
+              data-icon="sidebar"
+            ></button>
+            <label class="c-search is-grow"
+              ><span data-icon="search"></span
+              ><input id="textFilter" placeholder="Text or hash" spellcheck="false"
+            /></label>
+            <select id="branchSelect" class="c-select" title="Branch"></select>
+            <select id="userSelect" class="c-select" title="User">
+              <option value="">User</option>
+            </select>
+            <select id="dateSelect" class="c-select" title="Date">
+              <option value="">Date</option>
+              <option value="24 hours ago">Last 24 hours</option>
+              <option value="7 days ago">Last 7 days</option>
+              <option value="30 days ago">Last 30 days</option>
+              <option value="1 year ago">Last year</option>
+            </select>
+          </div>
+          <div class="p-log_body">
+            <div id="rows" class="c-log" tabindex="0" role="grid" aria-label="Commits"></div>
+            <div id="logEmpty" class="c-empty is-overlay" hidden></div>
+          </div>
+        </section>
+        <div class="c-splitter" data-split="details"></div>
+        <section id="detailsPane" class="l-pane p-details"></section>
+      </main>
+
+      <main id="changesView" class="l-view l-changes" hidden>
+        <section class="l-pane p-changes">
+          <div id="changesList" class="c-changes"></div>
+          <div class="c-commit_box">
+            <div class="c-commit_msg">
+              <textarea
+                id="commitMessage"
+                class="c-field"
+                placeholder="Summary of the change&#10;&#10;Optional details after a blank line"
+                spellcheck="true"
+                aria-label="Commit message"
+              ></textarea>
+              <span id="subjectHint" class="c-commit_hint"></span>
+            </div>
+            <div class="c-commit_actions">
+              <label class="c-check"><input type="checkbox" id="amend" /> Amend</label>
+              <span class="l-spacer"></span>
+              <button id="commitPushBtn" class="c-btn" title="Ctrl/Cmd+Shift+Enter">
+                Commit and push
+              </button>
+              <button id="commitBtn" class="c-btn is-primary" title="Ctrl/Cmd+Enter">Commit</button>
+            </div>
+          </div>
+        </section>
+        <div class="c-splitter" data-split="changes"></div>
+        <section id="changesDiff" class="l-pane p-diff"></section>
+      </main>
+
+      <div
+        id="switcherPop"
+        class="c-switcher"
+        role="dialog"
+        aria-label="Switch project or worktree"
+        hidden
+      >
+        <label class="c-search"
+          ><span data-icon="search"></span
+          ><input
+            id="switcherFilter"
+            placeholder="Find a project, worktree or branch"
+            spellcheck="false"
+            autocomplete="off"
+        /></label>
+        <div id="switcherList" class="c-switcher_list" role="listbox"></div>
+        <div class="c-switcher_foot">
+          <label class="c-check"
+            ><input type="checkbox" id="followFocus" checked /> Follow the workspace open in
+            Orca</label
+          >
+          <span class="c-muted">Enter shows Git · Shift+Enter also opens it in Orca</span>
+        </div>
+      </div>
+      <div id="conflictsModal" class="p-modal" hidden></div>
+    </div>
+    <script type="module" src="./ui/panel-main.ts"></script>
+  </body>
+</html>

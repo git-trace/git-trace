@@ -1,0 +1,133 @@
+/* The commit log: virtual rows with the graph column, ref badges, author and date. */
+.c-vlist {
+  position: relative;
+}
+.c-vlist_win {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+.c-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.p-log_body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.c-log {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: 0;
+  contain: strict;
+}
+.c-log_row {
+  display: grid;
+  grid-template-columns: var(--graph-w) minmax(0, 1fr) minmax(70px, 140px) minmax(90px, 132px);
+  align-items: center;
+  height: 26px;
+  padding-right: 8px;
+  cursor: default;
+  white-space: nowrap;
+  &:hover {
+    background: var(--hover);
+  }
+  &.is-selected {
+    background: var(--sel);
+  }
+  .c-log:focus-visible &.is-selected {
+    box-shadow: inset 2px 0 0 var(--orca-primary);
+  }
+  &.is-merge .c-log_text {
+    color: var(--muted);
+  }
+  &.is-more {
+    display: flex;
+    gap: 8px;
+    padding-left: 12px;
+    color: var(--muted);
+  }
+}
+.c-log_graph {
+  height: 26px;
+  overflow: hidden;
+  & svg {
+    display: block;
+  }
+}
+.c-log_subject {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 10px;
+}
+.c-log_text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.c-log_author,
+.c-log_date {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  padding-right: 8px;
+}
+.c-log_date {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: 0;
+}
+
+.c-refs {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+}
+.c-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 220px;
+  height: 18px;
+  padding: 0 6px 0 4px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--lane, var(--muted)) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lane, var(--muted)) 45%, transparent);
+  & .c-icon {
+    width: 11px;
+    height: 11px;
+    color: var(--lane, var(--muted));
+  }
+  & span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  &.is-current {
+    background: color-mix(in srgb, var(--lane) 34%, transparent);
+    font-weight: 600;
+  }
+  &.is-remote {
+    border-style: dashed;
+  }
+  &.is-tag {
+    --lane: var(--mod);
+  }
+  &.is-head {
+    --lane: var(--orca-primary);
+  }
+}

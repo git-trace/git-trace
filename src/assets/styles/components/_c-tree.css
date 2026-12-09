@@ -1,0 +1,87 @@
+/* The branch tree. */
+.p-branches {
+  gap: 6px;
+  padding: 8px 0 0;
+}
+.p-branches .c-search {
+  margin: 0 8px;
+}
+.c-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 8px;
+  outline: 0;
+}
+.c-tree_node {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding-left: calc(6px + var(--depth) * 14px);
+  padding-right: 8px;
+  white-space: nowrap;
+  cursor: default;
+  &:hover {
+    background: var(--hover);
+  }
+  &.is-selected {
+    background: var(--sel);
+  }
+  &.is-section {
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  &.is-open > .c-tree_chev svg {
+    transform: rotate(90deg);
+  }
+}
+.c-tree_chev {
+  width: 14px;
+  color: var(--muted);
+  flex: none;
+  & svg {
+    width: 12px;
+    height: 12px;
+    transition: transform 0.12s;
+  }
+}
+.c-tree_ico {
+  color: var(--muted);
+  & .c-icon {
+    width: 13px;
+    height: 13px;
+  }
+  &.is-current {
+    color: var(--add);
+  }
+  &.is-fav {
+    color: var(--mod);
+  }
+}
+.c-tree_label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.c-track {
+  display: inline-flex;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  & .is-in {
+    color: var(--info);
+  }
+  & .is-out {
+    color: var(--add);
+  }
+  & .is-gone {
+    color: var(--del);
+    font-weight: 500;
+  }
+}

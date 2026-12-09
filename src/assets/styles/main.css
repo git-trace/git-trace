@@ -1,0 +1,11 @@
+/* Git Trace styles: built on Orca's --orca-* theme variables, so light and dark themes follow. */
+@import url('./base/_base.css');
+@import url('./layout/_l-app.css');
+@import url('./components/_c-controls.css');
+@import url('./components/_c-log.css');
+@import url('./components/_c-tree.css');
+@import url('./components/_c-files.css');
+@import url('./components/_c-diff.css');
+@import url('./components/_c-overlay.css');
+@import url('./panels/_p-details.css');
+@import url('./panels/_p-dialog.css');

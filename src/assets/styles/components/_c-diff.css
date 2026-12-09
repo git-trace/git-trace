@@ -1,0 +1,77 @@
+/* Virtual diff lines: two number gutters, the code, and the changed span marked. */
+.c-diff {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font: 12px/20px var(--mono);
+  contain: strict;
+}
+.c-diff .c-vlist_win {
+  right: auto;
+  min-width: 100%;
+}
+.c-diff_row {
+  display: flex;
+  height: 20px;
+  white-space: pre;
+  &.is-add {
+    background: var(--add-bg);
+  }
+  &.is-del {
+    background: var(--del-bg);
+  }
+  &.is-hunk {
+    color: var(--info);
+    background: color-mix(in srgb, var(--info) 8%, transparent);
+  }
+  &.is-file {
+    font-weight: 600;
+    background: var(--hover);
+    border-top: 1px solid var(--line);
+  }
+  &.is-note,
+  &.is-info {
+    color: var(--muted);
+    font-style: italic;
+  }
+  & mark {
+    color: inherit;
+    border-radius: 2px;
+  }
+  &.is-add mark {
+    background: color-mix(in srgb, var(--add) 35%, transparent);
+  }
+  &.is-del mark {
+    background: color-mix(in srgb, var(--del) 35%, transparent);
+  }
+}
+.c-diff_ln {
+  position: sticky;
+  left: 0;
+  width: 5ch;
+  flex: none;
+  padding-right: 6px;
+  text-align: right;
+  color: color-mix(in srgb, var(--muted) 70%, transparent);
+  background: var(--bg);
+  user-select: none;
+  & + .c-diff_ln {
+    left: 5ch;
+    border-right: 1px solid var(--line);
+    margin-right: 8px;
+  }
+  .is-add > & {
+    background: color-mix(in srgb, var(--add) 9%, var(--bg));
+  }
+  .is-del > & {
+    background: color-mix(in srgb, var(--del) 9%, var(--bg));
+  }
+}
+.c-diff_code {
+  padding-right: 16px;
+}
+.c-diff_info {
+  padding: 14px;
+  color: var(--muted);
+  font-family: var(--orca-font-sans, system-ui);
+}

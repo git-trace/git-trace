@@ -1,0 +1,131 @@
+/* Reset, theme aliases and shared primitives. */
+:root {
+  --bg: var(--orca-background);
+  --fg: var(--orca-foreground);
+  --muted: var(--orca-muted-foreground);
+  --line: var(--orca-border);
+  --hover: color-mix(in srgb, var(--orca-foreground) 7%, transparent);
+  --press: color-mix(in srgb, var(--orca-foreground) 12%, transparent);
+  --sel: color-mix(in srgb, var(--orca-primary) 16%, transparent);
+  --sel-strong: color-mix(in srgb, var(--orca-primary) 26%, transparent);
+  --add: #3fb950;
+  --del: #f85149;
+  --mod: #d29922;
+  --info: #58a6ff;
+  --add-bg: color-mix(in srgb, var(--add) 13%, transparent);
+  --del-bg: color-mix(in srgb, var(--del) 13%, transparent);
+  --mono: var(--orca-font-mono, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
+  --radius: 6px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --branches-w: 210px;
+  --details-w: 340px;
+  --changes-w: 46%;
+  --details-h: 45%;
+  --changes-h: 50%;
+  --graph-w: 40px;
+}
+.light {
+  --add: #1a7f37;
+  --del: #cf222e;
+  --mod: #9a6700;
+  --info: #0969da;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  font: 12.5px/1.45 var(--orca-font-sans, system-ui, sans-serif);
+  color: var(--fg);
+  background: var(--bg);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 1.5px solid var(--orca-ring);
+  outline-offset: -1.5px;
+}
+.c-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex: none;
+}
+.l-spacer {
+  flex: 1;
+}
+.c-muted {
+  color: var(--muted);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+
+.c-spinner {
+  width: 13px;
+  height: 13px;
+  border: 1.6px solid color-mix(in srgb, var(--muted) 35%, transparent);
+  border-top-color: var(--orca-primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex: none;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
