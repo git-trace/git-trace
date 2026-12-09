@@ -8,15 +8,9 @@ import { changeGroups, state, type ChangeRow } from '../../../shell/panel.store.
 import { openBlameTab } from '../../blame/ui/blame-tab.service.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
 import { openDiffTab } from '../../diff/ui/diff-tab.service.ts'
-import {
-  showStashDiff,
-  stashApply,
-  stashDrop,
-  stashKey,
-  stashMenu,
-  stashPush,
-  toggleStashes,
-} from '../../stash/ui/stash.view.ts'
+import { stashApply, stashDrop, stashMenu, stashPush } from '../../stash/ui/stash.dialogs.ts'
+import { stashKey } from '../../stash/ui/stash.format.ts'
+import { showStashDiff, toggleStashes } from '../../stash/ui/stash.view.ts'
 import { clearChangesDiff, openWorkingTab, showWorkingDiff } from './changes.diff-pane.ts'
 import { diffEl, listEl, rowKey } from './changes.dom.ts'
 import { renderChanges, rowAt, setSelection } from './changes.list.ts'

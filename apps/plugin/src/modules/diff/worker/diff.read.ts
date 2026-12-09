@@ -1,57 +1,94 @@
-// Read-only diff queries: one file, a commit, a range or a stash entry.
+// Read-only diff queries: one file, a commit, a range between two commits, or a stash entry.
 import type { DiffQuery, DiffResult } from '#src/modules/diff/diff.types.ts'
 import { assertPaths, assertRev, assertStash } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 
-const MAX_DIFF_BYTES = 768 * 1024
+const OUTPUT_CAP = 768 * 1024
+const SKIP_EXTERNAL_DIFF = '--no-ext-diff'
 
-/** The byte limit: a cut multi-byte character decodes to U+FFFD, hence the small allowance. */
-const isTruncated = (out: string): boolean => Buffer.byteLength(out, 'utf8') >= MAX_DIFF_BYTES - 3
+/** A command line together with the exit codes that still mean "here is the diff". */
+type DiffPlan = { cmd: string[]; okCodes: number[] }
 
-const diffArgs = (q: DiffQuery): { args: string[]; ok: number[] } => {
-  const path = q.path ?? ''
-  // No path: the whole range (a branch against its base); only between two commits.
-  if (!path && !q.hash) throw new GitError('No file to show')
-  const paths = !path
-    ? []
-    : assertPaths(q.oldPath && q.oldPath !== path ? [q.oldPath, path] : [path])
+/**
+ * git stops at the byte cap, and a multi-byte character cut in half decodes to U+FFFD (three bytes),
+ * so output within three bytes of the cap counts as cut.
+ */
+const reachedCap = (text: string): boolean => Buffer.byteLength(text, 'utf8') >= OUTPUT_CAP - 3
+
+const hasBinaryNotice = (text: string): boolean => /^Binary files .* differ$/m.test(text)
+
+/** Pathspecs of the query, validated: the new path, plus the old one when the file was renamed. */
+const pathspecs = (q: DiffQuery): string[] => {
+  const { path, oldPath } = q
+  if (!path) return []
+  return assertPaths(oldPath && oldPath !== path ? [oldPath, path] : [path])
+}
+
+const planFor = (q: DiffQuery): DiffPlan => {
+  // Without a path the whole range is wanted, which only makes sense between two commits.
+  if (!q.path && !q.hash) throw new GitError('No file to show')
+  const specs = pathspecs(q)
+  const tail = ['--', ...specs]
+
   if (q.hash) {
-    const hash = assertRev(q.hash)
-    return q.parent
-      ? {
-          args: ['diff', '-M', '--no-ext-diff', assertRev(q.parent), hash, '--', ...paths],
-          ok: [0],
-        }
-      : { args: ['show', '--format=', '--no-ext-diff', hash, '--', ...paths], ok: [0] }
+    const tip = assertRev(q.hash)
+    const cmd = q.parent
+      ? ['diff', '--find-renames', SKIP_EXTERNAL_DIFF, assertRev(q.parent), tip, ...tail]
+      : ['show', '--format=', SKIP_EXTERNAL_DIFF, tip, ...tail]
+    return { cmd, okCodes: [0] }
   }
-  if (q.untracked)
-    return { args: ['diff', '--no-index', '--no-ext-diff', '--', '/dev/null', path], ok: [0, 1] }
-  return {
-    args: ['diff', '-M', '--no-ext-diff', ...(q.staged ? ['--cached'] : []), '--', ...paths],
-    ok: [0],
+  if (q.untracked) {
+    // A new file has nothing to compare with: diff it against the empty device (exit 1 = differs).
+    return {
+      cmd: ['diff', '--no-index', SKIP_EXTERNAL_DIFF, '--', '/dev/null', String(q.path)],
+      okCodes: [0, 1],
+    }
   }
+  const index = q.staged ? ['--cached'] : []
+  return { cmd: ['diff', '--find-renames', SKIP_EXTERNAL_DIFF, ...index, ...tail], okCodes: [0] }
+}
+
+/** A whole stash entry. Untracked files need git 2.32+; older git falls back to the tracked part. */
+const readStashEntry = async (repo: string, entry: string): Promise<string> => {
+  const show = (withUntracked: boolean): Promise<string> =>
+    runGit(
+      repo,
+      [
+        'stash',
+        'show',
+        '--patch',
+        '--find-renames',
+        SKIP_EXTERNAL_DIFF,
+        '--no-color',
+        ...(withUntracked ? ['--include-untracked'] : []),
+        entry,
+      ],
+      { maxBytes: OUTPUT_CAP },
+    )
+  try {
+    return await show(true)
+  } catch {
+    return show(false)
+  }
+}
+
+/** git prints only "differ" for binary files; the --stat form adds sizes ("Bin 2048 -> 2100 bytes"). */
+const readBinarySizes = async (repo: string, plan: DiffPlan): Promise<DiffResult['binary']> => {
+  const [verb, ...rest] = plan.cmd
+  const summary = await runGit(repo, [verb, '--stat=1000', ...rest], {
+    okExitCodes: plan.okCodes,
+  }).catch(() => '')
+  const sizes = /\bBin\s+(\d+)\s+->\s+(\d+)\s+bytes/.exec(summary)
+  return sizes ? { oldSize: Number(sizes[1]), newSize: Number(sizes[2]) } : null
 }
 
 export const diff = async (repo: string, q: DiffQuery): Promise<DiffResult> => {
   if (q.stash) {
-    // A whole stash entry, untracked files included (git 2.32+; older git shows the tracked part).
-    const ref = assertStash(q.stash)
-    const base = ['stash', 'show', '-p', '-M', '--no-ext-diff', '--no-color']
-    const out = await runGit(repo, [...base, '--include-untracked', ref], {
-      maxBytes: MAX_DIFF_BYTES,
-    }).catch(() => runGit(repo, [...base, ref], { maxBytes: MAX_DIFF_BYTES }))
-    return { diff: out, truncated: isTruncated(out), binary: null }
+    const text = await readStashEntry(repo, assertStash(q.stash))
+    return { diff: text, truncated: reachedCap(text), binary: null }
   }
-  const { args, ok } = diffArgs(q)
-  const out = await runGit(repo, args, { okExitCodes: ok, maxBytes: MAX_DIFF_BYTES })
-  let binary: DiffResult['binary'] = null
-  if (/^Binary files .* differ$/m.test(out)) {
-    // git only says "differ"; --stat gives the sizes ("Bin 2048 -> 2100 bytes").
-    const stat = await runGit(repo, [args[0], '--stat=1000', ...args.slice(1)], {
-      okExitCodes: ok,
-    }).catch(() => '')
-    const m = /\bBin (\d+) -> (\d+) bytes/.exec(stat)
-    if (m) binary = { oldSize: Number(m[1]), newSize: Number(m[2]) }
-  }
-  return { diff: out, truncated: isTruncated(out), binary }
+  const plan = planFor(q)
+  const text = await runGit(repo, plan.cmd, { okExitCodes: plan.okCodes, maxBytes: OUTPUT_CAP })
+  const binary = hasBinaryNotice(text) ? await readBinarySizes(repo, plan) : null
+  return { diff: text, truncated: reachedCap(text), binary }
 }

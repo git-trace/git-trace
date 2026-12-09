@@ -1,4 +1,4 @@
-// Image versions from disk, the index and a commit, as data URLs.
+// Image versions read from disk, the index and a commit, returned as data URLs.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,33 +6,43 @@ import path from 'node:path'
 import { assert, test } from 'orca/testing'
 import { readImage } from './image-read.ts'
 
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+const run = (cwd: string, ...args: string[]): void => {
+  execFileSync('git', args, { cwd, stdio: ['ignore', 'ignore', 'ignore'] })
+}
 
-test('reads each version of an image, and null where it does not exist', async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'git-trace-img-'))
+test('each version of an image comes back as its own data URL; a missing one is null', async () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'trace-image-'))
   try {
-    git(dir, 'init', '-q', '-b', 'main')
-    git(dir, 'config', 'user.email', 't@example.com')
-    git(dir, 'config', 'user.name', 'Tester')
-    writeFileSync(path.join(dir, 'i.png'), Buffer.from([1, 2, 3]))
-    git(dir, 'add', '.')
-    git(dir, 'commit', '-q', '-m', 'add')
-    writeFileSync(path.join(dir, 'i.png'), Buffer.from([4, 5]))
-    const head = await readImage(dir, 'i.png', { at: 'rev', rev: 'HEAD' })
-    assert.deepEqual(head, { url: 'data:image/png;base64,AQID', size: 3 })
-    assert.equal((await readImage(dir, 'i.png', { at: 'index' })).size, 3)
-    assert.deepEqual(await readImage(dir, 'i.png', { at: 'disk' }), {
-      url: 'data:image/png;base64,BAU=',
+    run(repo, 'init', '-q', '-b', 'main')
+    run(repo, 'config', 'user.email', 'dev@example.test')
+    run(repo, 'config', 'user.name', 'Dev')
+    writeFileSync(path.join(repo, 'logo.gif'), Buffer.from([9, 8, 7, 6]))
+    run(repo, 'add', '-A')
+    run(repo, 'commit', '-q', '-m', 'first')
+    writeFileSync(path.join(repo, 'logo.gif'), Buffer.from([1, 2]))
+
+    assert.deepEqual(await readImage(repo, 'logo.gif', { at: 'rev', rev: 'HEAD' }), {
+      url: 'data:image/gif;base64,CQgHBg==',
+      size: 4,
+    })
+    assert.equal((await readImage(repo, 'logo.gif', { at: 'index' })).size, 4)
+    assert.deepEqual(await readImage(repo, 'logo.gif', { at: 'disk' }), {
+      url: 'data:image/gif;base64,AQI=',
       size: 2,
     })
-    assert.deepEqual(await readImage(dir, 'gone.png', { at: 'rev', rev: 'HEAD' }), {
-      url: null,
-      size: 0,
-    })
-    await assert.rejects(readImage(dir, '../x.png', { at: 'disk' }))
-    await assert.rejects(readImage(dir, 'a.txt', { at: 'disk' }))
+    assert.deepEqual(await readImage(repo, 'absent.gif', { at: 'index' }), { url: null, size: 0 })
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(repo, { recursive: true, force: true })
+  }
+})
+
+test('refuses paths that leave the repository and files that are not images', async () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'trace-image-'))
+  try {
+    await assert.rejects(readImage(repo, '../outside.png', { at: 'disk' }))
+    await assert.rejects(readImage(repo, '/etc/logo.png', { at: 'disk' }))
+    await assert.rejects(readImage(repo, 'notes.md', { at: 'disk' }))
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
   }
 })
