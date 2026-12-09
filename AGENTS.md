@@ -18,7 +18,7 @@ Guidance for coding agents working in this repository. Read [README.md](README.m
 pnpm typecheck                      # tsc -p apps/plugin --noEmit
 pnpm exec eslint <files>            # lint the files you touched
 pnpm exec prettier --check <files>  # format check
-orca plugin test apps/plugin/src/ui # tests of one folder
+orca plugin test apps/plugin/src/modules/log # tests of one folder
 pnpm test                           # all tests, including src/worker.test.ts on real repositories
 pnpm validate                       # orca plugin validate apps/plugin (manifest, offline)
 pnpm check                          # orca plugin check apps/plugin (validate + editors)
@@ -30,57 +30,79 @@ Run the narrowest check that covers the change. Run one heavy command at a time.
 
 Three runtimes share one contract:
 
-| Runtime     | Entry                                                                | Runs in                    | Can use                     |
-| ----------- | -------------------------------------------------------------------- | -------------------------- | --------------------------- |
-| Worker      | `src/worker.ts` → `src/worker/*`                                     | Node on the Orca host      | `node:*`, `orca/worker` API |
-| Panel       | `src/panel.html` → `src/ui/panel-main.ts`                            | HTML panel (right sidebar) | DOM, the `orca` global      |
-| Editor tabs | `src/merge.html` → `merge-main.ts`, `src/diff.html` → `diff-main.ts` | HTML custom editors        | DOM, the `orca` global      |
+| Runtime     | Entry                                                                                                                                                          | Runs in                    | Can use                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------- |
+| Worker      | `src/worker.ts` → each module's `worker/<m>.worker.ts`                                                                                                         | Node on the Orca host      | `node:*`, `orca/worker` API |
+| Panel       | `src/panel.html` → `src/shell/panel-main.ts`                                                                                                                   | HTML panel (right sidebar) | DOM, the `orca` global      |
+| Editor tabs | `src/merge.html` → `modules/conflicts/ui/merge-main.ts`, `src/diff.html` → `modules/diff/ui/diff-main.ts`, `src/blame.html` → `modules/blame/ui/blame-main.ts` | HTML custom editors        | DOM, the `orca` global      |
 
-- `src/protocol.ts` declares every request (`PluginRequests`) and every worker → panel event (`PluginPanelEvents`) on module `orca`.
-- `src/shared/git.types.ts` holds the data shapes. Everything crossing `orca.plugin.request` is plain JSON: objects, arrays, strings, numbers, booleans. No `undefined` fields, `Date`, `Map` or class instances.
-- UI code never imports from `src/worker/`, and the worker never imports from `src/ui/`. Shared code goes in `src/shared/`.
+- Code is split by feature: `src/core/` (what every module uses), `src/modules/<m>/` (one feature each) and `src/shell/` (the panel frame: entry, state, tabs).
+- Each module owns its data shapes (`<m>.types.ts`), its requests and events (`<m>.protocol.ts`, merged into `PluginRequests` / `PluginPanelEvents` of module `orca`), its worker code (`worker/`), its panel code (`ui/`) and the tests next to them. Requests and events used by every module are in `core/shared/core.protocol.ts`.
+- Everything crossing `orca.plugin.request` is plain JSON: objects, arrays, strings, numbers, booleans. No `undefined` fields, `Date`, `Map` or class instances.
+- Panel code (`**/ui/**`, `shell/`) never imports worker code (`**/worker/**`, `worker.ts`), and the worker never imports panel code, not even types (ESLint). Share through `core/shared/` or a `*.types.ts` file.
+- Orca loads a plugin without a bundler: at run time only `orca` and relative paths resolve. `#src/*` works for `import type` (erased before run time) and nowhere else; every value import is relative (`./` or `../`).
 
-### Worker (`src/worker/`)
+### Core (`src/core/`)
 
-| File                | Holds                                                                       |
-| ------------------- | --------------------------------------------------------------------------- |
-| `git-runner.ts`     | `runGit`/`runGitBuffer`, native vs WSL repositories, `hostPath`, `mapLimit` |
-| `git-guards.ts`     | `assertRefName`, `assertRev`, `assertPaths`, `assertStash`                  |
-| `git-read.ts`       | read-only queries (log, branches, details, diff, status, stashes)           |
-| `git-actions.ts`    | every write, dispatched by `GitAction.op` in `runAction`                    |
-| `git-parse.ts`      | pure parsers of git's machine-readable output                               |
-| `conflicts.ts`      | conflicted files, the three versions of a file, writing a resolution        |
-| `editor-stub.ts`    | stub files that open the merge and diff tabs                                |
-| `status-tracker.ts` | status bar item, background fetch, `repo.changed` for outside changes       |
-| `workspaces.ts`     | Orca workspaces mapped to Git projects                                      |
-| `worktree-board.ts` | the Worktrees tab data                                                      |
-| `reveal-panel.ts`   | shows the panel from a palette command through Orca's CLI                   |
+| Path                                                                                                                         | Holds                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared/git.types.ts`                                                                                                        | Shapes several modules use: `Commit`, `Ref`, `ChangedFile`, `Operation`, `Side`, `RepoInput`                                                                          |
+| `shared/action.types.ts`                                                                                                     | `GitAction`: the union of every module's actions                                                                                                                      |
+| `shared/core.protocol.ts`                                                                                                    | `git.action`, `ui.show`, `ui.pending` and the events every panel hears                                                                                                |
+| `shared/view.types.ts`                                                                                                       | `ViewRequest`: what the panel should show                                                                                                                             |
+| `worker/git-runner.ts`                                                                                                       | `runGit`/`runGitBuffer`, native vs WSL repositories, `hostPath`, `mapLimit`                                                                                           |
+| `worker/git-guards.ts`                                                                                                       | `assertRefName`, `assertRev`, `assertPaths`, `assertStash`                                                                                                            |
+| `worker/git-format.ts`                                                                                                       | Field and record separators of the `--format` strings                                                                                                                 |
+| `worker/action-dispatch.ts`                                                                                                  | `runAction`: picks the handler of `GitAction.op` from the modules' action maps (`action.types.ts` types them)                                                         |
+| `worker/handler.utils.ts`                                                                                                    | `repoOf`, `safe` (error shaping), `lastLines`                                                                                                                         |
+| `worker/worker.types.ts`                                                                                                     | `WorkerContext`: tracker, `act`, `show`, `showFromCommand`, `takePending`                                                                                             |
+| `worker/core.worker.ts`                                                                                                      | `registerCore`: `git.action`, `ui.show`, `ui.pending`                                                                                                                 |
+| `worker/editor-stub.ts`                                                                                                      | Stub files that open the merge, diff and blame tabs                                                                                                                   |
+| `worker/reveal-panel.ts`                                                                                                     | Shows the panel from a palette command through Orca's CLI                                                                                                             |
+| `ui/request.service.ts`                                                                                                      | Raw `request(...)` with the busy spinner                                                                                                                              |
+| `ui/git-actions.service.ts`                                                                                                  | Runs one action at a time with a toast and a refresh                                                                                                                  |
+| `ui/dom.utils.ts`, `overlay.ts`, `tooltip.ts`, `virtual-list.ts`, `format.utils.ts`, `icons.constants.ts`, `ui.constants.ts` | DOM helpers, toasts/menus/dialogs/clipboard, themed tooltips, a fixed-row-height virtual list (use it for anything that can grow large), formatting, icons, constants |
 
-### UI (`src/ui/`)
+### Shell (`src/shell/`)
 
-- Entries: `panel-main.ts`, `merge-main.ts`, `diff-main.ts`.
-- `panel.store.ts`: panel state and `git(...)`, the repository-scoped request helper. `request.service.ts`: raw `request(...)` with the busy spinner.
-- `*.view.ts`: one area of the panel each (log, branch tree, details, changes, stashes, board, switcher, banner, diff).
-- `*.service.ts`: actions started from the UI (`git-actions.service.ts` runs one action at a time with a toast and a refresh).
-- Pure modules with tests: `graph-layout.ts`, `diff-parse.ts`, `merge-model.ts`, `merge-render.ts`, `line-diff.utils.ts`. Keep them free of DOM.
-- `virtual-list.ts`: fixed-row-height virtual list. Use it for anything that can grow large.
-- `overlay.ts`: toasts, context menus, dialogs, clipboard.
+`panel-main.ts` (entry), `panel.store.ts` (panel state and `git(...)`, the repository-scoped request helper), `layout.ts` (panel frame and tabs).
+
+### Modules (`src/modules/<m>/`)
+
+| Module       | Holds                                                                                                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log`        | Commit log, authors, commit details, containing branches; cherry-pick, revert, reset. `log.view`, `log-render`, `graph-layout`, `details.view`                                          |
+| `branches`   | Branches, remotes, tags; fetch, pull, push, checkout, create, rename, delete, merge, rebase, tags; palette commands fetch/pull/push. `branch-tree.view`, `branch-ops.service`           |
+| `changes`    | Working tree status; stage, unstage, discard, commit, continue/abort an operation. `changes.view`, `commit-box`, `banner.view`                                                          |
+| `stash`      | Stash list; save, pop, apply, drop, branch. `stash.view`                                                                                                                                |
+| `diff`       | File, commit, range and stash diffs, image versions, the diff tab. `diff.view`, `diff-parse`, `diff-main`, `image-diff`, `diff-tab.service`                                             |
+| `conflicts`  | Conflicted files, the three versions of a file, writing a resolution; the merge tab. `conflicts.dialog`, `merge-main`, `merge-editor`, `merge-model`, `merge-render`, `line-diff.utils` |
+| `blame`      | Blame and file history, their tab. `file-history`, `blame-main`, `blame-render`, `blame-tab.service`                                                                                    |
+| `worktrees`  | The Worktrees board. `worktree-board`, `board.view`                                                                                                                                     |
+| `workspaces` | Orca workspaces mapped to Git projects, the project switcher. `workspaces`, `switcher.view`, `workspace.controller`                                                                     |
+| `status-bar` | Status bar item, background fetch, `repo.changed` for outside changes. `status-tracker`, `status-bar.worker`                                                                            |
+
+Inside a module: `worker/<m>.parse.ts` (pure parsers of git output), `<m>.read.ts` (read-only queries), `<m>.actions.ts` (an `op` → handler map), `<m>.worker.ts` (`register<M>(orca, ctx)`, which registers the module's requests and commands). `ui/*.view.ts` is one area of the panel each; `*.service.ts` is an action started from the UI. Keep pure models (`graph-layout`, `diff-parse`, `merge-model`, `merge-render`, `line-diff.utils`) free of DOM.
 
 ## Recipes
 
 **Add a read request**
 
-1. Add the shapes to `src/shared/git.types.ts`.
-2. Declare the request in `PluginRequests` in `src/protocol.ts`.
-3. Implement it in `src/worker/git-read.ts` (parsers in `git-parse.ts`).
-4. Register it in `src/worker.ts` with `orca.panels.handle(name, safe((i) => ...))`, taking the repository from `repoOf(i)`.
-5. Call it from the UI with `git(...)` from `panel.store.ts`.
+1. Add the shapes to `modules/<m>/<m>.types.ts` (to `core/shared/git.types.ts` when several modules use them).
+2. Declare the request in `modules/<m>/<m>.protocol.ts` inside `PluginRequests`.
+3. Implement it in `modules/<m>/worker/<m>.read.ts` (parsers in `<m>.parse.ts`).
+4. Register it in `register<M>` in `modules/<m>/worker/<m>.worker.ts` with `orca.panels.handle(name, safe((i) => ...))`, taking the repository from `repoOf(i)`.
+5. Call it from the UI with `git(...)` from `shell/panel.store.ts`.
 
 **Add a git write**
 
-1. Add a variant to the `GitAction` union in `src/shared/git.types.ts`.
-2. Handle it in `runAction` in `src/worker/git-actions.ts`, validating every value with `git-guards.ts`.
-3. Start it from the UI through `git-actions.service.ts`. The worker posts `repo.changed` after every action, so views refresh on their own.
+1. Add a variant to the module's action union in `modules/<m>/<m>.types.ts` (`BranchAction`, `ChangesAction`, …); `GitAction` in `core/shared/action.types.ts` is their union.
+2. Add its handler to the map in `modules/<m>/worker/<m>.actions.ts`, validating every value with `git-guards.ts`. `core/worker/action-dispatch.ts` runs it by `op`. A new module adds its map there.
+3. Start it from the UI through `core/ui/git-actions.service.ts`. The worker posts `repo.changed` after every action, so views refresh on their own.
+
+**Add a module**
+
+Create `modules/<m>/` with `<m>.types.ts`, `<m>.protocol.ts`, `worker/<m>.worker.ts` exporting `register<M>`, and `ui/`; call `register<M>` from `src/worker.ts`.
 
 **Change the manifest**
 
@@ -100,7 +122,7 @@ Three runtimes share one contract:
 
 - At most 400 lines per file; split by concern before reaching it.
 - Arrow functions assigned to `const` (ESLint `func-style: expression`).
-- Imports: `#src/*` across folders (`package.json` `imports` + `tsconfig.json` `paths`), `./` within a folder, never `../` (ESLint). Keep the `.ts` extension in specifiers.
+- Imports: `./` within a folder and relative `../` across folders for values, because Orca resolves only relative paths at run time. `#src/*` (`package.json` `imports` + `tsconfig.json` `paths`) only in `import type`; ESLint rejects it in a value import. Keep the `.ts` extension in specifiers.
 - Type-only imports use `import type` or inline `type` (ESLint `consistent-type-imports`). Unused names start with `_`.
 - File names: kebab-case with a role suffix: `.view.ts`, `.service.ts`, `.utils.ts`, `.constants.ts`, `.store.ts`, `.types.ts`, `.dialog.ts`, `.controller.ts`, `-main.ts` for entries, `.test.ts` for tests.
 - Every file starts with a comment saying what it holds. Comments explain why and the invariants, not the next line.
@@ -108,16 +130,16 @@ Three runtimes share one contract:
 
 ## UI and styles
 
-- Plain DOM and template strings, no framework. Escape every value put into HTML with `esc()` from `format.utils.ts`.
+- Plain DOM and template strings, no framework. Escape every value put into HTML with `esc()` from `core/ui/format.utils.ts`.
 - Styles are plain CSS in `src/assets/styles/`: `base/`, `layout/_l-*.css`, `components/_c-*.css`, `panels/_p-*.css`, pulled in by `main.css` (panel), `merge.css` and `diff.css`. `@media` rules stay in the file of the part they style.
 - Class names: a short prefix and one `_`: `l-` layout, `c-` component, `p-` panel or dialog, `is-` state (`c-log_row`, `is-active`).
-- Colours, fonts and spacing come from Orca's `--orca-*` theme variables so light and dark themes follow. Icons are inline stroke SVGs in `icons.constants.ts` using `currentColor`.
+- Colours, fonts and spacing come from Orca's `--orca-*` theme variables so light and dark themes follow. Icons are inline stroke SVGs in `core/ui/icons.constants.ts` using `currentColor`.
 - Panel preferences go in `localStorage` through `readPref`/`writePref` with keys in `PREF_KEYS`; data the plugin keeps for the person (favourites) goes in `orca.storage`.
 
 ## Testing
 
 - Tests sit next to the code as `*.test.ts` and import `{ assert, test }` (and `mockHost`, `mountWorker` for the worker) from `orca/testing`.
-- Parsers are tested with recorded git output; pure UI models are tested directly; `src/worker.test.ts` covers handlers end to end on temp repositories.
+- Parsers (`modules/<m>/worker/<m>.parse.test.ts`) are tested with recorded git output; pure UI models are tested directly; `src/worker.test.ts` covers handlers end to end on temp repositories.
 - In Orca: `orca plugin dev watch apps/plugin --check`, `orca plugin shot apps/plugin --panel git`, `orca plugin dev request apps/plugin git.status --data '{"repo":"/abs/path"}'`, `orca plugin logs local.git-trace`.
 - `scripts/make-conflict-demo.sh [dir]` builds a repository stopped mid-merge for the conflicts dialog and the merge editor.
 
