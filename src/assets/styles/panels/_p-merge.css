@@ -82,11 +82,12 @@
   }
 }
 .p-merge_col {
-  overflow: scroll auto;
-  overflow-y: auto;
+  /* Always a sideways bar, so every column keeps the same height to scroll. */
+  overflow: auto scroll;
   overflow-x: scroll;
-  scrollbar-width: thin;
-  &:not([data-col='theirs'])::-webkit-scrollbar:vertical {
+  overflow-y: auto;
+  /* The columns scroll together: only Theirs shows the vertical bar. */
+  &:not([data-col='theirs'])::-webkit-scrollbar {
     width: 0;
   }
 }
@@ -141,7 +142,7 @@
   &.s-none.is-chunk:not(.is-resolved) {
     background: none;
   }
-  &.is-cursor {
+  .p-merge_col > &.is-cursor {
     box-shadow:
       inset 3px 0 var(--orca-primary),
       inset 0 1px color-mix(in srgb, var(--k) 40%, transparent),
