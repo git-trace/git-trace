@@ -1,0 +1,81 @@
+/* Syntax colours and the blame age heat. Dark values are the default; the frame puts a "light" class
+   on <html> in a light theme (as in _base.css), which swaps them. Every colour is a custom property,
+   so a view can recolour a token kind without touching the highlighter. */
+:root {
+  --syn-kw: #c792ea;
+  --syn-str: #a3d68b;
+  --syn-num: #f0a35e;
+  --syn-com: #7d8896;
+  --syn-ty: #4fc9c2;
+  --syn-fn: #72aafa;
+  --syn-prop: #f0958a;
+  --syn-tag: #ee7088;
+  --syn-attr: #e3c274;
+  --syn-pun: color-mix(in srgb, var(--orca-foreground) 55%, var(--orca-background));
+
+  /* The newest commit of a file: the theme accent warmed towards amber, so it stays visible on a
+     theme whose accent is grey; the oldest fades to the muted text colour. */
+  --heat-new: color-mix(in srgb, var(--orca-primary) 35%, #ff9d2e);
+  --heat-old: var(--orca-muted-foreground);
+}
+.light {
+  --syn-kw: #8c3fc9;
+  --syn-str: #2e7d32;
+  --syn-num: #b45309;
+  --syn-com: #6a737d;
+  --syn-ty: #0a7c80;
+  --syn-fn: #1f5fd0;
+  --syn-prop: #b8412e;
+  --syn-tag: #c2185b;
+  --syn-attr: #8f5f00;
+  --syn-pun: color-mix(in srgb, var(--orca-foreground) 62%, var(--orca-background));
+
+  --heat-new: color-mix(in srgb, var(--orca-primary) 30%, #e0600a);
+}
+
+.c-syn_kw {
+  color: var(--syn-kw);
+}
+.c-syn_str {
+  color: var(--syn-str);
+}
+.c-syn_num {
+  color: var(--syn-num);
+}
+.c-syn_com {
+  color: var(--syn-com);
+  font-style: italic;
+}
+.c-syn_ty {
+  color: var(--syn-ty);
+}
+.c-syn_fn {
+  color: var(--syn-fn);
+}
+.c-syn_prop {
+  color: var(--syn-prop);
+}
+.c-syn_pun {
+  color: var(--syn-pun);
+}
+.c-syn_tag {
+  color: var(--syn-tag);
+}
+.c-syn_attr {
+  color: var(--syn-attr);
+}
+.c-syn_head {
+  color: var(--syn-fn);
+  font-weight: 600;
+}
+.c-syn_em {
+  color: var(--syn-attr);
+  font-style: italic;
+}
+
+/* Age heat: a row sets --a from 0 (the oldest commit of the file) to 1 (the newest). --heat is the
+   colour on that scale, for text and bars; --heat-bg is the same colour as a faint background. */
+.c-heat {
+  --heat: color-mix(in srgb, var(--heat-new) calc(var(--a, 1) * 100%), var(--heat-old));
+  --heat-bg: color-mix(in srgb, var(--heat) calc(3% + var(--a, 1) * 13%), var(--bg));
+}

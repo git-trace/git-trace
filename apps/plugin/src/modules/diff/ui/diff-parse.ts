@@ -13,7 +13,9 @@ export type DiffRow = {
   /** Changed span [start, end) of text, for a line paired with its counterpart. */
   mark?: [number, number]
 }
-export type ParsedDiff = { rows: DiffRow[]; maxChars: number }
+/** A file section of the diff: the index of its first row and its path (the b side of the header). */
+export type DiffFileStart = { at: number; path: string }
+export type ParsedDiff = { rows: DiffRow[]; maxChars: number; files: DiffFileStart[] }
 export type ParseOptions = { truncated?: boolean; binary?: BinarySizes | null; files?: boolean }
 
 const ROW_LIMIT = 50_000
@@ -114,9 +116,10 @@ const fileOfHeader = (line: string): string => {
 export const parseDiff = (text: string, opts: ParseOptions = {}): ParsedDiff => {
   if (!text.trim()) {
     const empty: DiffRow = { kind: 'info', text: 'No textual changes (mode change or empty file).' }
-    return { rows: [empty], maxChars: 0 }
+    return { rows: [empty], maxChars: 0, files: [] }
   }
   const rows: DiffRow[] = []
+  const files: DiffFileStart[] = []
   const lines = (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n')
   let oldNo = 0
   let newNo = 0
@@ -132,6 +135,7 @@ export const parseDiff = (text: string, opts: ParseOptions = {}): ParsedDiff => 
     }
     if (src.startsWith(FILE_MARK)) {
       inHeader = true
+      files.push({ at: rows.length, path: fileOfHeader(src) })
       if (opts.files) rows.push({ kind: 'file', text: fileOfHeader(src) })
       continue
     }
@@ -165,7 +169,7 @@ export const parseDiff = (text: string, opts: ParseOptions = {}): ParsedDiff => 
     rows.push({ kind: 'info', text: 'Diff truncated: the file is too large to show in full.' })
   }
   markReplacements(rows)
-  return { rows, maxChars: widest }
+  return { rows, maxChars: widest, files }
 }
 
 /** Added and removed line counts, for the diff header. */

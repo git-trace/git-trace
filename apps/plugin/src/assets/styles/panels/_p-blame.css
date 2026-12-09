@@ -86,23 +86,24 @@
   margin-top: 2px;
 }
 .p-blame_body {
+  /* Widths of the gutter and the line numbers; the list's own width is worked out from them. */
+  --gut-w: 250px;
+  --no-w: 48px;
   flex: 1;
   min-height: 0;
   overflow: auto;
-}
-.p-blame_lines {
-  min-width: max-content;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  line-height: 20px;
+  /* The lines are a virtual list: this class is on the body while it shows them. */
+  &.is-lines {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 20px;
+  }
 }
 .p-blame_row {
   display: grid;
-  grid-template-columns: 250px 48px auto;
+  grid-template-columns: var(--gut-w) var(--no-w) auto;
   height: 20px;
   cursor: pointer;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 20px;
   &.is-first {
     box-shadow: inset 0 1px var(--line);
   }
@@ -121,9 +122,10 @@
   min-width: 0;
   padding: 0 8px 0 9px;
   overflow: hidden;
-  border-left: 3px solid
-    color-mix(in srgb, var(--orca-primary) calc(25% + var(--a) * 75%), transparent);
-  background: var(--bg);
+  /* The bar is the commit's colour, so the lines of one commit read as one run; the background
+     and the date are the commit's age on the heat scale (see c-heat in _c-syntax.css). */
+  border-left: 3px solid var(--cc, var(--mod));
+  background: var(--heat-bg);
   font-family: var(--orca-font-sans, system-ui);
   font-size: 12px;
   white-space: nowrap;
@@ -131,13 +133,14 @@
     flex: none;
     font-family: var(--mono);
     font-weight: 500;
-    color: var(--muted);
+    /* A little of the text colour keeps pale commit colours readable on a light theme. */
+    color: color-mix(in srgb, var(--cc, var(--mod)) 75%, var(--fg));
   }
   .is-sel > & {
-    background: color-mix(in srgb, var(--orca-primary) 16%, var(--bg));
+    background: color-mix(in srgb, var(--orca-primary) 16%, var(--heat-bg));
   }
   .is-new > & {
-    border-left-color: var(--mod);
+    background: color-mix(in srgb, var(--mod) 14%, var(--bg));
     color: var(--mod);
   }
 }
@@ -149,7 +152,7 @@
 .p-blame_when {
   flex: none;
   margin-left: auto;
-  color: var(--muted);
+  color: var(--heat);
 }
 .p-blame_no {
   padding-right: 12px;
@@ -216,8 +219,9 @@
   display: block;
 }
 @media (max-width: 560px) {
-  .p-blame_row {
-    grid-template-columns: 150px 40px auto;
+  .p-blame_body {
+    --gut-w: 150px;
+    --no-w: 40px;
   }
   .p-blame_when,
   .p-hist_who {

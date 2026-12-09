@@ -2,12 +2,13 @@
 // A picked commit gets a card: open its diff, blame before it, blame at it, show it in the log.
 import type { Blame, BlameStub, FileCommit } from '#src/modules/blame/blame.types.ts'
 import type { DiffQuery } from '#src/modules/diff/diff.types.ts'
-import { blameHtml, historyHtml, isUncommitted } from './blame-render.ts'
+import { BLAME_ROW_H, createBlameRows, historyHtml, isUncommitted } from './blame-render.ts'
 import { $, $$, applyIcons, closest, icon } from '../../../core/ui/dom.utils.ts'
 import { initTooltips } from '../../../core/ui/tooltip.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
 import { copyText, toastError } from '../../../core/ui/overlay.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
+import { createVirtualList, type VirtualList } from '../../../core/ui/virtual-list.ts'
 
 type View = { mode: BlameStub['mode']; path: string; rev: string | null }
 /** What the card shows, from a blame commit or a history row. */
@@ -29,13 +30,23 @@ let stub: BlameStub
 let view: View
 const back: View[] = []
 let blame: Blame | null = null
+// The blame lines are a virtual list; selected is the picked commit's index in blame.commits, or -1.
+let list: VirtualList | null = null
+let selected = -1
 let hist: FileCommit[] = []
 let hasMore = false
 let picked: Picked | null = null
 let token = 0
 
 const body = (): HTMLElement => $('.js-body')
+/** Stops the blame list, if any, before the body shows something else. */
+const releaseList = (): void => {
+  list?.destroy()
+  list = null
+  body().classList.remove('is-lines')
+}
 const message = (text: string): void => {
+  releaseList()
   body().innerHTML = `<div class="c-empty">${esc(text)}</div>`
 }
 
@@ -79,10 +90,11 @@ const renderCard = (): void => {
 
 const pickBlame = (c: number): void => {
   const commit = blame?.commits[c]
-  for (const r of $$('.p-blame_row.is-sel')) r.classList.remove('is-sel')
-  if (!commit || isUncommitted(commit.hash)) picked = null
-  else {
-    for (const r of $$(`.p-blame_row[data-c="${c}"]`)) r.classList.add('is-sel')
+  if (!commit || isUncommitted(commit.hash)) {
+    picked = null
+    selected = -1
+  } else {
+    selected = c
     const prev = commit.previous
     picked = {
       hash: commit.hash,
@@ -100,6 +112,7 @@ const pickBlame = (c: number): void => {
       at: null,
     }
   }
+  list?.refresh()
   renderCard()
 }
 
@@ -129,6 +142,19 @@ const pickHistory = (i: number): void => {
   renderCard()
 }
 
+const showLines = (b: Blame): void => {
+  releaseList()
+  const rows = createBlameRows(b)
+  body().classList.add('is-lines')
+  list = createVirtualList({
+    scroller: body(),
+    rowHeight: BLAME_ROW_H,
+    render: (i) => rows.html(i, selected),
+  })
+  list.setWidth(rows.width)
+  list.setCount(b.lines.length)
+}
+
 /** quiet keeps what is shown (and where it is scrolled) while reading, and on a failed read. */
 const loadBlame = async (quiet: boolean): Promise<void> => {
   const t = ++token
@@ -138,9 +164,8 @@ const loadBlame = async (quiet: boolean): Promise<void> => {
     if (t !== token) return
     const top = body().scrollTop
     blame = b
-    body().innerHTML = b.lines.length
-      ? `<div class="p-blame_lines">${blameHtml(b)}</div>`
-      : '<div class="c-empty">This file is empty.</div>'
+    if (b.lines.length) showLines(b)
+    else message('This file is empty.')
     if (quiet) body().scrollTop = top
     // The picked commit stays picked when it still owns lines; pickBlame(-1) clears the card.
     if (picked) pickBlame(b.commits.findIndex((c) => c.hash === picked?.hash))
@@ -150,6 +175,7 @@ const loadBlame = async (quiet: boolean): Promise<void> => {
 }
 
 const renderHistory = (): void => {
+  releaseList()
   const more = hasMore
     ? '<button class="c-btn is-small p-hist_more" data-a="more">Load more</button>'
     : ''
@@ -190,6 +216,7 @@ const go = (next: View, remember = true): void => {
   if (remember) back.push(view)
   view = next
   picked = null
+  selected = -1
   renderHeader()
   renderCard()
   void load()

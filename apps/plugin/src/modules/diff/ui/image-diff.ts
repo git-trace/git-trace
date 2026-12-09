@@ -82,5 +82,5 @@ export const showFileDiff = (
     return { add: 0, del: 0 }
   }
   delete host.dataset.img
-  return showDiff(host, res, opts)
+  return showDiff(host, res, { ...opts, path: q.path })
 }
