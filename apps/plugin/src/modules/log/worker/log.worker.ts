@@ -1,25 +1,28 @@
-// Registers the log requests (log, authors, commit details, containing branches) and its command.
+// Wires the log requests and the "show log" command into the worker.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { WorkerContext } from '#src/core/worker/worker.types.ts'
 import { repoOf, safe } from '../../../core/worker/handler.utils.ts'
 import { authors, commitDetails, containedIn, log } from './log.read.ts'
 
 export const registerLog = (orca: OrcaWorkerApi, ctx: WorkerContext): void => {
-  orca.panels.handle(
+  const { panels, commands } = orca
+
+  panels.handle(
     'git.log',
-    safe((i) => log(repoOf(i), i)),
+    safe((req) => log(repoOf(req), req)),
   )
-  orca.panels.handle(
+  panels.handle(
     'git.authors',
-    safe((i) => authors(repoOf(i))),
+    safe((req) => authors(repoOf(req))),
   )
-  orca.panels.handle(
+  panels.handle(
     'git.details',
-    safe((i) => commitDetails(repoOf(i), i.hash)),
+    safe((req) => commitDetails(repoOf(req), req.hash)),
   )
-  orca.panels.handle(
+  panels.handle(
     'git.containedIn',
-    safe((i) => containedIn(repoOf(i), i.hash)),
+    safe((req) => containedIn(repoOf(req), req.hash)),
   )
-  orca.commands.register('gittrace.showLog', () => ctx.showFromCommand({ tab: 'log' }))
+
+  commands.register('gittrace.showLog', () => ctx.showFromCommand({ tab: 'log' }))
 }

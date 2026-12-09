@@ -16,7 +16,8 @@ import { type TreeRow, treeRows } from './branch-tree.utils.ts'
 import { $, closest, icon } from '../../../core/ui/dom.utils.ts'
 import { esc, plural } from '../../../core/ui/format.utils.ts'
 import { tryAct } from '../../../core/ui/git-actions.service.ts'
-import { renderBranchSelect, setRefFilter } from '../../log/ui/log.view.ts'
+import { fillBranchPicker } from '../../log/ui/log-filters.view.ts'
+import { setRefFilter } from '../../log/ui/log.view.ts'
 import { copyText, type MenuItem, showMenu } from '../../../core/ui/overlay.ts'
 import { git, state } from '../../../shell/panel.store.ts'
 
@@ -143,7 +144,7 @@ export const loadBranches = async (): Promise<void> => {
   const sig = JSON.stringify(branches)
   if (sig === state.sig.branches) return
   state.sig.branches = sig
-  renderBranchSelect()
+  fillBranchPicker()
   const scroll = tree().scrollTop
   renderTree()
   tree().scrollTop = scroll

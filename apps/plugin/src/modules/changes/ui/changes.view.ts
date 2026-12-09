@@ -3,7 +3,7 @@
 import { renderBanner } from './banner.view.ts'
 import { updateCommitButtons } from './commit-box.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
-import { fileRowHtml } from '../../log/ui/details.view.ts'
+import { fileRowHtml } from '../../log/ui/file-row.view.ts'
 import { openDiffTab } from '../../diff/ui/diff-tab.service.ts'
 import { $, closest } from '../../../core/ui/dom.utils.ts'
 import { diffMessage, statsHtml } from '../../diff/ui/diff.view.ts'

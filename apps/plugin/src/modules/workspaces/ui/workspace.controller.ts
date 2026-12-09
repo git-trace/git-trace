@@ -5,10 +5,11 @@ import { loadBoard, resetBoard } from '../../worktrees/ui/board.view.ts'
 import { loadBranches } from '../../branches/ui/branch-tree.view.ts'
 import { clearChangesDiff, loadStatus, refreshStashes } from '../../changes/ui/changes.view.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
-import { renderDetailsEmpty } from '../../log/ui/details.view.ts'
+import { resetDetails } from '../../log/ui/details.view.ts'
 import { $, writePref } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
-import { loadLog, refreshLog, resetLogFilters } from '../../log/ui/log.view.ts'
+import { resetLogFilters } from '../../log/ui/log-filters.view.ts'
+import { loadLog, refreshLog } from '../../log/ui/log.view.ts'
 import { toast, toastError } from '../../../core/ui/overlay.ts'
 import { emptyFilters, state } from '../../../shell/panel.store.ts'
 import { request } from '../../../core/ui/request.service.ts'
@@ -64,7 +65,7 @@ export const setRepo = async (path: string | null): Promise<void> => {
   resetLogFilters()
   conflictsDialog.close()
   renderSwitcher()
-  renderDetailsEmpty()
+  resetDetails()
   clearChangesDiff()
   $('#branchTree').innerHTML = ''
   resetBoard()

@@ -1,325 +1,261 @@
-// The commit log: a virtual list of rows with the graph, paged from the worker as you scroll, plus
-// the text, branch, user and date filters above it.
+// The commit log tab: a virtual list of rows with the graph, read page by page from the worker as the
+// list is scrolled, plus selection and keyboard movement. Filters live in log-filters.view.ts.
 import type { Commit } from '#src/core/shared/git.types.ts'
 import type { LogPage } from '#src/modules/log/log.types.ts'
-import {
-  checkout,
-  cherryPick,
-  newBranch,
-  newTag,
-  resetTo,
-  revertCommit,
-} from '../../branches/ui/branch-ops.service.ts'
-import { renderDetailsEmpty, loadDetails, copyMessage } from './details.view.ts'
+import type { Filters } from '../../../shell/panel.store.ts'
 import { $, closest } from '../../../core/ui/dom.utils.ts'
-import { esc, shortRev } from '../../../core/ui/format.utils.ts'
-import { createGraph } from './graph-layout.ts'
-import { LOADING_ROW, logRowHtml } from './log-render.ts'
-import { copyText, showMenu, toastError } from '../../../core/ui/overlay.ts'
-import { git, state } from '../../../shell/panel.store.ts'
+import { esc } from '../../../core/ui/format.utils.ts'
+import { emptyNotice } from './markup.ts'
+import { toastError } from '../../../core/ui/overlay.ts'
 import { errorText } from '../../../core/ui/request.service.ts'
 import { LANE_W, LOG_ROW_H, MAX_LANES } from '../../../core/ui/ui.constants.ts'
 import { createVirtualList, type VirtualList } from '../../../core/ui/virtual-list.ts'
+import { git, state } from '../../../shell/panel.store.ts'
+import { loadDetails, resetDetails } from './details.view.ts'
+import { createGraph } from './graph-layout.ts'
+import { bindLogFilters, fillBranchPicker } from './log-filters.view.ts'
+import { showCommitMenu } from './log-menu.ts'
+import { LOADING_ROW, logRowHtml } from './log-render.ts'
 
-let list: VirtualList
-let lanes = 1
+const MAX_REFRESH_ROWS = 5000
+// Start the next page when the view comes this close to the last loaded row.
+const PAGE_AHEAD_ROWS = 40
 
-const logSig = (page: LogPage): string =>
-  page.commits
-    .map(
-      (c) => c.hash + ':' + c.refs.map((r) => r.type + r.name + (r.current ? '*' : '')).join(','),
-    )
-    .join('|') + (page.hasMore ? '+' : '')
+let rowList: VirtualList
+let widestLane = 1
 
-const renderRow = (i: number): string => {
-  const c = state.commits[i]
-  if (!c) return LOADING_ROW
-  return logRowHtml(i, c, state.rows[i], {
-    selected: c.hash === state.selected,
+/** A cheap fingerprint of a page: commit hashes with their refs, so a refresh can tell "unchanged". */
+const fingerprint = (page: LogPage): string => {
+  const parts = page.commits.map((c) => {
+    const refs = c.refs.map((r) => `${r.type}${r.name}${r.current ? '*' : ''}`)
+    return `${c.hash}:${refs.join(',')}`
+  })
+  return parts.join('|') + (page.hasMore ? '+' : '')
+}
+
+const setBusy = (busy: boolean): void => {
+  state.loadingLog = busy
+}
+
+const patchFilters = (change: Partial<Filters>): void => {
+  Object.assign(state.filters, change)
+}
+
+const indexOfHash = (hash: string | null): number =>
+  hash === null ? -1 : state.commits.findIndex((c) => c.hash === hash)
+
+const paintRow = (index: number): string => {
+  const commit = state.commits[index]
+  if (!commit) return LOADING_ROW
+  return logRowHtml(index, commit, state.rows[index], {
+    selected: commit.hash === state.selected,
     headSha: state.branches?.head.sha,
     narrow: state.narrow,
   })
 }
 
-/** Lays out commits from row 0 (reset) or after the loaded ones, and sizes the graph column. */
-const layout = (commits: Commit[], reset: boolean): void => {
-  if (reset) {
-    state.graph = createGraph()
-    state.commits = []
-    state.rows = []
-    lanes = 1
+/**
+ * Lays out `commits` below the rows already held (or from the top after `restart`), widens the graph
+ * column to the widest lane seen and tells the list how many rows it now has.
+ */
+const appendCommits = (commits: Commit[], restart: boolean): void => {
+  if (restart) {
+    Object.assign(state, { graph: createGraph(), commits: [], rows: [] })
+    widestLane = 1
   }
-  const rows = state.graph.add(commits)
+  const laidOut = state.graph.add(commits)
   state.commits.push(...commits)
-  state.rows.push(...rows)
-  for (const r of rows) lanes = Math.max(lanes, r.width)
-  document.documentElement.style.setProperty(
-    '--graph-w',
-    `${Math.min(lanes, MAX_LANES) * LANE_W + 12}px`,
-  )
-  list.setCount(state.commits.length + (state.hasMore ? 1 : 0))
+  state.rows.push(...laidOut)
+  widestLane = laidOut.reduce((widest, row) => Math.max(widest, row.width), widestLane)
+  const columnPx = Math.min(widestLane, MAX_LANES) * LANE_W + 12
+  document.documentElement.style.setProperty('--graph-w', `${columnPx}px`)
+  rowList.setCount(state.commits.length + (state.hasMore ? 1 : 0))
 }
 
-const showEmpty = (text: string | null): void => {
-  const el = $('#logEmpty')
-  el.hidden = !text
-  el.innerHTML = text ?? ''
+const setNotice = (html: string | null): void => {
+  const box = $('#logEmpty')
+  box.hidden = html === null
+  box.innerHTML = html ?? ''
 }
 
-const emptyText = (): string => {
-  const f = state.filters
-  return f.text || f.author || f.since || f.ref !== 'all'
-    ? '<strong>No matching commits</strong>Clear the text, user, date or branch filter to see more.'
-    : '<strong>No commits yet</strong>Make the first commit from the Changes tab.'
+const noticeForNoCommits = (): string => {
+  const { text, author, since, ref } = state.filters
+  const filtered = Boolean(text || author || since) || ref !== 'all'
+  return filtered
+    ? emptyNotice(
+        'No matching commits',
+        'Clear the text, user, date or branch filter to see more.',
+        false,
+      )
+    : emptyNotice('No commits yet', 'Make the first commit from the Changes tab.', false)
 }
 
-const query = (skip: number, limit: number) => ({ ...state.filters, skip, limit })
+const pageQuery = (skip: number, limit: number) => ({ ...state.filters, skip, limit })
 
-/** Reads the log from the top: a new repository or filter. Keeps the selected commit when it is still listed. */
+/**
+ * Reads the log from the top, for a new repository or a changed filter. The selected commit stays
+ * selected when it is still in the new list. A newer request makes an older answer void.
+ */
 export const loadLog = async (keepSelection = true): Promise<void> => {
-  const token = ++state.logToken
-  state.loadingLog = true
-  let page: LogPage
-  try {
-    page = await git('git.log', query(0, state.pageSize))
-  } catch (err) {
-    if (token !== state.logToken) return
-    state.loadingLog = false
-    state.hasMore = false
-    layout([], true)
-    return showEmpty(esc(errorText(err)))
-  }
-  if (token !== state.logToken) return
-  state.loadingLog = false
-  state.hasMore = page.hasMore
-  state.sig.log = logSig(page)
-  layout(page.commits, true)
-  $('#rows').scrollTop = 0
-  showEmpty(page.commits.length ? null : emptyText())
-  const keep =
-    keepSelection && state.selected ? state.commits.findIndex((c) => c.hash === state.selected) : -1
-  if (keep >= 0) {
-    list.scrollTo(keep, 'center')
-    if (state.details?.hash !== state.selected) void loadDetails(state.selected as string)
-  } else renderDetailsEmpty()
-}
-
-/** The next page, when the list scrolls near its end. Keeps the token: only a reset invalidates. */
-const loadMore = async (): Promise<void> => {
-  if (state.loadingLog || !state.hasMore) return
-  const token = state.logToken
-  state.loadingLog = true
-  try {
-    const page = await git('git.log', query(state.commits.length, state.pageSize))
-    if (token !== state.logToken) return
-    state.hasMore = page.hasMore
-    layout(page.commits, false)
-    state.sig.log = logSig({ commits: state.commits, hasMore: state.hasMore })
-  } catch (err) {
-    toastError('Could not load more commits', err)
-  } finally {
-    if (token === state.logToken) state.loadingLog = false
-  }
-}
-
-/** Re-reads the loaded part of the log in the background; redraws only when commits or refs changed. */
-export const refreshLog = async (): Promise<void> => {
-  const repo = state.repo
-  const token = ++state.logToken
-  const page = await git(
-    'git.log',
-    query(0, Math.min(Math.max(state.pageSize, state.commits.length), 5000)),
+  const ticket = ++state.logToken
+  setBusy(true)
+  const answer = await git('git.log', pageQuery(0, state.pageSize)).then(
+    (page) => ({ page }),
+    (failure: unknown) => ({ failure }),
   )
-  if (token !== state.logToken || repo !== state.repo) return
-  const sig = logSig(page)
-  if (sig === state.sig.log) return
-  state.sig.log = sig
-  state.hasMore = page.hasMore
-  layout(page.commits, true)
-  showEmpty(page.commits.length ? null : emptyText())
-  // The selected commit is gone (amended, reset or filtered out): say so instead of a stale view.
-  if (state.selected && !state.commits.some((c) => c.hash === state.selected)) renderDetailsEmpty()
-}
+  if (ticket !== state.logToken) return
+  setBusy(false)
 
-export const selectRow = (i: number, scroll = true): void => {
-  const c = state.commits[i]
-  if (!c) return
-  state.selected = c.hash
-  if (scroll) list.scrollTo(i)
-  list.refresh()
-  void loadDetails(c.hash)
-}
-
-/** Unselects the commit and closes its details. */
-export const clearSelection = (): void => {
-  renderDetailsEmpty()
-  list.refresh()
-}
-
-/** Shows a commit: selects it when loaded, else searches the log for its hash. */
-export const gotoCommit = async (hash: string): Promise<void> => {
-  const i = state.commits.findIndex((c) => c.hash === hash)
-  if (i >= 0) return selectRow(i)
-  $<HTMLInputElement>('#textFilter').value = hash
-  state.filters.text = hash
-  await loadLog(false)
-  if (state.commits.length) selectRow(0)
-}
-
-export const renderBranchSelect = (): void => {
-  const b = state.branches
-  const sel = $<HTMLSelectElement>('#branchSelect')
-  const ref = state.filters.ref
-  const opt = (v: string, label = v): string => `<option value="${esc(v)}">${esc(label)}</option>`
-  const opts = [opt('all', 'All branches'), opt('HEAD')]
-  if (b) {
-    opts.push(`<optgroup label="Local">${b.locals.map((l) => opt(l.name)).join('')}</optgroup>`)
-    if (b.remotes.length)
-      opts.push(`<optgroup label="Remote">${b.remotes.map((r) => opt(r.name)).join('')}</optgroup>`)
+  if ('failure' in answer) {
+    state.hasMore = false
+    appendCommits([], true)
+    setNotice(esc(errorText(answer.failure)))
+    return
   }
-  const known =
-    ['all', 'HEAD'].includes(ref) ||
-    b?.locals.some((l) => l.name === ref) ||
-    b?.remotes.some((r) => r.name === ref)
-  if (!known) opts.push(opt(ref))
-  sel.innerHTML = opts.join('')
-  sel.value = ref
+  const { page } = answer
+  state.hasMore = page.hasMore
+  state.sig.log = fingerprint(page)
+  appendCommits(page.commits, true)
+  $('#rows').scrollTop = 0
+  setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
+
+  const kept = keepSelection ? indexOfHash(state.selected) : -1
+  if (kept < 0) return resetDetails()
+  rowList.scrollTo(kept, 'center')
+  if (state.details?.hash !== state.selected) void loadDetails(state.selected as string)
+}
+
+/** The next page, requested when the list scrolls near its end. Only a restart voids it. */
+const loadNextPage = async (): Promise<void> => {
+  if (!state.hasMore || state.loadingLog) return
+  const ticket = state.logToken
+  setBusy(true)
+  try {
+    const page = await git('git.log', pageQuery(state.commits.length, state.pageSize))
+    if (ticket !== state.logToken) return
+    state.hasMore = page.hasMore
+    appendCommits(page.commits, false)
+    state.sig.log = fingerprint({ commits: state.commits, hasMore: state.hasMore })
+  } catch (failure) {
+    toastError('Could not load more commits', failure)
+  } finally {
+    if (ticket === state.logToken) setBusy(false)
+  }
+}
+
+/** Re-reads what is loaded in the background and redraws only if a commit or a ref changed. */
+export const refreshLog = async (): Promise<void> => {
+  const repoAtStart = state.repo
+  const ticket = ++state.logToken
+  const rowsWanted = Math.min(Math.max(state.pageSize, state.commits.length), MAX_REFRESH_ROWS)
+  const page = await git('git.log', pageQuery(0, rowsWanted))
+  if (ticket !== state.logToken || repoAtStart !== state.repo) return
+  const latest = fingerprint(page)
+  if (latest === state.sig.log) return
+  state.sig.log = latest
+  state.hasMore = page.hasMore
+  appendCommits(page.commits, true)
+  setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
+  // The selected commit vanished (amended, reset, filtered out): show that, not a stale view.
+  if (state.selected && indexOfHash(state.selected) < 0) resetDetails()
+}
+
+export const selectRow = (index: number, scrollIntoView = true): void => {
+  const commit = state.commits[index]
+  if (!commit) return
+  state.selected = commit.hash
+  if (scrollIntoView) rowList.scrollTo(index)
+  rowList.refresh()
+  void loadDetails(commit.hash)
+}
+
+/** Drops the selection and closes the details. */
+export const clearSelection = (): void => {
+  resetDetails()
+  rowList.refresh()
+}
+
+/** Shows a commit: selects it when it is loaded, otherwise searches the log for its hash. */
+export const gotoCommit = async (hash: string): Promise<void> => {
+  const loaded = indexOfHash(hash)
+  if (loaded >= 0) return selectRow(loaded)
+  $<HTMLInputElement>('#textFilter').value = hash
+  patchFilters({ text: hash })
+  await loadLog(false)
+  if (state.commits.length > 0) selectRow(0)
 }
 
 export const setRefFilter = (ref: string): void => {
-  state.filters.ref = ref
-  renderBranchSelect()
+  patchFilters({ ref })
+  fillBranchPicker()
   void loadLog()
 }
 
-let authorsLoaded = ''
-/** Authors fill the User filter on first use: reading them walks the whole history. */
-const loadAuthors = async (): Promise<void> => {
-  if (authorsLoaded === state.repo) return
-  authorsLoaded = state.repo ?? ''
-  try {
-    const authors = await git('git.authors')
-    const sel = $<HTMLSelectElement>('#userSelect')
-    const cur = sel.value
-    sel.innerHTML =
-      '<option value="">User</option>' +
-      authors.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join('')
-    sel.value = cur
-  } catch {
-    authorsLoaded = ''
+/** Redraws the rows in view: dates change form in a narrow panel, and HEAD may have moved. */
+export const refreshLogRows = (): void => rowList?.refresh()
+
+/** Where the arrow, paging and Home/End keys take the selection; null for any other key. */
+const keyTarget = (key: string, from: number, lastRow: number, pageRows: number): number | null => {
+  switch (key) {
+    case 'ArrowDown':
+      return Math.min(from + 1, lastRow)
+    case 'ArrowUp':
+      return Math.max(from - 1, 0)
+    case 'PageDown':
+      return Math.min(from + pageRows, lastRow)
+    case 'PageUp':
+      return Math.max(from - pageRows, 0)
+    case 'Home':
+      return 0
+    case 'End':
+      return lastRow
+    default:
+      return null
   }
 }
 
-/** Filters back to defaults for a new repository. */
-export const resetLogFilters = (): void => {
-  authorsLoaded = ''
-  for (const id of ['#textFilter', '#userSelect', '#dateSelect']) $<HTMLInputElement>(id).value = ''
-  $<HTMLSelectElement>('#userSelect').innerHTML = '<option value="">User</option>'
-}
-
-const onRowContext = (e: MouseEvent): void => {
-  const el = closest(e, '.c-log_row[data-i]')
-  if (!el) return
-  const i = Number(el.dataset.i)
-  const c = state.commits[i]
-  if (!c) return
-  if (c.hash !== state.selected) selectRow(i, false)
-  const here = c.refs.filter((r) => r.type === 'local' && !r.current)
-  showMenu(e, [
-    { head: `${shortRev(c.hash)} ${c.subject}` },
-    { label: 'Copy Revision Number', run: () => copyText(c.hash) },
-    { label: 'Copy Commit Message', run: () => copyMessage(c) },
-    '-',
-    ...here.map((r) => ({ label: `Checkout '${r.name}'`, run: () => checkout(r.name) })),
-    { label: 'Checkout Revision (Detached)', run: () => checkout(c.hash, { detach: true }) },
-    { label: 'New Branch…', run: () => newBranch(c.hash) },
-    { label: 'New Tag…', run: () => newTag(c.hash) },
-    '-',
-    { label: 'Cherry-Pick', run: () => cherryPick(c) },
-    { label: 'Revert Commit', run: () => revertCommit(c) },
-    {
-      label: 'Reset Current Branch to Here…',
-      run: () => resetTo(c),
-      danger: true,
-      disabled: !state.branches?.head.sha,
-    },
-  ])
-}
-
-const onKey = (e: KeyboardEvent): void => {
-  if (!state.commits.length) return
+const onRowsKey = (e: KeyboardEvent): void => {
+  if (state.commits.length === 0) return
   if (e.key === 'Escape' && state.selected) {
     e.preventDefault()
     return clearSelection()
   }
-  const cur = state.commits.findIndex((c) => c.hash === state.selected)
-  const last = state.commits.length - 1
-  const page = list.pageSize()
-  const moves: Record<string, number> = {
-    ArrowDown: Math.min(cur + 1, last),
-    ArrowUp: Math.max(cur - 1, 0),
-    PageDown: Math.min(cur + page, last),
-    PageUp: Math.max(cur - page, 0),
-    Home: 0,
-    End: last,
-  }
-  if (!(e.key in moves)) return
+  const target = keyTarget(
+    e.key,
+    indexOfHash(state.selected),
+    state.commits.length - 1,
+    rowList.pageSize(),
+  )
+  if (target === null) return
   e.preventDefault()
-  if (moves[e.key] !== cur) selectRow(moves[e.key])
+  if (target !== indexOfHash(state.selected)) selectRow(target)
 }
 
-let textTimer = 0
+const onRowsContextMenu = (e: MouseEvent): void => {
+  const row = closest(e, '.c-log_row[data-i]')
+  if (!row) return
+  const index = Number(row.dataset.i)
+  const commit = state.commits[index]
+  if (!commit) return
+  if (commit.hash !== state.selected) selectRow(index, false)
+  showCommitMenu(e, commit)
+}
+
 export const initLog = (): void => {
-  const rows = $('#rows')
-  list = createVirtualList({
-    scroller: rows,
+  const scroller = $('#rows')
+  rowList = createVirtualList({
+    scroller,
     rowHeight: LOG_ROW_H,
-    render: renderRow,
-    onRender: (_first, lastVisible) => {
-      if (state.hasMore && lastVisible > state.commits.length - 40) void loadMore()
+    render: paintRow,
+    onRender: (_firstShown, lastShown) => {
+      if (state.hasMore && lastShown > state.commits.length - PAGE_AHEAD_ROWS) void loadNextPage()
     },
   })
-  rows.addEventListener('click', (e) => {
-    const el = closest(e, '.c-log_row[data-i]')
-    if (el) selectRow(Number(el.dataset.i), false)
+  scroller.addEventListener('click', (e) => {
+    const row = closest(e, '.c-log_row[data-i]')
+    if (row) selectRow(Number(row.dataset.i), false)
   })
-  rows.addEventListener('contextmenu', onRowContext)
-  rows.addEventListener('keydown', onKey)
-
-  const text = $<HTMLInputElement>('#textFilter')
-  const applyText = (): void => {
-    clearTimeout(textTimer)
-    if (state.filters.text === text.value.trim()) return
-    state.filters.text = text.value.trim()
-    void loadLog()
-  }
-  text.addEventListener('input', () => {
-    clearTimeout(textTimer)
-    textTimer = setTimeout(applyText, 350)
-  })
-  text.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') applyText()
-    else if (e.key === 'Escape' && text.value) {
-      text.value = ''
-      applyText()
-    }
-  })
-  $<HTMLSelectElement>('#branchSelect').addEventListener('change', (e) => {
-    state.branchSel = null
-    setRefFilter((e.target as HTMLSelectElement).value)
-  })
-  const user = $<HTMLSelectElement>('#userSelect')
-  user.addEventListener('pointerdown', () => void loadAuthors())
-  user.addEventListener('focus', () => void loadAuthors())
-  user.addEventListener('change', () => {
-    state.filters.author = user.value
-    void loadLog()
-  })
-  $<HTMLSelectElement>('#dateSelect').addEventListener('change', (e) => {
-    state.filters.since = (e.target as HTMLSelectElement).value
-    void loadLog()
-  })
+  scroller.addEventListener('contextmenu', onRowsContextMenu)
+  scroller.addEventListener('keydown', onRowsKey)
+  bindLogFilters({ reload: () => void loadLog(), pickRef: setRefFilter })
 }
-
-/** Redraws rows in view: dates switch form in a narrow panel, HEAD moved. */
-export const refreshLogRows = (): void => list?.refresh()

@@ -1,227 +1,129 @@
-// Commit details: author, message, refs, parents, the branches holding the commit (read lazily, since
-// `git branch --contains` is slow on big repositories) and the changed files with their diffs.
+// The commit details pane: loads a commit when it is selected, draws it, fills in the branches that
+// contain it a moment later and routes the clicks inside the pane.
 import type { ChangedFile, Commit } from '#src/core/shared/git.types.ts'
 import type { CommitDetails } from '#src/modules/log/log.types.ts'
+import { $, closest } from '../../../core/ui/dom.utils.ts'
+import { esc } from '../../../core/ui/format.utils.ts'
+import { copyText } from '../../../core/ui/overlay.ts'
+import { errorText } from '../../../core/ui/request.service.ts'
+import { git, state } from '../../../shell/panel.store.ts'
 import {
   checkout,
   cherryPick,
   newBranch,
   revertCommit,
 } from '../../branches/ui/branch-ops.service.ts'
-import { $, closest, icon } from '../../../core/ui/dom.utils.ts'
-import { openBlameTab } from '../../blame/ui/blame-tab.service.ts'
-import { openDiffTab } from '../../diff/ui/diff-tab.service.ts'
-import { diffMessage, statsHtml } from '../../diff/ui/diff.view.ts'
-import { showFileDiff } from '../../diff/ui/image-diff.ts'
-import {
-  esc,
-  initials,
-  laneColor,
-  nameColor,
-  plural,
-  relativeTime,
-  splitPath,
-} from '../../../core/ui/format.utils.ts'
-import { refBadges } from './log-render.ts'
+import { branchesHtml, commitPaneHtml, EMPTY_DETAILS_HTML } from './details-render.ts'
+import { detailsPane, openCommitFile, showCommitFileMenu } from './details-files.ts'
 import { clearSelection, gotoCommit } from './log.view.ts'
-import { copyText, showMenu } from '../../../core/ui/overlay.ts'
-import { git, state } from '../../../shell/panel.store.ts'
-import { errorText } from '../../../core/ui/request.service.ts'
-import { STATUS_NAMES } from '../../../core/ui/ui.constants.ts'
 
-let token = 0
+// How long a selection must rest before the (slow) branches lookup starts.
+const BRANCHES_DELAY_MS = 400
+
+// Increases with every load; a result that arrives for an older number is dropped.
+let loadSeq = 0
 let branchesTimer = 0
-const pane = (): HTMLElement => $('#detailsPane')
 
-export const renderDetailsEmpty = (): void => {
-  state.selected = null
-  state.details = null
-  pane().innerHTML =
-    '<div class="c-empty"><strong>No commit selected</strong>Pick a commit in the log to see its message and changed files.</div>'
+export const resetDetails = (): void => {
+  Object.assign(state, { selected: null, details: null })
+  detailsPane().innerHTML = EMPTY_DETAILS_HTML
   $('#logView').classList.add('is-no-details')
 }
 
-/** One changed file: status letter, name, folder. Shared with the Changes tab. */
-export const fileRowHtml = (f: ChangedFile, i: number, extra = '', selected = false): string => {
-  const { name, dir } = splitPath(f.path)
-  const st = f.status
-  const label = STATUS_NAMES[st] ?? st
-  const title = `${label}: ${f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}`
-  const counts =
-    f.add === undefined
-      ? ''
-      : f.add === null
-        ? '<span class="c-file_num c-muted">bin</span>'
-        : `<span class="c-file_num"><span class="is-add">+${f.add}</span><span class="is-del">−${f.del}</span></span>`
-  return `<div class="c-file${selected ? ' is-selected' : ''}" data-i="${i}" title="${esc(title)}"><span class="c-st is-${esc(st === '?' ? 'N' : st)}" aria-label="${esc(label)}">${esc(st === '?' ? 'N' : st)}</span><span class="c-file_name">${esc(name)}</span><span class="c-file_dir">${esc(dir)}</span>${counts}${extra}</div>`
+/** The lane colour of a commit shown in the log; 0 when it is not among the loaded rows. */
+const laneColorOf = (hash: string): number => {
+  const row = state.commits.findIndex((c) => c.hash === hash)
+  return row < 0 ? 0 : state.rows[row].color
 }
 
-const laneOf = (hash: string): number => {
-  const i = state.commits.findIndex((c) => c.hash === hash)
-  return i >= 0 ? state.rows[i].color : 0
-}
-
-const metaRow = (k: string, v: string, cls = ''): string =>
-  `<div class="c-meta_row ${cls}"><span class="c-meta_k">${k}</span><span class="c-meta_v">${v}</span></div>`
-
-const branchesHtml = (names: string[] | null): string => {
-  if (names === null) return '<span class="c-muted">Looking…</span>'
-  if (!names.length) return '<span class="c-muted">None</span>'
-  const shown = names.slice(0, 8).map(esc).join(', ')
-  return names.length > 8 ? `${shown} and ${names.length - 8} more` : shown
-}
-
-const ACTS = [
-  ['checkout', 'Checkout', 'Check out the branch at this commit, or the commit itself (detached)'],
-  ['branch', 'New Branch…', 'Create a branch starting at this commit'],
-  ['pick', 'Cherry-Pick', 'Apply this commit on the current branch'],
-  ['revert', 'Revert', 'Make a new commit that undoes this one'],
-] as const
-
-/** The details as a log commit, for the actions the log menu shares. */
-const asCommit = (d: CommitDetails): Commit => ({ ...d, subject: d.message.split('\n')[0] })
-
-const runAct = (a: string, d: CommitDetails): void => {
-  const local = d.refs.find((r) => r.type === 'local')
-  if (a === 'checkout') void (local ? checkout(local.name) : checkout(d.hash, { detach: true }))
-  else if (a === 'branch') void newBranch(d.hash)
-  else if (a === 'pick') void cherryPick(asCommit(d))
-  else if (a === 'revert') void revertCommit(asCommit(d))
-}
-
-const renderDetails = (d: CommitDetails): void => {
-  const [subject, ...bodyLines] = d.message.split('\n')
-  const body = bodyLines.join('\n').trim()
-  const lane = laneOf(d.hash)
-  const refs = refBadges(d.refs, lane)
-  const committer =
-    d.committer && (d.committer !== d.author || Math.abs(d.commitTime - d.time) > 60_000)
-  const parents = d.parents
-    .map(
-      (p) =>
-        `<a class="c-hash" data-goto="${esc(p)}" title="Go to commit">${esc(p.slice(0, 8))}</a>`,
-    )
-    .join(' ')
-  const n = d.files.length
-  pane().innerHTML = `<div class="p-details_scroll">
-    <div class="c-commit" style="--lane:${laneColor(lane)}">
-      <div class="c-commit_author">
-        <span class="c-avatar" style="--av:${nameColor(d.author)}" aria-hidden="true">${esc(initials(d.author))}</span>
-        <div class="c-commit_who">
-          <div class="c-commit_name" title="${esc(d.email)}">${esc(d.author)}</div>
-          <div class="c-commit_when" title="${esc(new Date(d.time).toLocaleString())}">${esc(relativeTime(d.time))}</div>
-        </div>
-        <button class="c-hash_chip" data-copy="${esc(d.hash)}" title="Copy full hash">${icon('copy')}${esc(d.hash.slice(0, 8))}</button>
-        <button class="c-icon_btn" data-close-details title="Close (Esc)" aria-label="Close details">${icon('close')}</button>
-      </div>
-      <h2 class="c-commit_subject">${esc(subject)}</h2>
-      ${body ? `<p class="c-commit_body">${esc(body)}</p>` : ''}
-      ${refs ? `<div class="c-commit_refs">${refs}</div>` : ''}
-      <div class="c-meta">
-        ${committer ? metaRow('Committed', `${esc(d.committer)}, ${esc(new Date(d.commitTime).toLocaleString())}`) : ''}
-        ${d.parents.length ? metaRow(d.parents.length > 1 ? 'Parents' : 'Parent', parents) : ''}
-        ${metaRow('Branches', branchesHtml(null), 'js-branches')}
-      </div>
-      <div class="c-commit_acts">${ACTS.map(([a, label, title]) => `<button class="c-btn is-small" data-act-commit="${a}" title="${title}">${label}</button>`).join('')}</div>
-    </div>
-    <div class="c-section_head"><span>${n ? plural(n, 'changed file') : 'No file changes'}</span>${
-      d.parents.length > 1 ? '<span class="c-muted">compared with first parent</span>' : ''
-    }</div>
-    <div class="c-files">${d.files.map((f, i) => fileRowHtml(f, i)).join('')}</div></div>`
+const drawCommit = (d: CommitDetails): void => {
+  detailsPane().innerHTML = commitPaneHtml(d, laneColorOf(d.hash))
   $('#logView').classList.remove('is-no-details')
 }
 
-/** Branches containing the commit, once the selection has rested (arrowing through the log stays fast). */
-const scheduleBranches = (d: CommitDetails, t: number): void => {
+/** Looks up the branches containing the commit once the selection has settled, so arrowing is cheap. */
+const lookUpBranchesLater = (d: CommitDetails, seq: number): void => {
   clearTimeout(branchesTimer)
   branchesTimer = setTimeout(async () => {
-    const names = await git('git.containedIn', { hash: d.hash }).catch(() => [] as string[])
-    if (t !== token) return
-    const cell = pane().querySelector('.js-branches .c-meta_v')
+    const names = await git('git.containedIn', { hash: d.hash }).catch((): string[] => [])
+    if (seq !== loadSeq) return
+    const cell = detailsPane().querySelector('.js-branches .c-meta_v')
     if (cell) cell.innerHTML = branchesHtml(names)
-  }, 400)
+  }, BRANCHES_DELAY_MS)
 }
 
 export const loadDetails = async (hash: string): Promise<void> => {
-  const t = ++token
+  const seq = ++loadSeq
   try {
     const d = await git('git.details', { hash })
-    if (t !== token) return
+    if (seq !== loadSeq) return
     state.details = d
-    renderDetails(d)
-    scheduleBranches(d, t)
-  } catch (err) {
-    if (t === token) pane().innerHTML = `<div class="c-empty">${esc(errorText(err))}</div>`
+    drawCommit(d)
+    lookUpBranchesLater(d, seq)
+  } catch (failure) {
+    if (seq === loadSeq)
+      detailsPane().innerHTML = `<div class="c-empty">${esc(errorText(failure))}</div>`
   }
 }
 
-const showCommitDiff = async (d: CommitDetails, f: ChangedFile): Promise<void> => {
-  const st = f.status === '?' ? 'N' : f.status
-  pane().innerHTML = `<div class="c-pane_head"><button class="c-icon_btn" title="Back to commit" data-back>${icon('back')}</button><span class="c-st is-${esc(st)}">${esc(st)}</span><span class="c-pane_title" title="${esc(f.path)}">${esc(f.path)}</span><span class="js-stats"></span></div><div class="c-diff"></div>`
-  const host = $('.c-diff', pane())
-  diffMessage(host, 'Loading…')
+/** Puts the full message of a commit on the clipboard, or just its subject when that cannot be read. */
+export const copyMessage = async (commit: Commit): Promise<void> => {
   try {
-    const query = { hash: d.hash, parent: d.parents[0] ?? null, path: f.path, oldPath: f.oldPath }
-    const res = await git('git.diff', query)
-    if (state.details !== d || !host.isConnected) return
-    $('.js-stats', pane()).innerHTML = statsHtml(showFileDiff(host, state.repo ?? '', query, res))
-  } catch (err) {
-    diffMessage(host, errorText(err))
-  }
-}
-
-/** The full message of a commit for the clipboard; the subject when the details cannot be read. */
-export const copyMessage = async (c: Commit): Promise<void> => {
-  try {
-    const d =
-      state.details?.hash === c.hash ? state.details : await git('git.details', { hash: c.hash })
-    await copyText(d.message)
+    const loaded = state.details?.hash === commit.hash ? state.details : null
+    const full = loaded ?? (await git('git.details', { hash: commit.hash }))
+    await copyText(full.message)
   } catch {
-    await copyText(c.subject)
+    await copyText(commit.subject)
   }
 }
 
-/** A changed file of the commit: its diff in a tab or in the panel, as the diffOpen setting says. */
-const openFile = (d: CommitDetails, f: ChangedFile): void => {
-  if (!state.diffInTab) return void showCommitDiff(d, f)
-  const short = d.hash.slice(0, 8)
-  const query = { hash: d.hash, parent: d.parents[0] ?? null, path: f.path, oldPath: f.oldPath }
-  void openDiffTab(query, f.status, `${short} · ${d.message.split('\n')[0]}`, short)
+/** The details seen as a log commit, so that the log menu's actions can be reused on them. */
+const asLogCommit = (d: CommitDetails): Commit => ({ ...d, subject: d.message.split('\n')[0] })
+
+const runCommitAction = (action: string, d: CommitDetails): void => {
+  switch (action) {
+    case 'checkout': {
+      const branch = d.refs.find((r) => r.type === 'local')
+      void (branch ? checkout(branch.name) : checkout(d.hash, { detach: true }))
+      return
+    }
+    case 'branch':
+      void newBranch(d.hash)
+      return
+    case 'pick':
+      void cherryPick(asLogCommit(d))
+      return
+    case 'revert':
+      void revertCommit(asLogCommit(d))
+      return
+  }
+}
+
+/** The changed file under the pointer, if the event happened on a row of the file list. */
+const fileUnder = (e: Event, commit: CommitDetails): ChangedFile | null => {
+  const row = closest(e, '.c-files .c-file')
+  return row ? (commit.files[Number(row.dataset.i)] ?? null) : null
 }
 
 export const initDetails = (): void => {
-  pane().addEventListener('click', (e) => {
-    const d = state.details
-    if (!d) return
-    if (closest(e, '[data-back]')) return renderDetails(d)
+  const pane = detailsPane()
+  pane.addEventListener('click', (e) => {
+    const commit = state.details
+    if (!commit) return
+    if (closest(e, '[data-back]')) return drawCommit(commit)
     if (closest(e, '[data-close-details]')) return clearSelection()
-    const act = closest(e, '[data-act-commit]')
-    if (act) return runAct(act.dataset.actCommit as string, d)
-    const copy = closest(e, '[data-copy]')
-    if (copy) return void copyText(copy.dataset.copy as string)
-    const go = closest(e, '[data-goto]')
-    if (go) return void gotoCommit(go.dataset.goto as string)
-    const file = closest(e, '.c-files .c-file')
-    if (file) openFile(d, d.files[Number(file.dataset.i)])
+    const action = closest(e, '[data-act-commit]')
+    if (action) return runCommitAction(action.dataset.actCommit as string, commit)
+    const copyTarget = closest(e, '[data-copy]')
+    if (copyTarget) return void copyText(copyTarget.dataset.copy as string)
+    const parentLink = closest(e, '[data-goto]')
+    if (parentLink) return void gotoCommit(parentLink.dataset.goto as string)
+    const file = fileUnder(e, commit)
+    if (file) openCommitFile(commit, file)
   })
-  pane().addEventListener('contextmenu', (e) => {
-    const d = state.details
-    const file = closest(e, '.c-files .c-file')
-    const f = d && file ? d.files[Number(file.dataset.i)] : null
-    if (!d || !f) return
-    // A file deleted here is blamed as it was just before.
-    const gone = f.status === 'D'
-    const parent = d.parents[0] ?? null
-    showMenu(e, [
-      { label: 'Open Diff', run: () => openFile(d, f) },
-      '-',
-      {
-        label: gone ? 'Blame Before This Commit' : 'Blame at This Commit',
-        disabled: gone && !parent,
-        run: () => openBlameTab(state.repo, f.path, gone ? parent : d.hash, 'blame'),
-      },
-      { label: 'File History', run: () => openBlameTab(state.repo, f.path, d.hash, 'history') },
-      { label: 'Copy Path', run: () => copyText(f.path) },
-    ])
+  pane.addEventListener('contextmenu', (e) => {
+    const commit = state.details
+    const file = commit ? fileUnder(e, commit) : null
+    if (commit && file) showCommitFileMenu(e, commit, file)
   })
 }

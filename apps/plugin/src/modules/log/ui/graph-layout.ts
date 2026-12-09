@@ -1,94 +1,108 @@
-// Commit graph layout: assigns each commit a lane and works out the line segments of its row.
-// Incremental: rows already laid out never change when more commits are appended, so a new page
-// of the log is laid out without touching the rows above it.
+// Commit graph layout: gives every commit a lane and the line pieces its row has to draw.
+// The layout is incremental. It only ever looks at the lanes that are open after the last row, so
+// appending the next page of commits leaves every row already computed exactly as it was.
 
 export type GraphCommit = { hash: string; parents: string[] }
 export type GraphSeg = { col: number; color: number }
 export type GraphRow = {
-  /** Lane of the commit's dot. */
+  /** Lane the commit's dot sits in. */
   col: number
-  /** Colour index of the dot. */
+  /** Colour index of that lane. */
   color: number
-  /** A line comes into the dot from above in the same lane. */
+  /** True when a line arrives from the row above into the dot. */
   hasTop: boolean
-  /** Lanes that run straight through this row. */
+  /** Lanes that cross the row without touching the dot. */
   passes: GraphSeg[]
-  /** Lanes that end in this dot (top to dot). */
+  /** Other lanes that were waiting for this commit and end in its dot. */
   merges: { from: number; color: number }[]
-  /** Lines leaving the dot downward (dot to bottom). */
+  /** Lines from the dot down to the lane of each parent. */
   parents: { to: number; color: number }[]
-  /** Lanes used in this row. */
+  /** How many lanes the row needs (rightmost lane used, plus one). */
   width: number
 }
 
-type Lane = { hash: string; color: number } | null
+/** A lane that is open, waiting for the commit it names. */
+type Track = { hash: string; color: number }
 
 export const createGraph = () => {
-  const lanes: Lane[] = []
-  let nextColor = 0
+  // Index = lane. An empty slot is a lane nobody is waiting on.
+  const tracks: (Track | undefined)[] = []
+  let colorCount = 0
+  const newColor = (): number => colorCount++
 
-  const firstFree = (): number => {
-    const i = lanes.indexOf(null)
-    return i === -1 ? lanes.length : i
+  const lowestEmpty = (): number => {
+    const hole = tracks.findIndex((t) => !t)
+    return hole < 0 ? tracks.length : hole
+  }
+  /** The lane waiting for `hash`, ignoring lane `skip`; -1 when there is none. */
+  const waitingFor = (hash: string, skip = -1): number =>
+    tracks.findIndex((t, lane) => lane !== skip && t?.hash === hash)
+
+  /** Picks the dot's lane: the one already waiting for the commit, else the lowest empty lane. */
+  const seat = (hash: string) => {
+    const lane = waitingFor(hash)
+    if (lane >= 0) return { col: lane, color: (tracks[lane] as Track).color, hasTop: true }
+    return { col: lowestEmpty(), color: newColor(), hasTop: false }
   }
 
-  const addOne = (commit: GraphCommit): GraphRow => {
-    let col = lanes.findIndex((l) => l !== null && l.hash === commit.hash)
-    const hasTop = col !== -1
-    let color: number
-    if (col === -1) {
-      col = firstFree()
-      color = nextColor++
-    } else {
-      color = (lanes[col] as NonNullable<Lane>).color
-    }
-
-    const passes: GraphSeg[] = []
+  /** Sorts the other open lanes into those that end in this dot and those that run past it. */
+  const sweep = (col: number, hash: string) => {
+    const passes: GraphRow['passes'] = []
     const merges: GraphRow['merges'] = []
-    for (let j = 0; j < lanes.length; j++) {
-      const lane = lanes[j]
-      if (!lane || j === col) continue
-      if (lane.hash === commit.hash) {
-        merges.push({ from: j, color: lane.color })
-        lanes[j] = null
-      } else passes.push({ col: j, color: lane.color })
-    }
-
-    const parents: GraphRow['parents'] = []
-    if (commit.parents.length === 0) lanes[col] = null
-    else {
-      const [first, ...rest] = commit.parents
-      const existing = lanes.findIndex((l, j) => l !== null && j !== col && l.hash === first)
-      if (existing !== -1) {
-        // Another lane already waits for this parent: join it instead of running in parallel.
-        lanes[col] = null
-        parents.push({ to: existing, color })
+    tracks.forEach((track, lane) => {
+      if (!track || lane === col) return
+      if (track.hash === hash) {
+        merges.push({ from: lane, color: track.color })
+        tracks[lane] = undefined
       } else {
-        lanes[col] = { hash: first, color }
-        parents.push({ to: col, color })
+        passes.push({ col: lane, color: track.color })
       }
-      for (const p of rest) {
-        let k = lanes.findIndex((l) => l !== null && l.hash === p)
-        if (k === -1) {
-          k = firstFree()
-          lanes[k] = { hash: p, color: nextColor++ }
-        }
-        parents.push({ to: k, color: (lanes[k] as NonNullable<Lane>).color })
-      }
-    }
-
-    const width =
-      Math.max(
-        col,
-        ...passes.map((s) => s.col),
-        ...merges.map((m) => m.from),
-        ...parents.map((p) => p.to),
-      ) + 1
-    while (lanes.length && lanes[lanes.length - 1] === null) lanes.pop()
-    return { col, color, hasTop, passes, merges, parents, width }
+    })
+    return { passes, merges }
   }
 
-  return { add: (commits: GraphCommit[]): GraphRow[] => commits.map(addOne) }
+  /** Hands the dot's lane on to the first parent and opens lanes for the others. */
+  const descend = (col: number, color: number, parentHashes: string[]): GraphRow['parents'] => {
+    const [first, ...others] = parentHashes
+    if (first === undefined) {
+      tracks[col] = undefined
+      return []
+    }
+    const lines: GraphRow['parents'] = []
+    const sharedLane = waitingFor(first, col)
+    if (sharedLane >= 0) {
+      // That parent already has a lane further along: end this one by joining it.
+      tracks[col] = undefined
+      lines.push({ to: sharedLane, color })
+    } else {
+      tracks[col] = { hash: first, color }
+      lines.push({ to: col, color })
+    }
+    for (const hash of others) {
+      let lane = waitingFor(hash)
+      if (lane < 0) {
+        lane = lowestEmpty()
+        tracks[lane] = { hash, color: newColor() }
+      }
+      lines.push({ to: lane, color: (tracks[lane] as Track).color })
+    }
+    return lines
+  }
+
+  const addCommit = (commit: GraphCommit): GraphRow => {
+    const { col, color, hasTop } = seat(commit.hash)
+    const { passes, merges } = sweep(col, commit.hash)
+    const parents = descend(col, color, commit.parents)
+    let rightmost = col
+    for (const seg of passes) rightmost = Math.max(rightmost, seg.col)
+    for (const merge of merges) rightmost = Math.max(rightmost, merge.from)
+    for (const line of parents) rightmost = Math.max(rightmost, line.to)
+    // Lanes that closed at the right edge are not needed by the next row.
+    while (tracks.length > 0 && !tracks[tracks.length - 1]) tracks.pop()
+    return { col, color, hasTop, passes, merges, parents, width: rightmost + 1 }
+  }
+
+  return { add: (commits: GraphCommit[]): GraphRow[] => commits.map(addCommit) }
 }
 
 export const layoutGraph = (commits: GraphCommit[]): GraphRow[] => createGraph().add(commits)

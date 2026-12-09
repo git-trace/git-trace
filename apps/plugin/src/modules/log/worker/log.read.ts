@@ -1,4 +1,5 @@
-// Read-only queries for the commit log, authors, commit details and containing branches.
+// Read-only git queries behind the log tab: pages of commits, the author list, one commit's details
+// and the branches that contain a commit.
 import type { CommitDetails, LogPage, LogQuery } from '#src/modules/log/log.types.ts'
 import { assertPaths, assertRev } from '../../../core/worker/git-guards.ts'
 import { runGit } from '../../../core/worker/git-runner.ts'
@@ -11,98 +12,129 @@ import {
   parseNumstat,
 } from './log.parse.ts'
 
-const clampInt = (v: unknown, min: number, max: number, fallback: number): number => {
-  const n = Number(v)
-  return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), min), max) : fallback
+const DEFAULT_PAGE = 300
+const MAX_PAGE = 5000
+const AUTHOR_SAMPLE = 3000
+// An empty repository (no HEAD yet) and an unknown revision both end in 128: that is "no commits".
+const EXIT_OK_OR_EMPTY = [0, 128]
+
+/** A whole number from untrusted input, held within [low, high]; `otherwise` when it is not numeric. */
+const wholeWithin = (raw: unknown, low: number, high: number, otherwise: number): number => {
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return otherwise
+  return Math.min(high, Math.max(low, Math.round(n)))
 }
 
-export const log = async (repo: string, q: LogQuery): Promise<LogPage> => {
-  const limit = clampInt(q.limit, 1, 5000, 300)
-  const skip = clampInt(q.skip, 0, Number.MAX_SAFE_INTEGER, 0)
-  const text = (q.text ?? '').trim()
-  // A hash: show that commit if it exists, else search messages for the text.
-  if (text && /^[0-9a-f]{4,40}$/i.test(text) && skip === 0) {
-    const one = await runGit(repo, [
+const LOOKS_LIKE_HASH = /^[0-9a-f]{4,40}$/i
+
+/** The commit a hash-like search text names, or an empty list when there is no such commit. */
+const findByHash = async (repo: string, text: string) => {
+  try {
+    const out = await runGit(repo, [
       'log',
+      '--max-count=1',
       '--decorate=full',
       `--format=${LOG_FORMAT}`,
-      '-n',
-      '1',
       `${text}^{commit}`,
       '--',
-    ]).then(parseLog, () => [])
-    if (one.length) return { commits: one, hasMore: false }
+    ])
+    return parseLog(out)
+  } catch {
+    return []
   }
-  const args = [
-    'log',
-    '--date-order',
-    '--decorate=full',
-    `--format=${LOG_FORMAT}`,
-    '-n',
-    String(limit + 1),
-  ]
-  if (skip) args.push(`--skip=${skip}`)
-  // Literal text: an author such as "dependabot[bot]" is not a regex.
-  if (q.author) args.push('--fixed-strings', `--author=${q.author}`)
-  if (q.since) args.push(`--since=${q.since}`)
-  if (text) args.push('-i', '--fixed-strings', `--grep=${text}`)
-  if (!q.ref || q.ref === 'all') args.push('--branches', '--remotes', '--tags', 'HEAD')
-  else args.push(assertRev(q.ref))
-  args.push('--')
-  if (q.path) args.push(...assertPaths([q.path]))
-  const commits = parseLog(await runGit(repo, args, { okExitCodes: [0, 128] }))
-  return { commits: commits.slice(0, limit), hasMore: commits.length > limit }
 }
 
-/** Authors of recent commits, most active first. */
-export const authors = async (repo: string): Promise<string[]> => {
-  const out = await runGit(repo, ['log', '--branches', '--remotes', '--format=%an', '-n', '3000'], {
-    okExitCodes: [0, 128],
-  })
-  const counts = new Map<string, number>()
-  for (const name of out.split('\n')) if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+/** The revision arguments of a page: every branch, remote and tag plus HEAD, or the one chosen ref. */
+const scopeArgs = (ref: string | undefined): string[] =>
+  !ref || ref === 'all' ? ['--branches', '--remotes', '--tags', 'HEAD'] : [assertRev(ref)]
+
+export const log = async (repo: string, q: LogQuery): Promise<LogPage> => {
+  const pageSize = wholeWithin(q.limit, 1, MAX_PAGE, DEFAULT_PAGE)
+  const offset = wholeWithin(q.skip, 0, Number.MAX_SAFE_INTEGER, 0)
+  const needle = (q.text ?? '').trim()
+
+  // A text that is a hash shows that commit when it exists; otherwise it is searched as a message.
+  if (offset === 0 && LOOKS_LIKE_HASH.test(needle)) {
+    const exact = await findByHash(repo, needle)
+    if (exact.length > 0) return { commits: exact, hasMore: false }
+  }
+
+  // One more than the page asks for tells whether another page exists.
+  const argv = [
+    'log',
+    '--decorate=full',
+    '--date-order',
+    `--format=${LOG_FORMAT}`,
+    `--max-count=${pageSize + 1}`,
+  ]
+  if (offset > 0) argv.push(`--skip=${offset}`)
+  // Searches are literal: an author like "dependabot[bot]" must not be read as a pattern.
+  if (q.author) argv.push(`--author=${q.author}`, '--fixed-strings')
+  if (q.since) argv.push(`--since=${q.since}`)
+  if (needle) argv.push('--regexp-ignore-case', '--fixed-strings', `--grep=${needle}`)
+  argv.push(...scopeArgs(q.ref), '--')
+  if (q.path) argv.push(...assertPaths([q.path]))
+
+  const found = parseLog(await runGit(repo, argv, { okExitCodes: EXIT_OK_OR_EMPTY }))
+  return { commits: found.slice(0, pageSize), hasMore: found.length > pageSize }
 }
+
+/** Names of the authors of recent commits, the one with the most commits first. */
+export const authors = async (repo: string): Promise<string[]> => {
+  const stdout = await runGit(
+    repo,
+    ['log', `--max-count=${AUTHOR_SAMPLE}`, '--format=%an', '--branches', '--remotes'],
+    { okExitCodes: EXIT_OK_OR_EMPTY },
+  )
+  const commitsBy = new Map<string, number>()
+  for (const name of stdout.split('\n').filter(Boolean)) {
+    commitsBy.set(name, (commitsBy.get(name) ?? 0) + 1)
+  }
+  return Array.from(commitsBy)
+    .sort(([, a], [, b]) => b - a)
+    .map(([name]) => name)
+}
+
+/** The diff of a commit against its first parent; a root commit is compared with the empty tree. */
+const diffOfCommit = (
+  repo: string,
+  hash: string,
+  firstParent: string | undefined,
+  report: '--name-status' | '--numstat',
+): Promise<string> =>
+  firstParent
+    ? runGit(repo, ['diff', '-M', '-z', report, firstParent, hash, '--'])
+    : runGit(repo, ['diff-tree', '-r', '--root', '--no-commit-id', '-M', '-z', report, hash])
 
 export const commitDetails = async (repo: string, hash: string): Promise<CommitDetails> => {
-  const details = parseDetails(
-    await runGit(repo, [
-      'show',
-      '-s',
-      '--decorate=full',
-      `--format=${DETAILS_FORMAT}`,
-      assertRev(hash),
-      '--',
-    ]),
-  )
-  const first = details.parents[0]
-  const changes = (mode: string): Promise<string> =>
-    first
-      ? runGit(repo, ['diff', mode, '-z', '-M', first, details.hash, '--'])
-      : runGit(repo, [
-          'diff-tree',
-          '--root',
-          '--no-commit-id',
-          '-r',
-          '-M',
-          mode,
-          '-z',
-          details.hash,
-        ])
-  const [names, nums] = await Promise.all([changes('--name-status'), changes('--numstat')])
-  const counts = parseNumstat(nums)
-  return {
-    ...details,
-    files: parseNameStatus(names).map((f) => ({ ...f, ...counts.get(f.path) })),
-  }
+  const shown = await runGit(repo, [
+    'show',
+    '--no-patch',
+    `--format=${DETAILS_FORMAT}`,
+    '--decorate=full',
+    assertRev(hash),
+    '--',
+  ])
+  const head = parseDetails(shown)
+  const parent = head.parents[0]
+  const [nameStatus, numstat] = await Promise.all([
+    diffOfCommit(repo, head.hash, parent, '--name-status'),
+    diffOfCommit(repo, head.hash, parent, '--numstat'),
+  ])
+  const lineCounts = parseNumstat(numstat)
+  const files = parseNameStatus(nameStatus).map((file) => ({
+    ...file,
+    ...lineCounts.get(file.path),
+  }))
+  return { ...head, files }
 }
 
-/** Branches that contain a commit. Slow on big repositories, so the panel asks only when shown. */
+/** Branches that contain a commit. Slow on big repositories, so the panel asks only when it shows them. */
 export const containedIn = async (repo: string, hash: string): Promise<string[]> => {
-  const out = await runGit(
+  const listing = await runGit(
     repo,
-    ['branch', '-a', '--contains', assertRev(hash), '--format=%(refname:short)'],
+    ['branch', '--all', '--format=%(refname:short)', '--contains', assertRev(hash)],
     { timeoutMs: 15_000 },
   )
-  return out.split('\n').filter((b) => b && !b.endsWith('/HEAD'))
+  return listing.split('\n').filter((name) => name !== '' && !name.endsWith('/HEAD'))
 }

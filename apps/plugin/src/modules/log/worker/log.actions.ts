@@ -1,15 +1,18 @@
-// Writes on commits: cherry-pick, revert and reset. Hashes are validated before git sees them.
+// Writes on a commit: cherry-pick, revert and reset. A hash passes the revision guard before git sees it.
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
-import type { LogAction } from '#src/modules/log/log.types.ts'
+import type { LogAction, ResetMode } from '#src/modules/log/log.types.ts'
 import { assertRev } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 
+const RESET_MODES: readonly ResetMode[] = ['soft', 'mixed', 'hard', 'keep']
+
+const validMode = (mode: ResetMode): ResetMode => {
+  if (!RESET_MODES.includes(mode)) throw new GitError('Invalid reset mode')
+  return mode
+}
+
 export const logActions: ActionHandlers<LogAction> = {
-  cherryPick: (repo, a) => runGit(repo, ['cherry-pick', assertRev(a.hash)]),
-  revert: (repo, a) => runGit(repo, ['revert', '--no-edit', assertRev(a.hash)]),
-  reset: (repo, a) => {
-    if (!['soft', 'mixed', 'hard', 'keep'].includes(a.mode))
-      throw new GitError('Invalid reset mode')
-    return runGit(repo, ['reset', `--${a.mode}`, assertRev(a.hash)])
-  },
+  cherryPick: (repo, { hash }) => runGit(repo, ['cherry-pick', assertRev(hash)]),
+  revert: (repo, { hash }) => runGit(repo, ['revert', '--no-edit', assertRev(hash)]),
+  reset: (repo, { hash, mode }) => runGit(repo, ['reset', `--${validMode(mode)}`, assertRev(hash)]),
 }

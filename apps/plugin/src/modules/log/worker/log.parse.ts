@@ -1,117 +1,161 @@
-// Parsers for the log: commit decorations, log records, commit details, name-status and numstat.
+// Turns git's log, show and diff output into plain data: ref decorations, commit records, commit
+// details, the changed-file list and per-file line counts.
 import { FS, RS } from '../../../core/worker/git-format.ts'
 import type { ChangedFile, Commit, Ref } from '#src/core/shared/git.types.ts'
 import type { CommitDetails } from '#src/modules/log/log.types.ts'
 
-/** "HEAD -> refs/heads/main, refs/remotes/origin/main, tag: refs/tags/v1" (from --decorate=full). */
-export const parseDecoration = (decoration: string): Ref[] => {
-  const refs: Ref[] = []
-  for (const raw of decoration ? decoration.split(', ') : []) {
-    let part = raw.trim()
-    if (!part) continue
-    let current = false
-    if (part.startsWith('HEAD -> ')) {
-      current = true
-      part = part.slice('HEAD -> '.length)
-    } else if (part === 'HEAD') {
-      refs.push({ type: 'head', name: 'HEAD' })
-      continue
-    }
-    if (part.startsWith('tag: ')) part = part.slice(5)
-    if (part.startsWith('refs/heads/')) refs.push({ type: 'local', name: part.slice(11), current })
-    else if (part.startsWith('refs/remotes/')) {
-      const name = part.slice(13)
-      if (!name.endsWith('/HEAD')) refs.push({ type: 'remote', name })
-    } else if (part.startsWith('refs/tags/')) refs.push({ type: 'tag', name: part.slice(10) })
-    else refs.push({ type: 'other', name: part })
-  }
-  return refs
+const HEAD_ARROW = 'HEAD -> '
+const TAG_LABEL = 'tag: '
+const HEADS_DIR = 'refs/heads/'
+const REMOTES_DIR = 'refs/remotes/'
+const TAGS_DIR = 'refs/tags/'
+
+/** What follows `prefix` in `full`, or null when `full` does not start with it. */
+const afterPrefix = (full: string, prefix: string): string | null =>
+  full.startsWith(prefix) ? full.slice(prefix.length) : null
+
+/** One entry of a `%D` list written with --decorate=full; null for entries that name nothing. */
+const refFromEntry = (entry: string): Ref | null => {
+  let label = entry.trim()
+  if (label === '') return null
+  if (label === 'HEAD') return { type: 'head', name: 'HEAD' }
+
+  const onBranch = label.startsWith(HEAD_ARROW)
+  if (onBranch) label = label.slice(HEAD_ARROW.length)
+  const bare = afterPrefix(label, TAG_LABEL) ?? label
+
+  const branch = afterPrefix(bare, HEADS_DIR)
+  if (branch !== null) return { type: 'local', name: branch, current: onBranch }
+  const tracking = afterPrefix(bare, REMOTES_DIR)
+  if (tracking !== null)
+    return tracking.endsWith('/HEAD') ? null : { type: 'remote', name: tracking }
+  const tag = afterPrefix(bare, TAGS_DIR)
+  if (tag !== null) return { type: 'tag', name: tag }
+  return { type: 'other', name: bare }
 }
 
-export const LOG_FORMAT = ['%H', '%P', '%an', '%ae', '%at', '%D', '%s'].join('%x1f') + '%x1e'
+/** The refs of a commit from the text of its `%D` field, e.g. "HEAD -> refs/heads/main, tag: refs/tags/v1". */
+export const parseDecoration = (decoration: string): Ref[] =>
+  (decoration === '' ? [] : decoration.split(', '))
+    .map(refFromEntry)
+    .filter((ref): ref is Ref => ref !== null)
+
+const toMillis = (seconds: string): number => Number(seconds) * 1000
+const splitHashes = (field: string | undefined): string[] =>
+  (field ?? '').split(' ').filter(Boolean)
+
+// Each record is introduced by a record separator, so a record's own trailing newline is the only
+// thing git adds after it. Subject last: it is the one free-text field.
+export const LOG_FORMAT = '%x1e' + ['%an', '%ae', '%at', '%H', '%P', '%D', '%s'].join('%x1f')
 
 export const parseLog = (out: string): Commit[] => {
   const commits: Commit[] = []
-  for (const raw of out.split(RS)) {
-    const rec = raw.replace(/^\n+/, '')
-    if (!rec) continue
-    const [hash, parents, author, email, time, deco, subject] = rec.split(FS)
-    if (!hash || hash.length < 7) continue
+  for (const chunk of out.split(RS)) {
+    const [author, email, authored, hash, parents, decoration, subject] = chunk.split(FS)
+    // The text before the first separator is empty; a record without a full hash is not a commit.
+    if (hash === undefined || hash.length < 7) continue
     commits.push({
       hash,
-      parents: parents ? parents.split(' ').filter(Boolean) : [],
+      parents: splitHashes(parents),
       author,
       email,
-      time: Number(time) * 1000,
-      refs: parseDecoration(deco ?? ''),
-      subject: subject ?? '',
+      time: toMillis(authored),
+      refs: parseDecoration(decoration ?? ''),
+      subject: (subject ?? '').replace(/\n+$/, ''),
     })
   }
   return commits
 }
 
+// The message comes last because it may span several lines.
 export const DETAILS_FORMAT = [
   '%H',
-  '%P',
+  '%at',
   '%an',
   '%ae',
-  '%at',
+  '%ct',
   '%cn',
   '%ce',
-  '%ct',
+  '%P',
   '%D',
   '%B',
 ].join('%x1f')
 
 export const parseDetails = (out: string): Omit<CommitDetails, 'files'> => {
-  const [hash, parents, author, email, time, committer, committerEmail, ctime, deco, ...body] =
-    out.split(FS)
-  return {
-    hash: hash.trim(),
-    parents: parents ? parents.split(' ').filter(Boolean) : [],
+  const [
+    hash,
+    authored,
     author,
     email,
-    time: Number(time) * 1000,
+    committed,
     committer,
     committerEmail,
-    commitTime: Number(ctime) * 1000,
-    refs: parseDecoration(deco ?? ''),
-    message: body.join(FS).replace(/\s+$/, ''),
+    parents,
+    decoration,
+    ...message
+  ] = out.split(FS)
+  return {
+    hash: hash.trim(),
+    parents: splitHashes(parents),
+    author,
+    email,
+    time: toMillis(authored),
+    committer,
+    committerEmail,
+    commitTime: toMillis(committed),
+    refs: parseDecoration(decoration ?? ''),
+    // A message may itself contain the separator: put the pieces back.
+    message: message.join(FS).trimEnd(),
   }
 }
 
-/** `--name-status -z`: "M\0path\0R100\0old\0new\0". */
+/** Walks NUL-separated output one token at a time. */
+const tokenCursor = (out: string) => {
+  const tokens = out.split('\0')
+  let at = 0
+  return { more: (): boolean => at < tokens.length, take: (): string => tokens[at++] }
+}
+
+/** `--name-status -z` output: "M", path, then for a copy or rename "R100", old path, new path. */
 export const parseNameStatus = (out: string): ChangedFile[] => {
-  const parts = out.split('\0')
+  const cursor = tokenCursor(out)
   const files: ChangedFile[] = []
-  for (let i = 0; i < parts.length;) {
-    const status = parts[i++]
-    if (!status) continue
-    const letter = status[0]
-    if (letter === 'R' || letter === 'C') {
-      const oldPath = parts[i++]
-      files.push({ status: letter, path: parts[i++], oldPath })
-    } else files.push({ status: letter, path: parts[i++] })
+  while (cursor.more()) {
+    const code = cursor.take()
+    if (!code) continue
+    const status = code[0]
+    if (status === 'R' || status === 'C') {
+      const oldPath = cursor.take()
+      files.push({ status, path: cursor.take(), oldPath })
+    } else {
+      files.push({ status, path: cursor.take() })
+    }
   }
   return files
 }
 
+export type LineCounts = { add: number | null; del: number | null }
+
+// A binary file reports "-" instead of a number.
+const countOf = (field: string): number | null => (field === '-' ? null : Number(field))
+
 /**
- * `git diff --numstat -z`: "add\tdel\tpath\0", or for a rename "add\tdel\t\0old\0new\0". Keyed by the
- * new path; "-" counts (a binary file) become null.
+ * `git diff --numstat -z` output as counts by (new) path. A plain entry is "added<TAB>removed<TAB>path";
+ * a rename leaves the path empty and follows with the old path and the new path as separate tokens.
  */
-export const parseNumstat = (
-  out: string,
-): Map<string, { add: number | null; del: number | null }> => {
-  const parts = out.split('\0')
-  const counts = new Map<string, { add: number | null; del: number | null }>()
-  for (let i = 0; i < parts.length;) {
-    const rec = parts[i++]
-    if (!rec) continue
-    const [a, d, inline] = rec.split('\t')
-    const path = inline || (i++, parts[i++])
-    const num = (s: string): number | null => (s === '-' ? null : Number(s))
-    if (path) counts.set(path, { add: num(a), del: num(d) })
+export const parseNumstat = (out: string): Map<string, LineCounts> => {
+  const cursor = tokenCursor(out)
+  const byPath = new Map<string, LineCounts>()
+  while (cursor.more()) {
+    const entry = cursor.take()
+    if (!entry) continue
+    const [added, removed, inlinePath] = entry.split('\t')
+    let path = inlinePath
+    if (!path) {
+      cursor.take()
+      path = cursor.take()
+    }
+    if (path) byPath.set(path, { add: countOf(added), del: countOf(removed) })
   }
-  return counts
+  return byPath
 }

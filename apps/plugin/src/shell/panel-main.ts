@@ -9,7 +9,7 @@ import { initBanner } from '../modules/changes/ui/banner.view.ts'
 import { initChanges } from '../modules/changes/ui/changes.view.ts'
 import { initCommitBox } from '../modules/changes/ui/commit-box.ts'
 import { initConflictsDialog } from '../modules/conflicts/ui/conflicts.dialog.ts'
-import { initDetails, renderDetailsEmpty } from '../modules/log/ui/details.view.ts'
+import { initDetails, resetDetails } from '../modules/log/ui/details.view.ts'
 import { initLog } from '../modules/log/ui/log.view.ts'
 import { initSwitcher } from '../modules/workspaces/ui/switcher.view.ts'
 import { loadWorkspaces } from '../modules/workspaces/ui/workspace.controller.ts'
@@ -46,7 +46,7 @@ const STARTUP_STEPS: (() => void)[] = [
   initBanner,
   initConflictsDialog,
   initSwitcher,
-  renderDetailsEmpty,
+  resetDetails,
   wireEvents,
 ]
 
