@@ -1,5 +1,5 @@
-// Panel layout: tabs, draggable splitters with remembered sizes, and the narrow (stacked) mode the
-// panel switches to in a slim sidebar.
+// Panel layout: the tabs, splitters whose sizes are remembered, and the stacked "narrow" mode used
+// when the sidebar is slim.
 import { $, $$, readPref, writePref } from '../core/ui/dom.utils.ts'
 import { refreshLogRows } from '../modules/log/ui/log.view.ts'
 import { loadBoard } from '../modules/worktrees/ui/board.view.ts'
@@ -8,99 +8,136 @@ import { toastError } from '../core/ui/overlay.ts'
 import { state, type Tab } from './panel.store.ts'
 import { PREF_KEYS } from '../core/ui/ui.constants.ts'
 
-const NARROW_PX = 760
+/** Below this width of the panel the log, details and changes stack vertically. */
+const NARROW_BELOW_PX = 760
 
+const TAB_PANES: Record<Tab, string> = {
+  log: '#logView',
+  changes: '#changesView',
+  board: '#boardView',
+}
+
+/** Shows one tab, hides the others, and loads the data the newly shown tab needs. */
 export const setTab = (tab: Tab): void => {
   state.tab = tab
-  for (const t of $$('.c-tab')) {
-    const on = t.dataset.tab === tab
-    t.classList.toggle('is-active', on)
-    t.setAttribute('aria-selected', String(on))
+  $$('.c-tab').forEach((button) => {
+    const active = button.dataset.tab === tab
+    button.classList.toggle('is-active', active)
+    button.setAttribute('aria-selected', String(active))
+  })
+  for (const [name, selector] of Object.entries(TAB_PANES)) $(selector).hidden = name !== tab
+  if (tab === 'changes' && state.repo) {
+    const reportFailure = (err: unknown): void => toastError('Could not read changes', err)
+    void loadStatus().catch(reportFailure)
   }
-  $('#logView').hidden = tab !== 'log'
-  $('#changesView').hidden = tab !== 'changes'
-  $('#boardView').hidden = tab !== 'board'
-  if (tab === 'changes' && state.repo)
-    void loadStatus().catch((err) => toastError('Could not read changes', err))
   if (tab === 'board') void loadBoard(true)
 }
 
-const setSize = (name: string, value: string): void =>
-  document.documentElement.style.setProperty(`--${name}`, value)
+// Splitters ---------------------------------------------------------------------------------------
 
-const clamp = (v: number, lo: number, hi: number): number =>
-  Math.round(Math.min(Math.max(v, lo), hi))
+type SizeVar = { name: string; value: string }
+type SizeStore = Record<string, string>
 
-/** The CSS variable a splitter drag sets, and its value at the pointer. */
-const sizeAt = (which: string, rect: DOMRect, e: PointerEvent): [string, string] => {
+const applySize = ({ name, value }: SizeVar): void => {
+  const { style } = document.documentElement
+  style.setProperty(`--${name}`, value)
+}
+
+const clampPx = (value: number, min: number, max: number): string =>
+  `${Math.round(Math.min(Math.max(value, min), max))}px`
+
+/** The CSS variable a drag of the splitter `which` sets, and its value for the pointer position. */
+const sizeUnderPointer = (which: string, box: DOMRect, e: PointerEvent): SizeVar => {
   if (state.narrow) {
+    // Stacked: every splitter resizes the pane below it, measured from the bottom edge.
     const name = which === 'changes' ? 'changes-h' : 'details-h'
-    return [name, `${clamp(rect.bottom - e.clientY, 80, rect.height - 120)}px`]
+    return { name, value: clampPx(box.bottom - e.clientY, 80, box.height - 120) }
   }
-  if (which === 'branches')
-    return ['branches-w', `${clamp(e.clientX - rect.left, 120, rect.width * 0.5)}px`]
-  if (which === 'details')
-    return ['details-w', `${clamp(rect.right - e.clientX, 200, rect.width * 0.6)}px`]
-  return ['changes-w', `${clamp(e.clientX - rect.left, 200, rect.width * 0.7)}px`]
+  const fromLeft = e.clientX - box.left
+  switch (which) {
+    case 'branches':
+      return { name: 'branches-w', value: clampPx(fromLeft, 120, box.width * 0.5) }
+    case 'details':
+      return { name: 'details-w', value: clampPx(box.right - e.clientX, 200, box.width * 0.6) }
+    default:
+      return { name: 'changes-w', value: clampPx(fromLeft, 200, box.width * 0.7) }
+  }
+}
+
+const savedSizes = (): SizeStore => readPref<SizeStore>(PREF_KEYS.sizes, {})
+
+/** Starts dragging a splitter on pointerdown; the size is saved when the pointer is released. */
+const beginDrag = (handle: HTMLElement, down: PointerEvent): void => {
+  down.preventDefault()
+  const box = (handle.parentElement as HTMLElement).getBoundingClientRect()
+  const which = handle.dataset.split as string
+  const gesture = new AbortController()
+  let latest: SizeVar | null = null
+  handle.classList.add('is-dragging')
+  handle.setPointerCapture(down.pointerId)
+  handle.addEventListener(
+    'pointermove',
+    (e) => {
+      latest = sizeUnderPointer(which, box, e)
+      applySize(latest)
+    },
+    { signal: gesture.signal },
+  )
+  handle.addEventListener(
+    'pointerup',
+    () => {
+      gesture.abort()
+      handle.classList.remove('is-dragging')
+      if (latest) writePref(PREF_KEYS.sizes, { ...savedSizes(), [latest.name]: latest.value })
+    },
+    { signal: gesture.signal },
+  )
+}
+
+/** Forgets the saved sizes that belong to a splitter, so its panes return to the stylesheet's size. */
+const resetSplitter = (handle: HTMLElement): void => {
+  const which = handle.dataset.split as string
+  const sizes = savedSizes()
+  for (const name of Object.keys(sizes).filter((key) => key.startsWith(which))) {
+    document.documentElement.style.removeProperty(`--${name}`)
+    delete sizes[name]
+  }
+  writePref(PREF_KEYS.sizes, sizes)
 }
 
 const setupSplitters = (): void => {
-  for (const [k, v] of Object.entries(readPref<Record<string, string>>(PREF_KEYS.sizes, {})))
-    setSize(k, v)
-  for (const sp of $$('.c-splitter')) {
-    sp.addEventListener('pointerdown', (e) => {
-      e.preventDefault()
-      const rect = (sp.parentElement as HTMLElement).getBoundingClientRect()
-      let last: [string, string] | null = null
-      sp.classList.add('is-dragging')
-      sp.setPointerCapture(e.pointerId)
-      const move = (ev: PointerEvent): void => {
-        last = sizeAt(sp.dataset.split as string, rect, ev)
-        setSize(...last)
-      }
-      const up = (): void => {
-        sp.classList.remove('is-dragging')
-        sp.removeEventListener('pointermove', move)
-        sp.removeEventListener('pointerup', up)
-        if (last)
-          writePref(PREF_KEYS.sizes, { ...readPref(PREF_KEYS.sizes, {}), [last[0]]: last[1] })
-      }
-      sp.addEventListener('pointermove', move)
-      sp.addEventListener('pointerup', up)
-    })
-    // Double click restores the default size.
-    sp.addEventListener('dblclick', () => {
-      const sizes = readPref<Record<string, string>>(PREF_KEYS.sizes, {})
-      for (const k of Object.keys(sizes))
-        if (k.startsWith(sp.dataset.split as string)) {
-          document.documentElement.style.removeProperty(`--${k}`)
-          delete sizes[k]
-        }
-      writePref(PREF_KEYS.sizes, sizes)
-    })
+  for (const [name, value] of Object.entries(savedSizes())) applySize({ name, value })
+  for (const handle of $$('.c-splitter')) {
+    handle.addEventListener('pointerdown', (e) => beginDrag(handle, e))
+    handle.addEventListener('dblclick', () => resetSplitter(handle))
   }
 }
 
-const setupNarrow = (): void => {
-  const app = $('#app')
-  const check = (): void => {
-    const narrow = app.clientWidth < NARROW_PX
+// Narrow mode -------------------------------------------------------------------------------------
+
+const watchWidth = (): void => {
+  const shell = $('#app')
+  const measure = (): void => {
+    const narrow = shell.clientWidth < NARROW_BELOW_PX
     if (narrow === state.narrow) return
     state.narrow = narrow
-    app.classList.toggle('is-narrow', narrow)
+    shell.classList.toggle('is-narrow', narrow)
     refreshLogRows()
   }
-  new ResizeObserver(check).observe(app)
-  check()
+  new ResizeObserver(measure).observe(shell)
+  measure()
 }
 
 export const initLayout = (): void => {
-  for (const t of $$('.c-tab')) t.addEventListener('click', () => setTab(t.dataset.tab as Tab))
-  $('#toggleBranches').addEventListener('click', () => {
+  $$('.c-tab').forEach((button) => {
+    button.addEventListener('click', () => setTab(button.dataset.tab as Tab))
+  })
+  const toggle = $('#toggleBranches')
+  toggle.addEventListener('click', () => {
     const open = $('#logView').classList.toggle('is-branches-open')
-    $('#toggleBranches').classList.toggle('is-on', open)
+    toggle.classList.toggle('is-on', open)
     if (open) $('#branchFilter').focus()
   })
   setupSplitters()
-  setupNarrow()
+  watchWidth()
 }

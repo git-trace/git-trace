@@ -5,12 +5,16 @@ import type { WorkerContext } from '#src/core/worker/worker.types.ts'
 import { repoOf, safe } from './handler.utils.ts'
 import { revealPanel } from './reveal-panel.ts'
 
+// Git output returned to the panel is cut to this many characters.
+const OUTPUT_LIMIT = 4000
+
 export const registerCore = (orca: OrcaWorkerApi, ctx: WorkerContext): void => {
   orca.panels.handle(
     'git.action',
     safe(async (i, panelId) => {
-      const output = await ctx.act(repoOf(i), i, panelId)
-      return { output: typeof output === 'string' ? output.trim().slice(0, 4000) : '' }
+      const result = await ctx.act(repoOf(i), i, panelId)
+      const text = typeof result === 'string' ? result : ''
+      return { output: text.trim().slice(0, OUTPUT_LIMIT) }
     }),
   )
   orca.panels.handle(

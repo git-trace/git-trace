@@ -1,35 +1,44 @@
-// Runs git for the worker: where a repository lives (native or inside WSL) and how to start git there.
-import { spawn } from 'node:child_process'
+// Starting git for the worker: where a repository lives (plain folder or inside WSL), the command line
+// and environment used there, and the helpers that run it and collect its output.
+import { spawn, type ChildProcess } from 'node:child_process'
 import { isAbsolute, join, posix } from 'node:path'
 
 type RepoLocation = { kind: 'wsl'; distro: string; path: string } | { kind: 'native'; path: string }
 
-const WSL_UNC = /^[\\/]{2}wsl(?:\.localhost|\$)[\\/]([^\\/]+)([\\/].*)?$/i
+// Groups: 1 = the share prefix (\\wsl.localhost\Distro), 2 = the distro name, 3 = the path inside it.
+const WSL_SHARE = /^([\\/]{2}wsl(?:\.localhost|\$)[\\/]([^\\/]+))(.*)$/i
 
-/**
- * Orca on Windows names WSL workspaces by UNC path (\\wsl.localhost\Distro\repo). Windows git on such
- * a path is slow and trips "dubious ownership", so those repositories run git inside the distro.
- */
-export const parseRepoPath = (p: string): RepoLocation => {
-  const m = WSL_UNC.exec(p)
-  if (!m) return { kind: 'native', path: p }
-  const rest = (m[2] || '/').replace(/\\/g, '/')
-  return { kind: 'wsl', distro: m[1], path: rest.length > 1 ? rest.replace(/\/+$/, '') : '/' }
+type WslParts = { unc: string; distro: string; dir: string }
+
+const splitWslShare = (repo: string): WslParts | null => {
+  const hit = WSL_SHARE.exec(repo)
+  if (!hit) return null
+  const inside = hit[3].replaceAll('\\', '/').replace(/\/+$/, '')
+  return { unc: hit[1], distro: hit[2], dir: inside || '/' }
 }
 
-/** A path git printed, as this host can open it (inside WSL, /var/x is \\wsl.localhost\Distro\var\x). */
+/**
+ * Orca on Windows names a WSL workspace by its UNC share. Windows git on such a share is slow and
+ * refuses it as "dubious ownership", so these repositories run git inside the distro instead.
+ */
+export const parseRepoPath = (p: string): RepoLocation => {
+  const wsl = splitWslShare(p)
+  return wsl ? { kind: 'wsl', distro: wsl.distro, path: wsl.dir } : { kind: 'native', path: p }
+}
+
+/** A path printed by git, turned into one this host can open (/var/x in WSL becomes a UNC path). */
 export const hostPath = (
   repo: string,
   gitPath: string,
   platform: string = process.platform,
 ): string => {
-  const loc = parseRepoPath(repo)
-  if (loc.kind === 'wsl' && platform === 'win32') {
-    const prefix = /^[\\/]{2}wsl(?:\.localhost|\$)[\\/][^\\/]+/i.exec(repo)?.[0] ?? ''
-    const abs = gitPath.startsWith('/') ? gitPath : posix.join(loc.path, gitPath)
-    return prefix + abs.replace(/\//g, '\\')
+  const wsl = platform === 'win32' ? splitWslShare(repo) : null
+  if (wsl) {
+    const absolute = gitPath.startsWith('/') ? gitPath : posix.join(wsl.dir, gitPath)
+    return wsl.unc + absolute.replaceAll('/', '\\')
   }
-  return isAbsolute(gitPath) ? gitPath : join(repo, gitPath)
+  if (isAbsolute(gitPath)) return gitPath
+  return join(repo, gitPath)
 }
 
 export type GitCommand = {
@@ -39,10 +48,13 @@ export type GitCommand = {
   env: Record<string, string>
 }
 
+// Settings given to every git call so that its output is plain text a parser can rely on.
+const OUTPUT_SETTINGS = ['core.quotepath=off', 'color.ui=never', 'core.pager=cat']
+
 /**
- * The process to start. GIT_LITERAL_PATHSPECS makes ":foo" or "*.txt" name exactly that file; it is
- * off only for commands given no paths that use pathspec magic themselves (`stash push -u`).
- * GIT_EDITOR=true: nothing may open an editor here.
+ * The process to start for one git call. Pathspecs are literal (":foo" and "*.txt" name those files)
+ * except for the few commands that need pathspec magic themselves, such as `stash push -u`. Nothing
+ * may prompt or open an editor: this runs without a terminal.
  */
 export const buildCommand = (
   repo: string,
@@ -50,50 +62,50 @@ export const buildCommand = (
   platform: string = process.platform,
   literalPathspecs = true,
 ): GitCommand => {
-  const loc = parseRepoPath(repo)
-  const gitArgs = [
-    '-c',
-    'core.quotepath=off',
-    '-c',
-    'color.ui=never',
-    '-c',
-    'core.pager=cat',
-    ...args,
+  const location = parseRepoPath(repo)
+  const gitArgs = [...OUTPUT_SETTINGS.flatMap((setting) => ['-c', setting]), ...args]
+  const pairs: [string, string][] = [
+    ['GIT_TERMINAL_PROMPT', '0'],
+    ['GIT_OPTIONAL_LOCKS', '0'],
+    ['GIT_EDITOR', 'true'],
+    ['LC_ALL', 'C.UTF-8'],
   ]
-  const env: Record<string, string> = {
-    GIT_TERMINAL_PROMPT: '0',
-    GIT_OPTIONAL_LOCKS: '0',
-    ...(literalPathspecs ? { GIT_LITERAL_PATHSPECS: '1' } : {}),
-    GIT_EDITOR: 'true',
-    LC_ALL: 'C.UTF-8',
+  if (literalPathspecs) pairs.push(['GIT_LITERAL_PATHSPECS', '1'])
+  const env = Object.fromEntries(pairs)
+
+  if (location.kind === 'native' || platform !== 'win32') {
+    return { file: 'git', args: gitArgs, cwd: location.path, env }
   }
-  if (loc.kind === 'wsl' && platform === 'win32') {
-    // --exec skips the login shell; `env` carries variables across the Windows/Linux boundary.
-    const envArgs = Object.entries(env).map(([k, v]) => `${k}=${v}`)
-    return {
-      file: 'wsl.exe',
-      args: ['-d', loc.distro, '--cd', loc.path, '--exec', 'env', ...envArgs, 'git', ...gitArgs],
-      cwd: undefined,
-      env: {},
-    }
+  // Through wsl.exe the Windows environment does not reach git, so `env` sets it on the Linux side.
+  // --exec avoids the login shell.
+  const target = ['-d', location.distro, '--cd', location.path]
+  const viaEnv = ['--exec', 'env', ...pairs.map(([name, value]) => `${name}=${value}`)]
+  return {
+    file: 'wsl.exe',
+    args: [...target, ...viaEnv, 'git', ...gitArgs],
+    cwd: undefined,
+    env: {},
   }
-  return { file: 'git', args: gitArgs, cwd: loc.path, env }
 }
 
-export class GitError extends Error {
-  code: string
-  stderr: string
-  exitCode: number | null
-  constructor(
-    message: string,
-    info: { stderr?: string; exitCode?: number | null; code?: string } = {},
-  ) {
+type GitErrorInfo = { stderr?: string; exitCode?: number | null; code?: string }
+
+/** A failed git call; `code` is stable for the panel, `stderr` and `exitCode` are what git reported. */
+class GitError extends Error {
+  readonly code: string
+  readonly stderr: string
+  readonly exitCode: number | null
+
+  constructor(message: string, info: GitErrorInfo = {}) {
     super(message)
-    this.code = info.code ?? 'git_failed'
-    this.stderr = info.stderr ?? ''
-    this.exitCode = info.exitCode ?? null
+    const { code = 'git_failed', stderr = '', exitCode = null } = info
+    this.code = code
+    this.stderr = stderr
+    this.exitCode = exitCode
   }
 }
+
+export { GitError }
 
 export type RunOptions = {
   input?: string
@@ -103,101 +115,126 @@ export type RunOptions = {
   literalPathspecs?: boolean
 }
 
-/** Runs git and resolves with raw stdout. Output past `maxBytes` is cut and still resolves. */
+const DEFAULT_TIMEOUT_MS = 60_000
+const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
+
+/** Runs git and resolves with raw stdout. Output past `maxBytes` is cut off and still resolves. */
 export const runGitBuffer = (
   repo: string,
   args: string[],
   opts: RunOptions = {},
 ): Promise<Buffer> => {
-  const {
-    input,
-    timeoutMs = 60_000,
-    okExitCodes = [0],
-    maxBytes = 64 * 1024 * 1024,
-    literalPathspecs = true,
-  } = opts
-  const cmd = buildCommand(repo, args, process.platform, literalPathspecs)
-  return new Promise((resolve, reject) => {
-    let child: ReturnType<typeof spawn>
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const accepted = opts.okExitCodes ?? [0]
+  const cap = opts.maxBytes ?? DEFAULT_MAX_BYTES
+  const launch = buildCommand(repo, args, process.platform, opts.literalPathspecs ?? true)
+  const verb = args[0]
+
+  return new Promise<Buffer>((resolve, reject) => {
+    let settled = false
+    const finish = (outcome: () => void): void => {
+      if (settled) return
+      settled = true
+      outcome()
+    }
+
+    let proc: ChildProcess
     try {
-      child = spawn(cmd.file, cmd.args, {
-        cwd: cmd.cwd,
-        env: { ...process.env, ...cmd.env },
+      const spawnOptions = {
+        cwd: launch.cwd,
+        env: { ...process.env, ...launch.env },
         windowsHide: true,
-        stdio: ['pipe', 'pipe', 'pipe'],
-      })
+        stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'],
+      }
+      proc = spawn(launch.file, launch.args, spawnOptions)
     } catch (err) {
       reject(new GitError(`Could not start git: ${(err as Error)?.message ?? err}`))
       return
     }
-    const out: Buffer[] = []
-    const errOut: Buffer[] = []
-    let size = 0
-    let truncated = false
-    const timer = setTimeout(() => {
-      child.kill()
-      reject(new GitError(`git ${args[0]} timed out after ${Math.round(timeoutMs / 1000)} s`))
+
+    const stdoutChunks: Buffer[] = []
+    const stderrChunks: Buffer[] = []
+    let held = 0
+    let clipped = false
+
+    const clock = setTimeout(() => {
+      proc.kill()
+      const seconds = Math.round(timeoutMs / 1000)
+      finish(() => reject(new GitError(`git ${verb} timed out after ${seconds} s`)))
     }, timeoutMs)
-    child.stdout?.on('data', (chunk: Buffer) => {
-      if (truncated) return
-      size += chunk.length
-      if (size > maxBytes) {
-        truncated = true
-        out.push(chunk.subarray(0, chunk.length - (size - maxBytes)))
-        child.kill()
+
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      if (clipped) return
+      const room = cap - held
+      if (chunk.length > room) {
+        clipped = true
+        stdoutChunks.push(chunk.subarray(0, room))
+        proc.kill()
         return
       }
-      out.push(chunk)
+      held += chunk.length
+      stdoutChunks.push(chunk)
     })
-    child.stderr?.on('data', (chunk: Buffer) => errOut.push(chunk))
-    child.on('error', (err) => {
-      clearTimeout(timer)
-      reject(new GitError(`Could not run git: ${err.message}`))
+    proc.stderr?.on('data', (chunk: Buffer) => stderrChunks.push(chunk))
+
+    proc.on('error', (err) => {
+      clearTimeout(clock)
+      finish(() => reject(new GitError(`Could not run git: ${err.message}`)))
     })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      const raw = Buffer.concat(out)
-      if (truncated || okExitCodes.includes(code ?? -1)) return resolve(raw)
-      const stderr = Buffer.concat(errOut).toString('utf8').trim()
-      reject(
-        new GitError(
-          stderr || raw.toString('utf8').trim() || `git ${args[0]} exited with code ${code}`,
-          { stderr, exitCode: code },
-        ),
-      )
+    proc.on('close', (code) => {
+      clearTimeout(clock)
+      const stdout = Buffer.concat(stdoutChunks)
+      if (clipped || accepted.includes(code ?? -1)) {
+        finish(() => resolve(stdout))
+        return
+      }
+      const errText = Buffer.concat(stderrChunks).toString('utf8').trim()
+      const message =
+        errText || stdout.toString('utf8').trim() || `git ${verb} exited with code ${code}`
+      finish(() => reject(new GitError(message, { stderr: errText, exitCode: code })))
     })
-    // git may exit before reading all of its input: ignore EPIPE.
-    child.stdin?.on('error', () => undefined)
-    if (input !== undefined) child.stdin?.end(input, 'utf8')
-    else child.stdin?.end()
+
+    // git can exit before it has read all of its input; that EPIPE is not an error here.
+    proc.stdin?.on('error', () => undefined)
+    if (opts.input === undefined) proc.stdin?.end()
+    else proc.stdin?.end(opts.input, 'utf8')
   })
 }
 
-/** Runs git and resolves with stdout as UTF-8 text. */
+/** Runs git and resolves with stdout decoded as UTF-8. */
 export const runGit = async (
   repo: string,
   args: string[],
   opts: RunOptions = {},
-): Promise<string> => (await runGitBuffer(repo, args, opts)).toString('utf8')
+): Promise<string> => {
+  const raw = await runGitBuffer(repo, args, opts)
+  return raw.toString('utf8')
+}
 
-/** Reads one git config value, '' when unset. */
-export const gitConfig = async (repo: string, key: string): Promise<string> =>
-  (await runGit(repo, ['config', '--get', key], { okExitCodes: [0, 1] })).trim()
+/** One git config value; '' when the key is not set (git exits 1 then). */
+export const gitConfig = async (repo: string, key: string): Promise<string> => {
+  const argv = ['config', '--get', key]
+  // Exit code 1 means "no such key", which is an answer and not a failure.
+  const value = await runGit(repo, argv, { okExitCodes: [0, 1] })
+  return value.trim()
+}
 
-/** Runs fn over items with at most `limit` in flight (each git call is a process, a wsl.exe on WSL). */
+/**
+ * Maps items through fn with at most `limit` calls in flight; results keep the order of the items.
+ * Each git call is a process (a wsl.exe on WSL), so callers keep the number small.
+ */
 export const mapLimit = async <T, R>(
   items: T[],
   limit: number,
   fn: (item: T) => Promise<R>,
 ): Promise<R[]> => {
-  const out = new Array<R>(items.length)
-  let next = 0
-  const worker = async (): Promise<void> => {
-    while (next < items.length) {
-      const i = next++
-      out[i] = await fn(items[i])
-    }
+  const results = new Array<R>(items.length)
+  const pending = items.keys()
+  const lane = async (): Promise<void> => {
+    for (const index of pending) results[index] = await fn(items[index])
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-  return out
+  const running: Promise<void>[] = []
+  for (let n = 0; n < Math.min(limit, items.length); n++) running.push(lane())
+  await Promise.all(running)
+  return results
 }

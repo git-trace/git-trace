@@ -1,4 +1,5 @@
-// State of the Git panel, and the repository-scoped request helper every view uses.
+// The Git panel's shared state, plus the helpers that derive from it (change sections, remote names)
+// and the request helper that scopes calls to the repository on show.
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { Branches } from '#src/modules/branches/branches.types.ts'
 import type { Commit } from '#src/core/shared/git.types.ts'
@@ -16,6 +17,11 @@ export type Tab = 'log' | 'changes' | 'board'
 
 export const emptyFilters = (): Filters => ({ ref: 'all', text: '', author: '', since: '' })
 
+const graph = createGraph()
+
+// Flags describing a stash that was applied or popped into a conflicted tree.
+const stashFlags = { stashConflict: false, stashKept: false }
+
 export const state = {
   workspaces: [] as WorkspaceEntry[],
   repo: null as string | null,
@@ -25,7 +31,7 @@ export const state = {
   // Log
   commits: [] as Commit[],
   rows: [] as GraphRow[],
-  graph: createGraph(),
+  graph,
   hasMore: false,
   loadingLog: false,
   logToken: 0,
@@ -37,7 +43,7 @@ export const state = {
   details: null as CommitDetails | null,
   // Branch tree
   favorites: {} as Record<string, string[]>,
-  collapsed: new Set(['tags']),
+  collapsed: new Set<string>(['tags']),
   branchSel: null as string | null,
   // Changes
   tab: 'log' as Tab,
@@ -47,8 +53,7 @@ export const state = {
   acting: false,
   lastOp: '',
   conflictCount: null as number | null,
-  stashConflict: false,
-  stashKept: false,
+  ...stashFlags,
   // Workspaces
   focusedId: undefined as string | null | undefined,
   follow: true,
@@ -75,46 +80,44 @@ export const git = <K extends RepoRequest>(
 export const currentWorkspace = (): WorkspaceEntry | undefined =>
   state.workspaces.find((w) => w.path === state.repo)
 
-/** The working tree's files by section of the Changes tab. */
-export const changeGroups = (): Record<ChangeGroup, ChangeRow[]> => {
-  const files = state.status?.files ?? []
-  const of = (
-    group: ChangeGroup,
-    list: StatusFile[],
-    status: (f: StatusFile) => string,
-  ): ChangeRow[] => list.map((f) => ({ ...f, status: status(f), group }))
-  return {
-    conflicts: of(
-      'conflicts',
-      files.filter((f) => f.kind === 'conflict'),
-      () => 'U',
-    ),
-    staged: of(
-      'staged',
-      files.filter((f) => f.kind === 'changed' && f.index !== '.'),
-      (f) => f.index,
-    ),
-    unstaged: of(
-      'unstaged',
-      files.filter((f) => f.kind === 'changed' && f.worktree !== '.'),
-      (f) => f.worktree,
-    ),
-    untracked: of(
-      'untracked',
-      files.filter((f) => f.kind === 'untracked'),
-      () => '?',
-    ),
-  }
+type Section = {
+  group: ChangeGroup
+  /** Which files belong to the section. */
+  has: (f: StatusFile) => boolean
+  /** The one-letter state shown for a file in it. */
+  letter: (f: StatusFile) => string
 }
 
-/** "remote/branch" split on the longest known remote name (a remote may be called "team/a"). */
+/** A tracked file whose index (staged) or worktree (unstaged) side is not "." (unchanged). */
+const differs = (f: StatusFile, side: 'index' | 'worktree'): boolean =>
+  f.kind === 'changed' && f[side] !== '.'
+
+const SECTIONS: Section[] = [
+  { group: 'conflicts', has: (f) => f.kind === 'conflict', letter: () => 'U' },
+  { group: 'staged', has: (f) => differs(f, 'index'), letter: (f) => f.index },
+  { group: 'unstaged', has: (f) => differs(f, 'worktree'), letter: (f) => f.worktree },
+  { group: 'untracked', has: (f) => f.kind === 'untracked', letter: () => '?' },
+]
+
+/** The working tree's files, sorted into the sections of the Changes tab. */
+export const changeGroups = (): Record<ChangeGroup, ChangeRow[]> => {
+  const entries = state.status?.files ?? []
+  const sections = SECTIONS.map(({ group, has, letter }): [ChangeGroup, ChangeRow[]] => [
+    group,
+    entries.filter(has).map((f) => ({ ...f, status: letter(f), group })),
+  ])
+  return Object.fromEntries(sections) as Record<ChangeGroup, ChangeRow[]>
+}
+
+/**
+ * Splits "remote/branch" at the remote's name. The longest known remote wins, because a remote
+ * itself may contain a slash ("team/a"); an unknown prefix falls back to the first slash.
+ */
 export const splitRemote = (name: string): { remote: string; branch: string } => {
-  const remote = (state.branches?.remotesList ?? [])
-    .filter((r) => name.startsWith(`${r}/`))
-    .sort((a, b) => b.length - a.length)[0]
-  if (remote) return { remote, branch: name.slice(remote.length + 1) }
-  const slash = name.indexOf('/')
-  return slash > 0
-    ? { remote: name.slice(0, slash), branch: name.slice(slash + 1) }
-    : { remote: name, branch: name }
+  const byLength = [...(state.branches?.remotesList ?? [])].sort((a, b) => b.length - a.length)
+  const known = byLength.find((r) => name.startsWith(`${r}/`))
+  if (known) return { remote: known, branch: name.slice(known.length + 1) }
+  const cut = name.indexOf('/')
+  if (cut <= 0) return { remote: name, branch: name }
+  return { remote: name.slice(0, cut), branch: name.slice(cut + 1) }
 }

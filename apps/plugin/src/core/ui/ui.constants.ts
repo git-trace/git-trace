@@ -1,49 +1,51 @@
-// Sizes and lookup tables shared by the panel and the merge editor.
+// Sizes, colours and label tables shared by the panel and the editor tabs.
 import type { Operation } from '#src/core/shared/git.types.ts'
 
-/** Height of a log row; the virtual list depends on every row having it. */
+/** Pixel height of a log row; the virtual list needs every row to be exactly this tall. */
 export const LOG_ROW_H = 26
-/** Height of a diff line, likewise fixed for virtual scrolling. */
+/** Pixel height of a diff line; fixed for the same reason. */
 export const DIFF_ROW_H = 20
-/** Width of one graph lane. */
+/** Pixel width of one lane of the commit graph. */
 export const LANE_W = 14
-/** Lanes drawn before the graph column stops growing. */
+/** The graph column stops growing after this many lanes. */
 export const MAX_LANES = 24
 
-/** Lane colours: saturated enough to read on dark and light themes, distinct at a glance. */
+/** Colours of graph lanes and avatars: readable on dark and light themes, easy to tell apart. */
 export const LANE_COLORS = [
-  '#e0a82e',
-  '#9d6ff0',
-  '#26a69a',
-  '#ef6c4d',
-  '#4f8ff7',
-  '#5fb04a',
-  '#e05fa8',
-  '#c98a3c',
-  '#2fa8d4',
-  '#8a8ae6',
+  '#dba23a',
+  '#a47ee8',
+  '#2cb1a4',
+  '#e9714f',
+  '#5a96f4',
+  '#68b852',
+  '#d968a6',
+  '#c08c44',
+  '#35afdb',
+  '#9094e2',
 ]
 
-export const STATUS_NAMES: Record<string, string> = {
-  A: 'Added',
-  M: 'Modified',
-  D: 'Deleted',
-  R: 'Renamed',
-  C: 'Copied',
-  U: 'Conflict',
-  '?': 'Unversioned',
-  T: 'Type changed',
-}
+/** Display names of git's one-letter file states. */
+export const STATUS_NAMES: Record<string, string> = Object.fromEntries([
+  ['A', 'Added'],
+  ['M', 'Modified'],
+  ['D', 'Deleted'],
+  ['R', 'Renamed'],
+  ['C', 'Copied'],
+  ['U', 'Conflict'],
+  ['?', 'Unversioned'],
+  ['T', 'Type changed'],
+])
 
-export const OP_TITLES: Record<Operation, string> = {
-  merge: 'Merge',
-  rebase: 'Rebase',
-  am: 'git am',
-  'cherry-pick': 'Cherry-pick',
-  revert: 'Revert',
-}
+/** Headings for the operation a repository is in the middle of. */
+export const OP_TITLES = Object.fromEntries([
+  ['merge', 'Merge'],
+  ['rebase', 'Rebase'],
+  ['am', 'git am'],
+  ['cherry-pick', 'Cherry-pick'],
+  ['revert', 'Revert'],
+]) as Record<Operation, string>
 
-/** Storage keys of panel preferences kept in localStorage. */
+/** localStorage keys of the panel preferences. */
 export const PREF_KEYS = {
   follow: 'gittrace.follow',
   lastPicked: 'gittrace.lastPicked',
