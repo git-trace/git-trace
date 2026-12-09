@@ -4,7 +4,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { RepoStatus } from '#src/shared/git.types.ts'
 import { parseStatus } from './git-parse.ts'
 import { runGit } from './git-runner.ts'
-import { localWorkspaces, matchFocused } from './workspaces.ts'
+import { localWorkspaces, matchFocused, projectOf } from './workspaces.ts'
 
 type Status = Omit<RepoStatus, 'inProgress'>
 type FocusContext = { workspaceId?: string; branch: string; displayName: string } | null
@@ -193,7 +193,8 @@ export const createStatusTracker = (orca: OrcaWorkerApi) => {
       if (!context) return
       const current = usable.find((w) => w.path === repo)
       const ws = usable.find((w) => w.id === matchFocused(usable, context, current?.id ?? null))
-      if (ws) {
+      // A folder that is not Git keeps the last repository, as the panel does.
+      if (ws && (await projectOf(ws.path)).git) {
         repo = ws.path
         name = ws.name
       }
