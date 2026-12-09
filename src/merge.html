@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Merge</title>
+    <link rel="stylesheet" href="./assets/styles/merge.css" />
+  </head>
+  <body>
+    <div class="p-merge">
+      <header class="p-merge_bar">
+        <button
+          class="c-icon_btn"
+          data-m="prev"
+          title="Previous conflict (Shift+F7)"
+          aria-label="Previous conflict"
+          data-icon="chevronUp"
+        ></button>
+        <button
+          class="c-icon_btn"
+          data-m="next"
+          title="Next conflict (F7)"
+          aria-label="Next conflict"
+          data-icon="chevronDown"
+        ></button>
+        <span class="p-merge_count js-count"></span>
+        <button
+          class="c-btn is-small"
+          data-m="nonConflicting"
+          title="Take every change made on only one side"
+        >
+          Apply non-conflicting
+        </button>
+        <span class="l-spacer"></span>
+        <span class="p-merge_path js-path"></span>
+        <span class="l-spacer"></span>
+        <button class="c-btn is-small" data-m="reset" title="Start over from the conflict">
+          Reset
+        </button>
+        <button class="c-btn is-small" data-m="ours">Accept Yours</button>
+        <button class="c-btn is-small" data-m="theirs">Accept Theirs</button>
+        <button class="c-btn is-small is-primary" data-m="apply" title="Ctrl/Cmd+Enter">
+          Apply
+        </button>
+      </header>
+      <div id="editor" class="p-merge_editor">
+        <div class="p-merge_warn js-warn" hidden>
+          <span>This file was edited after the conflict. Apply replaces it with the Result.</span>
+          <button class="c-btn is-small" data-m="useCurrent">Use current file as Result</button>
+        </div>
+        <div class="p-merge_heads">
+          <div><b>Yours</b> <span class="js-ours"></span></div>
+          <div></div>
+          <div><b>Result</b></div>
+          <div></div>
+          <div><b>Theirs</b> <span class="js-theirs"></span></div>
+        </div>
+        <div class="p-merge_body">
+          <div class="p-merge_col" data-col="ours"></div>
+          <div class="p-merge_gut" data-col="gl"></div>
+          <div class="p-merge_col is-result" data-col="result"></div>
+          <div class="p-merge_gut" data-col="gr"></div>
+          <div class="p-merge_col" data-col="theirs"></div>
+        </div>
+      </div>
+      <div id="state" class="p-merge_state" hidden></div>
+    </div>
+    <script type="module" src="./ui/merge-main.ts"></script>
+  </body>
+</html>
