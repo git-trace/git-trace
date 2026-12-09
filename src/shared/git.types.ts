@@ -184,3 +184,13 @@ export type ViewRequest = {
 
 /** Contents of a merge-editor stub file: which conflict the tab resolves. */
 export type MergeStub = { v: 1; repo: string; path: string }
+/** A diff tab: what git.diff reads, and the header it shows. */
+export type DiffStub = {
+  v: 1
+  repo: string
+  query: DiffQuery
+  /** Status letter of the file (M, A, D, R…). */
+  status: string
+  /** Which version: "Working tree", "Staged", or the commit's hash and subject. */
+  where: string
+}

@@ -31,6 +31,14 @@
         "entry": "src/merge.html",
         "contentKind": "text",
         "priority": "default"
+      },
+      {
+        "id": "diff",
+        "title": "Git Trace Diff",
+        "extensions": [".gitdiff"],
+        "entry": "src/diff.html",
+        "contentKind": "text",
+        "priority": "default"
       }
     ],
     "commands": [
@@ -131,6 +139,15 @@
         "default": 500,
         "minimum": 50,
         "maximum": 5000
+      },
+      {
+        "key": "diffOpen",
+        "title": "Open diffs",
+        "description": "Where a file's diff opens when you click it in commit details or Changes.",
+        "type": "string",
+        "enum": ["tab", "panel"],
+        "enumLabels": ["In its own editor tab", "Inside the panel"],
+        "default": "tab"
       }
     ]
   },

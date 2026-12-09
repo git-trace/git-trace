@@ -15,7 +15,7 @@ import {
   status,
 } from './worker/git-read.ts'
 import { GitError } from './worker/git-runner.ts'
-import { openMergeTab } from './worker/merge-stub.ts'
+import { openDiffTab, openMergeTab } from './worker/editor-stub.ts'
 import { revealPanel } from './worker/reveal-panel.ts'
 import { createStatusTracker } from './worker/status-tracker.ts'
 import { listWorkspaces } from './worker/workspaces.ts'
@@ -120,6 +120,20 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
   orca.panels.handle(
     'merge.open',
     safe(async (i) => ({ opened: await openMergeTab(orca, repoOf(i), i.path) })),
+  )
+  orca.panels.handle(
+    'diff.open',
+    safe(async (i) => {
+      const { tag, ...rest } = i
+      const stub = {
+        v: 1 as const,
+        repo: repoOf(i),
+        query: rest.query,
+        status: rest.status,
+        where: rest.where,
+      }
+      return { opened: await openDiffTab(orca, stub, String(tag).slice(0, 40)) }
+    }),
   )
   orca.panels.handle(
     'git.action',

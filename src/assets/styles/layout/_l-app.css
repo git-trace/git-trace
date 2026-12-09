@@ -132,3 +132,16 @@
     transform: translateX(-102%);
   }
 }
+
+/* Diffs open in their own tab: the file list takes the whole Changes view. */
+.l-changes.is-tab-diff {
+  & > .c-splitter,
+  & > .p-diff {
+    display: none;
+  }
+  & .p-changes {
+    flex: 1;
+    width: auto;
+    border-right: 0;
+  }
+}

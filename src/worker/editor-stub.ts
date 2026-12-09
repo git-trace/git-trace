@@ -1,14 +1,16 @@
-// Opens the merge editor in a full editor tab. Orca opens editors on files, so a conflict becomes a
-// tiny JSON stub (repository + path) in a folder git never lists; the editor reads it and asks the worker.
+// Opens the merge and diff editors in full editor tabs. Orca opens editors on files, so each becomes a
+// tiny JSON stub (repository + what to show) in a folder git never lists; the editor reads it and asks
+// the worker.
 import { appendFile, mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { MergeStub } from '#src/shared/git.types.ts'
+import type { DiffStub, MergeStub } from '#src/shared/git.types.ts'
 import { assertPaths } from './git-guards.ts'
 import { GitError, hostPath, runGit } from './git-runner.ts'
 import { localWorkspaces } from './workspaces.ts'
 
 export const STUB_EXT = '.gittrace'
+export const DIFF_EXT = '.gitdiff'
 const STUB_DIR = 'git-trace'
 const MAX_AGE_MS = 2 * 24 * 3600_000
 
@@ -32,10 +34,10 @@ const stubFolder = async (repo: string): Promise<string> => {
   return `.${STUB_DIR}`
 }
 
-/** Removes our own stubs older than two days: regular files with our extension, nothing else. */
+/** Removes our own stubs older than two days: regular files with our extensions, nothing else. */
 const sweep = async (dir: string): Promise<void> => {
   for (const entry of await readdir(dir).catch(() => [] as string[])) {
-    if (!entry.endsWith(STUB_EXT)) continue
+    if (!entry.endsWith(STUB_EXT) && !entry.endsWith(DIFF_EXT)) continue
     const file = path.join(dir, entry)
     const st = await stat(file).catch(() => null)
     if (st?.isFile() && Date.now() - st.mtimeMs > MAX_AGE_MS)
@@ -43,38 +45,68 @@ const sweep = async (dir: string): Promise<void> => {
   }
 }
 
-/** A stub name per conflicted path: same file names in two folders get their own tabs. */
-const stubName = async (dir: string, conflictPath: string): Promise<string> => {
-  const base = `${path.posix.basename(conflictPath)} (merge)`
+/** A stub name per subject: a stub that already shows the same thing is reused, so is its tab. */
+const stubName = async (
+  dir: string,
+  base: string,
+  ext: string,
+  same: (existing: unknown) => boolean,
+): Promise<string> => {
   for (let n = 1; n < 50; n++) {
-    const name = `${base}${n > 1 ? ` ${n}` : ''}${STUB_EXT}`
+    const name = `${base}${n > 1 ? ` ${n}` : ''}${ext}`
     const existing = await readFile(path.join(dir, name), 'utf8').catch(() => null)
     if (existing === null) return name
     try {
-      if ((JSON.parse(existing) as MergeStub).path === conflictPath) return name
+      if (same(JSON.parse(existing))) return name
     } catch {
       // not ours to reuse: try the next name
     }
   }
-  throw new GitError('Too many merge tabs for files with this name')
+  throw new GitError('Too many tabs for files with this name')
 }
 
-export const openMergeTab = async (
+const checkPath = (p: string): void => {
+  assertPaths([p])
+  if (p.split('/').includes('..')) throw new GitError('Invalid path')
+}
+
+/** Writes the stub and opens it in Orca's window. */
+const openStub = async (
   orca: OrcaWorkerApi,
   repo: string,
-  conflictPath: string,
+  base: string,
+  ext: string,
+  stub: object,
 ): Promise<boolean> => {
-  assertPaths([conflictPath])
-  if (conflictPath.split('/').includes('..')) throw new GitError('Invalid path')
   const workspace = (await localWorkspaces(orca)).find((w) => w.path === repo)
   if (!workspace) throw new GitError('This repository is not open in Orca')
   const folder = await stubFolder(repo)
   const dir = path.join(repo, folder)
   await mkdir(dir, { recursive: true })
   await sweep(dir)
-  const name = await stubName(dir, conflictPath)
-  const stub: MergeStub = { v: 1, repo, path: conflictPath }
-  await writeFile(path.join(dir, name), JSON.stringify(stub))
+  const body = JSON.stringify(stub)
+  const name = await stubName(dir, base, ext, (s) => JSON.stringify(s) === body)
+  await writeFile(path.join(dir, name), body)
   await orca.host.call('editor.open', { workspaceId: workspace.id, path: path.join(folder, name) })
   return true
+}
+
+export const openMergeTab = (
+  orca: OrcaWorkerApi,
+  repo: string,
+  conflictPath: string,
+): Promise<boolean> => {
+  checkPath(conflictPath)
+  const stub: MergeStub = { v: 1, repo, path: conflictPath }
+  return openStub(orca, repo, `${path.posix.basename(conflictPath)} (merge)`, STUB_EXT, stub)
+}
+
+/** Opens a file's diff in a tab; tag says which version ("a1b2c3d4", "staged", "changes"). */
+export const openDiffTab = (orca: OrcaWorkerApi, stub: DiffStub, tag: string): Promise<boolean> => {
+  const { path: file, oldPath, stash } = stub.query
+  if (!file && !stash) throw new GitError('No file to show')
+  if (file) checkPath(file)
+  if (oldPath) checkPath(oldPath)
+  const base = file ? path.posix.basename(file) : 'stash'
+  return openStub(orca, stub.repo, `${base} (${tag.replace(/[\\/:*?"<>|]/g, '_')})`, DIFF_EXT, stub)
 }

@@ -34,6 +34,8 @@ export const state = {
   logToken: 0,
   filters: emptyFilters(),
   pageSize: 500,
+  /** Diffs open in their own editor tab (the diffOpen setting), else inside the panel. */
+  diffInTab: true,
   selected: null as string | null,
   details: null as CommitDetails | null,
   // Branch tree

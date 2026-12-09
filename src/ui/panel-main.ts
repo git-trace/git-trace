@@ -50,6 +50,8 @@ const showView = async (v: ViewRequest): Promise<void> => {
 const readSettings = async (): Promise<void> => {
   const size = Number(await orca.settings.get('logPageSize').catch(() => 0))
   if (size >= 50) state.pageSize = Math.min(size, 5000)
+  state.diffInTab = (await orca.settings.get('diffOpen').catch(() => 'tab')) !== 'panel'
+  $('#changesView').classList.toggle('is-tab-diff', state.diffInTab)
 }
 
 let changedTimer = 0

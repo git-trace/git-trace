@@ -1,0 +1,39 @@
+/* The diff editor tab: a header with the file and its version over a full-height diff. */
+.p-difftab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.p-difftab_bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.p-difftab_path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.p-difftab_where {
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.p-difftab .c-diff {
+  outline: 0;
+  font-size: 12.5px;
+}
+@media (max-width: 520px) {
+  .p-difftab_where {
+    display: none;
+  }
+}

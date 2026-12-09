@@ -2,6 +2,7 @@
 // `git branch --contains` is slow on big repositories) and the changed files with their diffs.
 import type { ChangedFile, Commit, CommitDetails } from '#src/shared/git.types.ts'
 import { $, closest, icon } from './dom.utils.ts'
+import { openDiffTab } from './diff-tab.service.ts'
 import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
 import {
   esc,
@@ -159,6 +160,11 @@ export const initDetails = (): void => {
     const go = closest(e, '[data-goto]')
     if (go) return void gotoCommit(go.dataset.goto as string)
     const file = closest(e, '.c-files .c-file')
-    if (file) void showCommitDiff(d, d.files[Number(file.dataset.i)])
+    if (!file) return
+    const f = d.files[Number(file.dataset.i)]
+    if (!state.diffInTab) return void showCommitDiff(d, f)
+    const short = d.hash.slice(0, 8)
+    const query = { hash: d.hash, parent: d.parents[0] ?? null, path: f.path, oldPath: f.oldPath }
+    void openDiffTab(query, f.status, `${short} · ${d.message.split('\n')[0]}`, short)
   })
 }

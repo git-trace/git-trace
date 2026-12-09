@@ -4,6 +4,7 @@ import { renderBanner } from './banner.view.ts'
 import { updateCommitButtons } from './commit-box.ts'
 import { conflictsDialog } from './conflicts.dialog.ts'
 import { fileRowHtml } from './details.view.ts'
+import { openDiffTab } from './diff-tab.service.ts'
 import { $, closest } from './dom.utils.ts'
 import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
 import { esc } from './format.utils.ts'
@@ -133,6 +134,22 @@ const showWorkingDiff = async (f: ChangeRow, quiet = false): Promise<void> => {
   } catch (err) {
     if (!quiet) diffMessage(host, errorText(err))
   }
+}
+
+const openWorkingTab = (f: ChangeRow): Promise<void> => {
+  const staged = f.group === 'staged'
+  const query = {
+    path: f.path,
+    oldPath: staged ? f.oldPath : undefined,
+    staged,
+    untracked: f.group === 'untracked',
+  }
+  return openDiffTab(
+    query,
+    f.status,
+    staged ? 'Staged' : 'Working tree',
+    staged ? 'staged' : 'changes',
+  )
 }
 
 /** Reads the status: redraws the list and banner, follows conflicts, keeps the open diff current. */
@@ -272,6 +289,8 @@ export const initChanges = (): void => {
       const s = state.stashes[Number(stashRow.dataset.stash)]
       select(stashKey(s))
       stashRow.classList.add('is-selected')
+      if (state.diffInTab)
+        return void openDiffTab({ stash: s.ref }, 'S', `${s.ref} · ${s.message}`, s.ref)
       return void showStashDiff(diffPane(), s)
     }
     const row = closest(e, '.c-file')
@@ -279,6 +298,7 @@ export const initChanges = (): void => {
     const f = rows[Number(row.dataset.i)]
     select(keyOf(f))
     row.classList.add('is-selected')
+    if (state.diffInTab) return void openWorkingTab(f)
     void showWorkingDiff(f)
   })
   list().addEventListener('dblclick', (e) => {

@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Diff</title>
+    <link rel="stylesheet" href="./assets/styles/diff.css" />
+  </head>
+  <body>
+    <div class="p-difftab">
+      <header class="p-difftab_bar">
+        <span class="c-st js-st"></span>
+        <span class="p-difftab_path js-path"></span>
+        <span class="js-stats"></span>
+        <span class="l-spacer"></span>
+        <span class="p-difftab_where js-where"></span>
+        <button
+          class="c-icon_btn"
+          data-a="reload"
+          title="Reload"
+          aria-label="Reload"
+          data-icon="refresh"
+        ></button>
+      </header>
+      <div class="c-diff" tabindex="0"></div>
+    </div>
+    <script type="module" src="./ui/diff-main.ts"></script>
+  </body>
+</html>

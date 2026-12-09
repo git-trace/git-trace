@@ -6,6 +6,7 @@ import type {
   ConflictInfo,
   DiffQuery,
   DiffResult,
+  DiffStub,
   GitAction,
   LogPage,
   LogQuery,
@@ -37,6 +38,8 @@ declare module 'orca' {
     'git.action': { input: Repo & GitAction; output: { output: string } }
     /** Opens the merge editor tab for one conflicted file. */
     'merge.open': { input: Repo & { path: string }; output: { opened: boolean } }
+    /** Opens a file's diff in its own editor tab; tag names the version in the tab title. */
+    'diff.open': { input: DiffStub & { tag: string }; output: { opened: boolean } }
     'ui.show': { input: ViewRequest; output: { shown: boolean } }
     /** A view a command asked for while no panel was open to hear it. */
     'ui.pending': { output: { view: ViewRequest | null } }
