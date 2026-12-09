@@ -1,6 +1,7 @@
 // Which repository the panel shows: Orca's workspaces, following Orca's focus, the person's picks,
 // and the refresh that re-reads everything about the repository.
 import type { RepoContext, WorkspaceEntry } from '#src/shared/git.types.ts'
+import { loadBoard, resetBoard } from './board.view.ts'
 import { loadBranches } from './branch-tree.view.ts'
 import { clearChangesDiff, loadStatus, refreshStashes } from './changes.view.ts'
 import { conflictsDialog } from './conflicts.dialog.ts'
@@ -66,7 +67,9 @@ export const setRepo = async (path: string | null): Promise<void> => {
   renderDetailsEmpty()
   clearChangesDiff()
   $('#branchTree').innerHTML = ''
+  resetBoard()
   if (path) await refreshAll(false)
+  if (path && state.tab === 'board') void loadBoard()
 }
 
 /**

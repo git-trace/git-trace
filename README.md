@@ -12,6 +12,7 @@ Based on [Git Toolbox for Orca](https://github.com/serhii-f8/orca-GitToolBox) (M
 - **Changes**: staged, unstaged, untracked and conflicted files; stage, rollback, diff with the changed span of each line marked; commit, amend, commit and push; stashes.
 - **Conflicts**: a dialog listing conflicted files, and a merge editor tab with Yours · Result · Theirs, take or ignore each change, edit the Result, F7 / Shift+F7 between conflicts, undo, and Apply.
 - **Status bar**: branch with ahead/behind counts, background fetch, and a notice when the branch falls behind.
+- **Worktrees**: every worktree of the project as a card: its agent (working, needs you, done), commits ahead of and behind a base branch, uncommitted files, the files it would conflict on when merged into the base (a real merge on git 2.38+, an overlap of changed files before that), and which other worktrees change the same files. Open it in Orca, show its log, or diff its commits against the base.
 - **Switcher** (Ctrl/Cmd+K in the panel): jump between projects and worktrees.
 
 ## Install
@@ -29,6 +30,7 @@ Orca prints the fingerprint the first time you load the plugin.
 | ------------------------------------- | ------------------------- |
 | Git Trace: Show Log                   |                           |
 | Git Trace: Show Changes               |                           |
+| Git Trace: Show Worktrees             |                           |
 | Git Trace: Switch Project or Worktree |                           |
 | Git Trace: Resolve Conflicts          |                           |
 | Git Trace: Fetch                      | click the status bar item |

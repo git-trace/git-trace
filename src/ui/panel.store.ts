@@ -15,7 +15,7 @@ import { request } from './request.service.ts'
 export type Filters = { ref: string; text: string; author: string; since: string }
 export type ChangeGroup = 'conflicts' | 'staged' | 'unstaged' | 'untracked'
 export type ChangeRow = StatusFile & { status: string; group: ChangeGroup }
-export type Tab = 'log' | 'changes'
+export type Tab = 'log' | 'changes' | 'board'
 
 export const emptyFilters = (): Filters => ({ ref: 'all', text: '', author: '', since: '' })
 

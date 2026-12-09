@@ -1,5 +1,6 @@
 // The panel/editor <-> worker contract, declared once for both sides.
 import type {
+  Board,
   Branches,
   CommitDetails,
   ConflictData,
@@ -38,6 +39,8 @@ declare module 'orca' {
     'git.action': { input: Repo & GitAction; output: { output: string } }
     /** Opens the merge editor tab for one conflicted file. */
     'merge.open': { input: Repo & { path: string }; output: { opened: boolean } }
+    /** Every worktree of the repository's project against a base branch (default: origin's). */
+    'worktrees.board': { input: Repo & { base?: string }; output: Board }
     /** Opens a file's diff in its own editor tab; tag names the version in the tab title. */
     'diff.open': { input: DiffStub & { tag: string }; output: { opened: boolean } }
     'ui.show': { input: ViewRequest; output: { shown: boolean } }

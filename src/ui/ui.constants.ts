@@ -49,4 +49,5 @@ export const PREF_KEYS = {
   lastPicked: 'gittrace.lastPicked',
   stashesOpen: 'gittrace.stashesOpen',
   sizes: 'gittrace.sizes',
+  boardBase: 'gittrace.boardBase',
 } as const

@@ -103,10 +103,10 @@ export const openMergeTab = (
 
 /** Opens a file's diff in a tab; tag says which version ("a1b2c3d4", "staged", "changes"). */
 export const openDiffTab = (orca: OrcaWorkerApi, stub: DiffStub, tag: string): Promise<boolean> => {
-  const { path: file, oldPath, stash } = stub.query
-  if (!file && !stash) throw new GitError('No file to show')
+  const { path: file, oldPath, stash, hash } = stub.query
+  if (!file && !stash && !hash) throw new GitError('No file to show')
   if (file) checkPath(file)
   if (oldPath) checkPath(oldPath)
-  const base = file ? path.posix.basename(file) : 'stash'
+  const base = file ? path.posix.basename(file) : stash ? 'stash' : 'changes'
   return openStub(orca, stub.repo, `${base} (${tag.replace(/[\\/:*?"<>|]/g, '_')})`, DIFF_EXT, stub)
 }

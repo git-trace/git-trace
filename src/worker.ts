@@ -19,6 +19,7 @@ import { openDiffTab, openMergeTab } from './worker/editor-stub.ts'
 import { revealPanel } from './worker/reveal-panel.ts'
 import { createStatusTracker } from './worker/status-tracker.ts'
 import { listWorkspaces } from './worker/workspaces.ts'
+import { readBoard } from './worker/worktree-board.ts'
 
 const repoOf = (input: unknown): string => {
   const repo = (input as { repo?: unknown } | undefined)?.repo
@@ -106,6 +107,10 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
     safe((i) => status(repoOf(i))),
   )
   orca.panels.handle(
+    'worktrees.board',
+    safe((i) => readBoard(orca, repoOf(i), i.base || undefined)),
+  )
+  orca.panels.handle(
     'git.stashes',
     safe((i) => stashes(repoOf(i))),
   )
@@ -189,6 +194,7 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
 
   orca.commands.register('gittrace.showLog', () => showFromCommand({ tab: 'log' }))
   orca.commands.register('gittrace.showChanges', () => showFromCommand({ tab: 'changes' }))
+  orca.commands.register('gittrace.showWorktrees', () => showFromCommand({ tab: 'board' }))
   orca.commands.register('gittrace.switch', () => showFromCommand({ switcher: true }))
   orca.commands.register('gittrace.conflicts', () =>
     showFromCommand({ tab: 'changes', conflicts: true }),

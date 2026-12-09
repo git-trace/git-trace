@@ -4,6 +4,7 @@ import type { ViewRequest } from '#src/shared/git.types.ts'
 import { initBanner } from './banner.view.ts'
 import { initBranchTree } from './branch-tree.view.ts'
 import { fetchAll, newBranch, pull, push } from './branch-ops.service.ts'
+import { initBoard, loadBoard } from './board.view.ts'
 import { initChanges, loadStatus, selectFirstChange } from './changes.view.ts'
 import { initCommitBox } from './commit-box.ts'
 import { conflictsDialog, initConflictsDialog } from './conflicts.dialog.ts'
@@ -60,7 +61,10 @@ const wireEvents = (): void => {
     if (!p || p.repo !== state.repo || state.acting) return
     if (p.reason) state.lastOp = p.reason
     clearTimeout(changedTimer)
-    changedTimer = setTimeout(() => void refreshAll(), 250)
+    changedTimer = setTimeout(() => {
+      void refreshAll()
+      if (state.tab === 'board') void loadBoard(true)
+    }, 250)
   })
   // A new page size applies to the next page loaded; the commits shown stay.
   orca.plugin.on('settings.changed', () => void readSettings())
@@ -94,6 +98,7 @@ const init = async (): Promise<void> => {
   initDetails()
   initBranchTree()
   initChanges()
+  initBoard()
   initCommitBox()
   initBanner()
   initConflictsDialog()

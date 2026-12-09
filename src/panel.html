@@ -64,6 +64,9 @@
             class="c-tab_count"
           ></span>
         </button>
+        <button class="c-tab" data-tab="board" role="tab" aria-selected="false">
+          <span data-icon="branch"></span>Worktrees
+        </button>
       </nav>
       <div id="banner" class="c-banner" role="status" hidden></div>
 
@@ -136,6 +139,23 @@
         </section>
         <div class="c-splitter" data-split="changes"></div>
         <section id="changesDiff" class="l-pane p-diff"></section>
+      </main>
+
+      <main id="boardView" class="l-view l-board" hidden>
+        <div class="c-board_bar">
+          <span class="c-muted">Compare with</span>
+          <select id="boardBase" class="c-select" aria-label="Base branch"></select>
+          <span id="boardNote" class="c-board_note"></span>
+          <span class="l-spacer"></span>
+          <button
+            id="boardRefresh"
+            class="c-icon_btn"
+            title="Refresh"
+            aria-label="Refresh"
+            data-icon="refresh"
+          ></button>
+        </div>
+        <div id="boardList" class="c-board"></div>
       </main>
 
       <div

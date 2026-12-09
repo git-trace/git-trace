@@ -182,3 +182,39 @@ test('a linked worktree keeps its stubs in an excluded folder', async () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('the worktree board compares each worktree with the base and finds shared files', async () => {
+  const dir = makeRepo()
+  const feat = `${dir}-feat`
+  const other = `${dir}-other`
+  let worker: Awaited<ReturnType<typeof mount>>['worker'] | null = null
+  try {
+    git(dir, 'worktree', 'add', '-q', '-b', 'feat', feat)
+    git(dir, 'worktree', 'add', '-q', '-b', 'other', other)
+    writeFileSync(path.join(feat, 'a.txt'), 'one\nFEAT\nthree\n')
+    git(feat, 'commit', '-q', '-am', 'feat change')
+    writeFileSync(path.join(dir, 'a.txt'), 'one\nMAIN\nthree\n')
+    git(dir, 'commit', '-q', '-am', 'main change')
+    writeFileSync(path.join(other, 'a.txt'), 'one\ntwo\nOTHER\n')
+    ;({ worker } = await mount(dir))
+    const board = await worker.request('worktrees.board', { repo: dir })
+    assert.equal(board.base, 'main')
+    assert.equal(board.rows[0].isBase, true)
+    const row = (b: string) => board.rows.find((r) => r.branch === b)
+    const f = row('feat')
+    assert.equal(f?.ahead, 1)
+    assert.equal(f?.behind, 1)
+    assert.deepEqual(f?.conflicts, ['a.txt'])
+    const o = row('other')
+    assert.equal(o?.dirty, 1)
+    assert.deepEqual(
+      o?.overlaps.map((x) => x.files),
+      [['a.txt']],
+    )
+  } finally {
+    await worker?.deactivate()
+    rmSync(feat, { recursive: true, force: true })
+    rmSync(other, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

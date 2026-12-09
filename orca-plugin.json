@@ -71,6 +71,11 @@
         "when": "workspace"
       },
       {
+        "id": "gittrace.showWorktrees",
+        "title": "Git Trace: Show Worktrees",
+        "when": "workspace"
+      },
+      {
         "id": "gittrace.conflicts",
         "title": "Git Trace: Resolve Conflicts",
         "when": "workspace"

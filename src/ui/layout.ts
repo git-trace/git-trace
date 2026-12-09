@@ -2,6 +2,7 @@
 // panel switches to in a slim sidebar.
 import { $, $$, readPref, writePref } from './dom.utils.ts'
 import { refreshLogRows } from './log.view.ts'
+import { loadBoard } from './board.view.ts'
 import { loadStatus } from './changes.view.ts'
 import { toastError } from './overlay.ts'
 import { state, type Tab } from './panel.store.ts'
@@ -18,8 +19,10 @@ export const setTab = (tab: Tab): void => {
   }
   $('#logView').hidden = tab !== 'log'
   $('#changesView').hidden = tab !== 'changes'
+  $('#boardView').hidden = tab !== 'board'
   if (tab === 'changes' && state.repo)
     void loadStatus().catch((err) => toastError('Could not read changes', err))
+  if (tab === 'board') void loadBoard(true)
 }
 
 const setSize = (name: string, value: string): void =>

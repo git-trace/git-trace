@@ -24,7 +24,7 @@ import {
   parseStashes,
   parseStatus,
 } from './git-parse.ts'
-import { runGit } from './git-runner.ts'
+import { GitError, runGit } from './git-runner.ts'
 
 const MAX_DIFF_BYTES = 768 * 1024
 
@@ -157,7 +157,11 @@ const isTruncated = (out: string): boolean => Buffer.byteLength(out, 'utf8') >= 
 
 const diffArgs = (q: DiffQuery): { args: string[]; ok: number[] } => {
   const path = q.path ?? ''
-  const paths = assertPaths(q.oldPath && q.oldPath !== path ? [q.oldPath, path] : [path])
+  // No path: the whole range (a branch against its base); only between two commits.
+  if (!path && !q.hash) throw new GitError('No file to show')
+  const paths = !path
+    ? []
+    : assertPaths(q.oldPath && q.oldPath !== path ? [q.oldPath, path] : [path])
   if (q.hash) {
     const hash = assertRev(q.hash)
     return q.parent
