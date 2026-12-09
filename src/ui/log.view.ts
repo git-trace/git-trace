@@ -149,6 +149,12 @@ export const selectRow = (i: number, scroll = true): void => {
   void loadDetails(c.hash)
 }
 
+/** Unselects the commit and closes its details. */
+export const clearSelection = (): void => {
+  renderDetailsEmpty()
+  list.refresh()
+}
+
 /** Shows a commit: selects it when loaded, else searches the log for its hash. */
 export const gotoCommit = async (hash: string): Promise<void> => {
   const i = state.commits.findIndex((c) => c.hash === hash)
@@ -241,6 +247,10 @@ const onRowContext = (e: MouseEvent): void => {
 
 const onKey = (e: KeyboardEvent): void => {
   if (!state.commits.length) return
+  if (e.key === 'Escape' && state.selected) {
+    e.preventDefault()
+    return clearSelection()
+  }
   const cur = state.commits.findIndex((c) => c.hash === state.selected)
   const last = state.commits.length - 1
   const page = list.pageSize()

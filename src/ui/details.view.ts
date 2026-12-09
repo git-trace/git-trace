@@ -17,7 +17,7 @@ import {
   splitPath,
 } from './format.utils.ts'
 import { refBadges } from './log-render.ts'
-import { gotoCommit } from './log.view.ts'
+import { clearSelection, gotoCommit } from './log.view.ts'
 import { copyText, showMenu } from './overlay.ts'
 import { git, state } from './panel.store.ts'
 import { errorText } from './request.service.ts'
@@ -106,6 +106,7 @@ const renderDetails = (d: CommitDetails): void => {
           <div class="c-commit_when" title="${esc(new Date(d.time).toLocaleString())}">${esc(relativeTime(d.time))}</div>
         </div>
         <button class="c-hash_chip" data-copy="${esc(d.hash)}" title="Copy full hash">${icon('copy')}${esc(d.hash.slice(0, 8))}</button>
+        <button class="c-icon_btn" data-close-details title="Close (Esc)" aria-label="Close details">${icon('close')}</button>
       </div>
       <h2 class="c-commit_subject">${esc(subject)}</h2>
       ${body ? `<p class="c-commit_body">${esc(body)}</p>` : ''}
@@ -187,6 +188,7 @@ export const initDetails = (): void => {
     const d = state.details
     if (!d) return
     if (closest(e, '[data-back]')) return renderDetails(d)
+    if (closest(e, '[data-close-details]')) return clearSelection()
     const act = closest(e, '[data-act-commit]')
     if (act) return runAct(act.dataset.actCommit as string, d)
     const copy = closest(e, '[data-copy]')
