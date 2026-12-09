@@ -1,0 +1,52 @@
+// The panel/editor <-> worker contract, declared once for both sides.
+import type {
+  Branches,
+  CommitDetails,
+  ConflictData,
+  ConflictInfo,
+  DiffQuery,
+  DiffResult,
+  GitAction,
+  LogPage,
+  LogQuery,
+  RepoContext,
+  RepoStatus,
+  Stash,
+  ViewRequest,
+} from '#src/shared/git.types.ts'
+
+type Repo = { repo: string }
+
+declare module 'orca' {
+  interface PluginRequests {
+    /** Orca's local workspaces with the Git project each belongs to, and which one is focused. */
+    'repo.context': { output: RepoContext }
+    /** Shows a workspace in Orca's window. */
+    'workspace.focus': { input: { workspaceId: string }; output: { opened: boolean } }
+    'git.branches': { input: Repo; output: Branches }
+    'git.log': { input: Repo & LogQuery; output: LogPage }
+    'git.authors': { input: Repo; output: string[] }
+    'git.details': { input: Repo & { hash: string }; output: CommitDetails }
+    /** Branches containing a commit; separate because `git branch --contains` is slow on big repositories. */
+    'git.containedIn': { input: Repo & { hash: string }; output: string[] }
+    'git.diff': { input: Repo & DiffQuery; output: DiffResult }
+    'git.status': { input: Repo; output: RepoStatus }
+    'git.stashes': { input: Repo; output: Stash[] }
+    'git.conflicts': { input: Repo; output: ConflictInfo }
+    'git.conflict': { input: Repo & { path: string }; output: ConflictData }
+    'git.action': { input: Repo & GitAction; output: { output: string } }
+    /** Opens the merge editor tab for one conflicted file. */
+    'merge.open': { input: Repo & { path: string }; output: { opened: boolean } }
+    'ui.show': { input: ViewRequest; output: { shown: boolean } }
+    /** A view a command asked for while no panel was open to hear it. */
+    'ui.pending': { output: { view: ViewRequest | null } }
+  }
+  interface PluginPanelEvents {
+    /** The repository changed: an action, a fetch, or something outside Orca (a terminal). */
+    'repo.changed': { repo: string; reason?: string; external?: boolean; from?: string | null }
+    /** Worktrees resolved to their Git projects in the background: ask for the context again. */
+    'workspaces.updated': Record<string, never>
+    'settings.changed': Record<string, never>
+    'ui.show': ViewRequest
+  }
+}

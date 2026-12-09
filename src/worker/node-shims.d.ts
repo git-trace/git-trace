@@ -1,0 +1,97 @@
+// Minimal typings for the Node built-ins the worker uses: the plugin ships without @types/node.
+declare const process: {
+  platform: string
+  env: Record<string, string | undefined>
+  resourcesPath?: string
+}
+
+interface Buffer extends Uint8Array {
+  toString(encoding?: 'utf8'): string
+  subarray(start?: number, end?: number): Buffer
+  equals(other: Uint8Array): boolean
+}
+declare const Buffer: {
+  concat(list: readonly Uint8Array[]): Buffer
+  from(data: string, encoding?: 'utf8'): Buffer
+  byteLength(text: string, encoding?: 'utf8'): number
+}
+
+declare module 'node:child_process' {
+  type Stream = {
+    on(event: 'data', cb: (chunk: Buffer) => void): void
+    on(event: 'error', cb: (err: Error) => void): void
+    end(data?: string, encoding?: 'utf8'): void
+  }
+  export type ChildProcess = {
+    stdout: Stream | null
+    stderr: Stream | null
+    stdin: Stream | null
+    kill(): void
+    on(event: 'error', cb: (err: Error) => void): void
+    on(event: 'close', cb: (code: number | null) => void): void
+  }
+  export function spawn(
+    file: string,
+    args: string[],
+    options: {
+      cwd?: string
+      env?: Record<string, string | undefined>
+      windowsHide?: boolean
+      stdio?: string[]
+    },
+  ): ChildProcess
+  export function execFile(
+    file: string,
+    args: string[],
+    options: { timeout?: number; windowsHide?: boolean },
+    cb: (err: Error | null, stdout: string) => void,
+  ): void
+  export function execFileSync(
+    file: string,
+    args: string[],
+    options?: { cwd?: string; encoding?: 'utf8'; input?: string; stdio?: string[] },
+  ): string
+}
+
+declare module 'node:fs' {
+  export function existsSync(path: string): boolean
+  export function readFileSync(path: string, encoding: 'utf8'): string
+  export function mkdtempSync(prefix: string): string
+  export function writeFileSync(path: string, data: string): void
+  export function rmSync(path: string, options: { recursive?: boolean; force?: boolean }): void
+  export function mkdirSync(path: string, options?: { recursive?: boolean }): void
+}
+
+declare module 'node:fs/promises' {
+  type Stats = { isDirectory(): boolean; isFile(): boolean; mtimeMs: number }
+  export function stat(path: string): Promise<Stats>
+  export function readFile(path: string, encoding: 'utf8'): Promise<string>
+  export function writeFile(path: string, data: string): Promise<void>
+  export function appendFile(path: string, data: string): Promise<void>
+  export function mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>
+  export function readdir(path: string): Promise<string[]>
+  export function unlink(path: string): Promise<void>
+}
+
+declare module 'node:os' {
+  export function tmpdir(): string
+}
+
+declare module 'node:url' {
+  export function fileURLToPath(url: string): string
+}
+
+declare module 'node:path' {
+  type PathApi = {
+    join(...parts: string[]): string
+    resolve(...parts: string[]): string
+    dirname(p: string): string
+    basename(p: string): string
+    isAbsolute(p: string): boolean
+  }
+  const path: PathApi & { posix: PathApi; win32: PathApi }
+  export default path
+  export const join: PathApi['join']
+  export const isAbsolute: PathApi['isAbsolute']
+  export const posix: PathApi
+}

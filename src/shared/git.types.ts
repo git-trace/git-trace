@@ -1,0 +1,186 @@
+// Data shapes shared by the worker, the panel and the merge editor. Every value crosses
+// orca.plugin.request as JSON, so only plain objects, arrays, strings, numbers and booleans.
+
+export type RefType = 'head' | 'local' | 'remote' | 'tag' | 'other'
+export type Ref = { type: RefType; name: string; current?: boolean }
+
+export type Commit = {
+  hash: string
+  parents: string[]
+  author: string
+  email: string
+  /** Author time in ms. */
+  time: number
+  refs: Ref[]
+  subject: string
+}
+
+export type LocalBranch = {
+  name: string
+  sha: string
+  upstream: string | null
+  ahead: number
+  behind: number
+  gone: boolean
+  current: boolean
+  date: number
+  subject: string
+}
+export type RemoteBranch = {
+  name: string
+  remote: string
+  branch: string
+  sha: string
+  date: number
+  subject: string
+}
+export type Tag = { name: string; sha: string; date: number }
+export type Branches = {
+  head: { branch: string | null; sha: string | null }
+  locals: LocalBranch[]
+  remotes: RemoteBranch[]
+  tags: Tag[]
+  remotesList: string[]
+}
+
+export type LogQuery = {
+  ref?: string
+  text?: string
+  author?: string
+  since?: string
+  path?: string
+  skip?: number
+  limit?: number
+}
+export type LogPage = { commits: Commit[]; hasMore: boolean }
+
+export type FileStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T' | 'U' | '?' | string
+export type ChangedFile = { status: FileStatus; path: string; oldPath?: string }
+
+export type CommitDetails = {
+  hash: string
+  parents: string[]
+  author: string
+  email: string
+  time: number
+  committer: string
+  committerEmail: string
+  commitTime: number
+  refs: Ref[]
+  message: string
+  files: ChangedFile[]
+}
+
+export type StatusFileKind = 'changed' | 'untracked' | 'conflict'
+export type StatusFile = {
+  path: string
+  oldPath?: string
+  index: string
+  worktree: string
+  kind: StatusFileKind
+}
+export type Operation = 'merge' | 'rebase' | 'am' | 'cherry-pick' | 'revert'
+export type RepoStatus = {
+  branch: string | null
+  oid: string | null
+  upstream: string | null
+  ahead: number
+  behind: number
+  files: StatusFile[]
+  inProgress: Operation | null
+}
+
+export type BinarySizes = { oldSize: number; newSize: number }
+export type DiffQuery = {
+  hash?: string
+  parent?: string | null
+  path?: string
+  oldPath?: string
+  staged?: boolean
+  untracked?: boolean
+  stash?: string
+}
+export type DiffResult = { diff: string; truncated: boolean; binary: BinarySizes | null }
+
+export type Stash = { ref: string; sha: string; date: number; message: string }
+
+export type ConflictEntry = { path: string; code: string; type: string }
+export type ConflictInfo = {
+  op: Operation | null
+  oursLabel: string
+  theirsLabel: string
+  files: ConflictEntry[]
+}
+export type WholeReason = false | 'binary' | 'large' | 'structural'
+export type ConflictData = {
+  path: string
+  base: string | null
+  ours: string | null
+  theirs: string | null
+  current: string | null
+  whole: WholeReason
+  deleted: 'both' | 'ours' | 'theirs' | null
+  mode: string
+}
+
+export type WorkspaceEntry = {
+  id: string
+  kind: string
+  name: string
+  path: string
+  branch: string | null
+  git: boolean
+  project: string | null
+  root: string | null
+  main: boolean
+  pending?: boolean
+}
+export type RepoContext = {
+  workspaces: WorkspaceEntry[]
+  focused: string | null
+  candidates: string[]
+  hasContext: boolean
+}
+
+export type ResetMode = 'soft' | 'mixed' | 'hard' | 'keep'
+export type Side = 'ours' | 'theirs'
+
+/** Every write the panel can ask for, by `op`. The worker validates each field before git sees it. */
+export type GitAction =
+  | { op: 'fetch' | 'pull' | 'stageAll' | 'unstageAll' | 'commitMerge' }
+  | { op: 'push'; branch?: string; force?: boolean }
+  | { op: 'updateBranch'; branch: string }
+  | { op: 'checkout'; ref: string; remote?: boolean; detach?: boolean }
+  | { op: 'createBranch'; name: string; start?: string; checkout?: boolean }
+  | { op: 'renameBranch'; from: string; to: string }
+  | { op: 'deleteBranch'; name: string; remote?: boolean; force?: boolean }
+  | { op: 'merge' | 'rebase'; ref: string }
+  | { op: 'abort'; what: Operation }
+  | { op: 'continue' | 'skip'; what: Operation }
+  | { op: 'cherryPick' | 'revert'; hash: string }
+  | { op: 'reset'; hash: string; mode: ResetMode }
+  | { op: 'createTag'; name: string; hash: string; message?: string }
+  | { op: 'deleteTag'; name: string }
+  | { op: 'stage' | 'unstage'; paths: string[] }
+  | { op: 'discard'; paths?: string[]; untracked?: string[] }
+  | { op: 'commit'; message: string; amend?: boolean; all?: boolean; push?: boolean }
+  | { op: 'stash'; message?: string }
+  | { op: 'stashPop' | 'stashDrop'; ref?: string }
+  | { op: 'stashApply'; ref: string }
+  | { op: 'stashBranch'; ref: string; name: string }
+  | { op: 'resolveSide'; paths: string[]; side: Side }
+  | { op: 'writeResolved'; path: string; content: string }
+
+export type GitActionOp = GitAction['op']
+
+/** What the panel should show, asked for by a palette command or the merge editor. */
+export type ViewRequest = {
+  tab?: 'log' | 'changes'
+  switcher?: boolean
+  select?: 'first'
+  conflicts?: boolean
+  repo?: string
+}
+
+/** Contents of a merge-editor stub file: which conflict the tab resolves. */
+export type MergeStub = { v: 1; repo: string; path: string }
