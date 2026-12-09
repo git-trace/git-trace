@@ -17,6 +17,7 @@ import {
 import { GitError } from './worker/git-runner.ts'
 import { openBlameTab, openDiffTab, openMergeTab } from './worker/editor-stub.ts'
 import { readBlame, readFileHistory } from './worker/file-history.ts'
+import { readImage } from './worker/image-read.ts'
 import { revealPanel } from './worker/reveal-panel.ts'
 import { createStatusTracker } from './worker/status-tracker.ts'
 import { listWorkspaces } from './worker/workspaces.ts'
@@ -140,6 +141,10 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
       }
       return { opened: await openDiffTab(orca, stub, String(tag).slice(0, 40)) }
     }),
+  )
+  orca.panels.handle(
+    'git.image',
+    safe((i) => readImage(repoOf(i), i.path, i.source)),
   )
   orca.panels.handle(
     'git.blame',

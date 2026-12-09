@@ -6,7 +6,8 @@ import { conflictsDialog } from './conflicts.dialog.ts'
 import { fileRowHtml } from './details.view.ts'
 import { openDiffTab } from './diff-tab.service.ts'
 import { $, closest } from './dom.utils.ts'
-import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
+import { diffMessage, statsHtml } from './diff.view.ts'
+import { showFileDiff } from './image-diff.ts'
 import { esc } from './format.utils.ts'
 import { tryAct } from './git-actions.service.ts'
 import { ask, copyText, showMenu } from './overlay.ts'
@@ -124,14 +125,15 @@ const showWorkingDiff = async (f: ChangeRow, quiet = false): Promise<void> => {
   }
   const host = $('.c-diff', pane)
   try {
-    const res = await git('git.diff', {
+    const query = {
       path: f.path,
       oldPath: f.group === 'staged' ? f.oldPath : undefined,
       staged: f.group === 'staged',
       untracked: f.group === 'untracked',
-    })
+    }
+    const res = await git('git.diff', query)
     if (pane.dataset.key !== key || !host.isConnected) return
-    $('.js-stats', pane).innerHTML = statsHtml(showDiff(host, res))
+    $('.js-stats', pane).innerHTML = statsHtml(showFileDiff(host, state.repo ?? '', query, res))
   } catch (err) {
     if (!quiet) diffMessage(host, errorText(err))
   }

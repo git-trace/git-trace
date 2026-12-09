@@ -6,13 +6,14 @@ declare const process: {
 }
 
 interface Buffer extends Uint8Array {
-  toString(encoding?: 'utf8'): string
+  toString(encoding?: 'utf8' | 'base64'): string
   subarray(start?: number, end?: number): Buffer
   equals(other: Uint8Array): boolean
 }
 declare const Buffer: {
   concat(list: readonly Uint8Array[]): Buffer
   from(data: string, encoding?: 'utf8'): Buffer
+  from(bytes: number[]): Buffer
   byteLength(text: string, encoding?: 'utf8'): number
 }
 
@@ -57,15 +58,16 @@ declare module 'node:fs' {
   export function existsSync(path: string): boolean
   export function readFileSync(path: string, encoding: 'utf8'): string
   export function mkdtempSync(prefix: string): string
-  export function writeFileSync(path: string, data: string): void
+  export function writeFileSync(path: string, data: string | Uint8Array): void
   export function rmSync(path: string, options: { recursive?: boolean; force?: boolean }): void
   export function mkdirSync(path: string, options?: { recursive?: boolean }): void
 }
 
 declare module 'node:fs/promises' {
-  type Stats = { isDirectory(): boolean; isFile(): boolean; mtimeMs: number }
+  type Stats = { isDirectory(): boolean; isFile(): boolean; mtimeMs: number; size: number }
   export function stat(path: string): Promise<Stats>
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
+  export function readFile(path: string): Promise<Buffer>
   export function writeFile(path: string, data: string): Promise<void>
   export function appendFile(path: string, data: string): Promise<void>
   export function mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>

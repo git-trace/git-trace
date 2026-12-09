@@ -5,7 +5,8 @@ import { checkout, cherryPick, newBranch, revertCommit } from './branch-ops.serv
 import { $, closest, icon } from './dom.utils.ts'
 import { openBlameTab } from './blame-tab.service.ts'
 import { openDiffTab } from './diff-tab.service.ts'
-import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
+import { diffMessage, statsHtml } from './diff.view.ts'
+import { showFileDiff } from './image-diff.ts'
 import {
   esc,
   initials,
@@ -153,14 +154,10 @@ const showCommitDiff = async (d: CommitDetails, f: ChangedFile): Promise<void> =
   const host = $('.c-diff', pane())
   diffMessage(host, 'Loading…')
   try {
-    const res = await git('git.diff', {
-      hash: d.hash,
-      parent: d.parents[0] ?? null,
-      path: f.path,
-      oldPath: f.oldPath,
-    })
+    const query = { hash: d.hash, parent: d.parents[0] ?? null, path: f.path, oldPath: f.oldPath }
+    const res = await git('git.diff', query)
     if (state.details !== d || !host.isConnected) return
-    $('.js-stats', pane()).innerHTML = statsHtml(showDiff(host, res))
+    $('.js-stats', pane()).innerHTML = statsHtml(showFileDiff(host, state.repo ?? '', query, res))
   } catch (err) {
     diffMessage(host, errorText(err))
   }

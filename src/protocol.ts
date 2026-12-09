@@ -11,6 +11,7 @@ import type {
   DiffResult,
   DiffStub,
   FileHistory,
+  ImageSource,
   GitAction,
   LogPage,
   LogQuery,
@@ -46,6 +47,11 @@ declare module 'orca' {
     'worktrees.board': { input: Repo & { base?: string }; output: Board }
     /** Opens a file's diff in its own editor tab; tag names the version in the tab title. */
     'diff.open': { input: DiffStub & { tag: string }; output: { opened: boolean } }
+    /** One version of an image as a data URL; url null when missing or too large. */
+    'git.image': {
+      input: Repo & { path: string; source: ImageSource }
+      output: { url: string | null; size: number }
+    }
     /** Who last changed each line of a file; rev null is the working tree. */
     'git.blame': { input: Repo & { path: string; rev: string | null }; output: Blame }
     /** Commits that changed a file, newest first, following renames. */

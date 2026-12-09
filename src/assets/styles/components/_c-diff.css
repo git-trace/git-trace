@@ -75,3 +75,64 @@
   color: var(--muted);
   font-family: var(--orca-font-sans, system-ui);
 }
+
+/* A binary image change: both versions side by side on a checkerboard, stacked when narrow. */
+.c-imgdiff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  font-family: var(--orca-font-sans, system-ui);
+}
+.c-imgdiff_side {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  & figcaption {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  & figcaption b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  &:first-child:not(:last-child) figcaption b {
+    color: var(--del);
+  }
+  &:last-child:not(:first-child) figcaption b {
+    color: var(--add);
+  }
+  &:only-child {
+    max-width: 720px;
+  }
+}
+.c-imgdiff_box {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: repeating-conic-gradient(
+      color-mix(in srgb, var(--fg) 8%, transparent) 0 25%,
+      transparent 0 50%
+    )
+    0 0 / 16px 16px;
+  & img {
+    max-width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+  }
+}
+.c-imgdiff_none {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 12px;
+}

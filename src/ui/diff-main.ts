@@ -3,7 +3,8 @@
 import type { DiffStub } from '#src/shared/git.types.ts'
 import { openBlameTab } from './blame-tab.service.ts'
 import { $, $$, applyIcons, closest, icon } from './dom.utils.ts'
-import { diffMessage, showDiff, statsHtml } from './diff.view.ts'
+import { diffMessage, statsHtml } from './diff.view.ts'
+import { showFileDiff } from './image-diff.ts'
 import { esc } from './format.utils.ts'
 import { errorText, request } from './request.service.ts'
 
@@ -29,7 +30,9 @@ const load = async (quiet: boolean): Promise<void> => {
   if (!quiet) diffMessage(host, 'Loading…')
   try {
     const res = await request('git.diff', { repo: stub.repo, ...stub.query })
-    $('.js-stats').innerHTML = statsHtml(showDiff(host, res, { files: !stub.query.path }))
+    $('.js-stats').innerHTML = statsHtml(
+      showFileDiff(host, stub.repo, stub.query, res, { files: !stub.query.path }),
+    )
   } catch (err) {
     if (!quiet) diffMessage(host, errorText(err))
   }

@@ -107,6 +107,8 @@ export type DiffQuery = {
   untracked?: boolean
   stash?: string
 }
+/** Where an image version is read from: the file on disk, the index, or a commit. */
+export type ImageSource = { at: 'disk' } | { at: 'index' } | { at: 'rev'; rev: string }
 export type DiffResult = { diff: string; truncated: boolean; binary: BinarySizes | null }
 
 export type Stash = { ref: string; sha: string; date: number; message: string }
