@@ -45,6 +45,11 @@ test('reads each kind of diff and the sizes of a changed binary', async () => {
     const binary = await diff(repo, { path: 'blob.bin', hash: tip, parent: base })
     assert.deepEqual(binary.binary, { oldSize: 4, newSize: 6 })
     assert.ok((await diff(repo, { path: 'note.txt', hash: tip })).diff.includes('+beta'))
+
+    // Two revisions without a path: every file that differs, as a compare shows it.
+    run(repo, 'tag', 'start', base)
+    const range = (await diff(repo, { hash: 'main', parent: 'refs/tags/start' })).diff
+    assert.ok(range.includes('note.txt') && range.includes('blob.bin'))
   } finally {
     rmSync(repo, { recursive: true, force: true })
   }

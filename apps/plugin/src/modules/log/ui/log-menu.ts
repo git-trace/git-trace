@@ -9,6 +9,7 @@ import {
   revertCommit,
 } from '../../branches/ui/branch-ops.service.ts'
 import { shortRev } from '../../../core/ui/format.utils.ts'
+import { compareItems } from '../../diff/ui/compare.service.ts'
 import { copyText, showMenu } from '../../../core/ui/overlay.ts'
 import { state } from '../../../shell/panel.store.ts'
 import { copyMessage } from './details.view.ts'
@@ -46,7 +47,11 @@ const rewriteEntries = (commit: Commit): MenuEntry[] => [
 
 export const showCommitMenu = (e: MouseEvent, commit: Commit): void => {
   const title: MenuEntry = { head: `${shortRev(commit.hash)} ${commit.subject}` }
-  const groups = [copyEntries(commit), switchEntries(commit), rewriteEntries(commit)]
+  const compare = compareItems(
+    { rev: commit.hash, label: shortRev(commit.hash) },
+    commit.hash === state.branches?.head.sha,
+  )
+  const groups = [copyEntries(commit), switchEntries(commit), compare, rewriteEntries(commit)]
   // A separator goes between the groups, never at either end.
   const entries = groups.flatMap((group, at) => (at === 0 ? group : ['-' as const, ...group]))
   showMenu(e, [title, ...entries])

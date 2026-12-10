@@ -2,6 +2,7 @@
 import type { LocalBranch, RemoteBranch, Tag } from '#src/modules/branches/branches.types.ts'
 import { tryAct } from '../../../core/ui/git-actions.service.ts'
 import { type MenuAction, type MenuItem, copyText } from '../../../core/ui/overlay.ts'
+import { compareItems } from '../../diff/ui/compare.service.ts'
 import { setRefFilter } from '../../log/ui/log.view.ts'
 import {
   checkout,
@@ -81,6 +82,8 @@ export const localBranchMenu = (branch: LocalBranch, ctx: MenuContext): MenuItem
     newBranchFrom(branch.name),
     commitsNotInHead(branch.name, here),
     SEPARATOR,
+    ...compareItems({ rev: branch.name, label: branch.name }, here),
+    SEPARATOR,
     mergeInto(branch.name, ctx, here),
     rebaseHeadOnto(branch.name, ctx, here),
     SEPARATOR,
@@ -100,6 +103,8 @@ export const remoteBranchMenu = (branch: RemoteBranch, ctx: MenuContext): MenuIt
   newBranchFrom(branch.name, branch.branch),
   commitsNotInHead(branch.name),
   SEPARATOR,
+  ...compareItems({ rev: branch.name, label: branch.name }, false),
+  SEPARATOR,
   mergeInto(branch.name, ctx),
   rebaseHeadOnto(branch.name, ctx),
   SEPARATOR,
@@ -113,6 +118,8 @@ export const tagMenu = (tag: Tag, ctx: MenuContext): MenuItem[] => [
   { label: 'Checkout Tag (Detached)', run: () => checkout(tag.name, { detach: true }) },
   newBranchFrom(tag.name),
   mergeInto(tag.name, ctx),
+  SEPARATOR,
+  ...compareItems({ rev: `refs/tags/${tag.name}`, label: tag.name }, false),
   SEPARATOR,
   copyName('Copy Tag Name', tag.name),
   { label: 'Delete Tag', danger: true, run: () => deleteTag(tag.name) },
