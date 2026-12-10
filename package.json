@@ -30,7 +30,7 @@
   },
   "packageManager": "pnpm@9.15.9",
   "lint-staged": {
-    "*.{js,ts,tsx}": [
+    "*.{js,mjs,cjs,ts,tsx}": [
       "eslint --fix --no-warn-ignored",
       "prettier --write"
     ],

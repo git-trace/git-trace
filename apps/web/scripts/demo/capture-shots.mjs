@@ -39,13 +39,30 @@ const CLIPS = {
 
 /** Saves one region of the page as <name>.webp at 2x. */
 const shot = async (name, clip) => {
-  const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 1 } })
+  const { data } = await page.send('Page.captureScreenshot', {
+    format: 'png',
+    clip: { ...clip, scale: 1 },
+  })
   const png = join(OUT, `.${name}.png`)
   writeFileSync(png, Buffer.from(data, 'base64'))
   const file = `${name}${suffix}`
   const webp = (out, scale) =>
-    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', png, '-vf', `scale=iw*${scale}:-1:flags=lanczos`,
-      '-c:v', 'libwebp', '-quality', '84', '-compression_level', '6', join(OUT, out)])
+    execFileSync('ffmpeg', [
+      '-y',
+      '-v',
+      'error',
+      '-i',
+      png,
+      '-vf',
+      `scale=iw*${scale}:-1:flags=lanczos`,
+      '-c:v',
+      'libwebp',
+      '-quality',
+      '84',
+      '-compression_level',
+      '6',
+      join(OUT, out),
+    ])
   webp(`${file}.webp`, 1)
   rmSync(png)
   console.log(`saved ${file}`)
@@ -76,7 +93,12 @@ await shot('diff', CLIPS.editor)
 await shot('stage-diff', CLIPS.stage)
 
 const main = join(DEMO, 'git-trace')
-await d.openTab('blame', { repo: main, path: 'apps/plugin/src/core/worker/git-runner.ts', rev: null, mode: 'blame' })
+await d.openTab('blame', {
+  repo: main,
+  path: 'apps/plugin/src/core/worker/git-runner.ts',
+  rev: null,
+  mode: 'blame',
+})
 await d.waitFor('editor', '.p-blame_bar', 'git-runner.ts')
 await pause(2500)
 await shot('blame', CLIPS.editor)
@@ -119,7 +141,8 @@ await shot('stage-merge', CLIPS.stage)
 
 // The panel opened wide: branch tree, log and commit details side by side.
 const wide = await open(1100)
-if (!(await wide.has('panel', '.c-tree_label', 'main'))) await wide.click('panel', '#toggleBranches')
+if (!(await wide.has('panel', '.c-tree_label', 'main')))
+  await wide.click('panel', '#toggleBranches')
 await wide.click('panel', '.c-log_row', "Merge branch 'perf/graph-lanes'")
 await wide.waitFor('panel', '#detailsPane .c-file', 'ui.constants')
 await rest(wide)

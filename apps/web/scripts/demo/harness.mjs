@@ -26,18 +26,40 @@ const PORT = Number(arg('port', 4400))
 // Orca's neutral themes, as its panels receive them in --orca-* variables.
 const THEMES = {
   dark: {
-    background: '#0a0a0a', foreground: '#fafafa', popover: '#171717', 'popover-foreground': '#fafafa',
-    primary: '#e5e5e5', 'primary-foreground': '#171717', secondary: '#262626',
-    'secondary-foreground': '#fafafa', muted: '#262626', 'muted-foreground': '#a1a1a1',
-    accent: '#262626', 'accent-foreground': '#fafafa', destructive: '#ff6467',
-    border: 'rgba(255,255,255,0.1)', input: 'rgba(255,255,255,0.15)', ring: '#737373',
+    background: '#0a0a0a',
+    foreground: '#fafafa',
+    popover: '#171717',
+    'popover-foreground': '#fafafa',
+    primary: '#e5e5e5',
+    'primary-foreground': '#171717',
+    secondary: '#262626',
+    'secondary-foreground': '#fafafa',
+    muted: '#262626',
+    'muted-foreground': '#a1a1a1',
+    accent: '#262626',
+    'accent-foreground': '#fafafa',
+    destructive: '#ff6467',
+    border: 'rgba(255,255,255,0.1)',
+    input: 'rgba(255,255,255,0.15)',
+    ring: '#737373',
   },
   light: {
-    background: '#ffffff', foreground: '#0a0a0a', popover: '#ffffff', 'popover-foreground': '#0a0a0a',
-    primary: '#171717', 'primary-foreground': '#fafafa', secondary: '#f5f5f5',
-    'secondary-foreground': '#171717', muted: '#f5f5f5', 'muted-foreground': '#737373',
-    accent: '#f5f5f5', 'accent-foreground': '#171717', destructive: '#e7000b',
-    border: '#e5e5e5', input: '#e5e5e5', ring: '#a1a1a1',
+    background: '#ffffff',
+    foreground: '#0a0a0a',
+    popover: '#ffffff',
+    'popover-foreground': '#0a0a0a',
+    primary: '#171717',
+    'primary-foreground': '#fafafa',
+    secondary: '#f5f5f5',
+    'secondary-foreground': '#171717',
+    muted: '#f5f5f5',
+    'muted-foreground': '#737373',
+    accent: '#f5f5f5',
+    'accent-foreground': '#171717',
+    destructive: '#e7000b',
+    border: '#e5e5e5',
+    input: '#e5e5e5',
+    ring: '#a1a1a1',
   },
 }
 
@@ -60,7 +82,17 @@ const demoContext = async () => {
     names.map(async (name) => {
       const path = join(DEMO, name)
       const branch = (await run('git', ['-C', path, 'branch', '--show-current'])).trim() || null
-      return { id: `demo:${name}`, kind: 'worktree', name, path, branch, git: true, project: 'git-trace', root, main: path === root }
+      return {
+        id: `demo:${name}`,
+        kind: 'worktree',
+        name,
+        path,
+        branch,
+        git: true,
+        project: 'git-trace',
+        root,
+        main: path === root,
+      }
     }),
   )
   return { workspaces, focused: 'demo:git-trace', candidates: [], hasContext: true }
@@ -74,15 +106,25 @@ const workerRequest = async (name, data) => {
   try {
     return JSON.parse(await run('orca', args)).result.result
   } catch (err) {
-    const body = (() => { try { return JSON.parse(err.stdout).error } catch { return null } })()
-    throw Object.assign(new Error(body?.message ?? String(err.message)), { code: body?.requestCode ?? '' })
+    const body = (() => {
+      try {
+        return JSON.parse(err.stdout).error
+      } catch {
+        return null
+      }
+    })()
+    throw Object.assign(new Error(body?.message ?? String(err.message)), {
+      code: body?.requestCode ?? '',
+    })
   }
 }
 
 /** The stand-in for Orca's `orca` global, as a classic script that runs before the page's modules. */
 const shim = (q) => {
   const theme = THEMES[q.get('theme')] ? q.get('theme') : 'dark'
-  const vars = Object.entries(THEMES[theme]).map(([k, v]) => `--orca-${k}:${v}`).join(';')
+  const vars = Object.entries(THEMES[theme])
+    .map(([k, v]) => `--orca-${k}:${v}`)
+    .join(';')
   const settings = { logPageSize: 500, diffOpen: q.get('diffOpen') ?? 'panel', authorAvatars: true }
   const doc = q.get('stub')
   return `
@@ -146,7 +188,13 @@ addEventListener('message', (e) => {
 </script></body></html>`
 }
 
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.js': 'text/javascript' }
+const TYPES = {
+  '.html': 'text/html',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.js': 'text/javascript',
+}
 
 const serveFile = async (path, q) => {
   const file = normalize(join(SRC, path))
@@ -157,7 +205,10 @@ const serveFile = async (path, q) => {
     return { type: 'text/javascript', body: code }
   }
   if (ext === '.html') {
-    const html = (await readFile(file, 'utf8')).replace('<head>', `<head><script src="/__orca.js?${q}"></script>`)
+    const html = (await readFile(file, 'utf8')).replace(
+      '<head>',
+      `<head><script src="/__orca.js?${q}"></script>`,
+    )
     return { type: 'text/html', body: html }
   }
   return { type: TYPES[ext] ?? 'application/octet-stream', body: await readFile(file) }
@@ -177,9 +228,13 @@ createServer(async (req, res) => {
       const { name, data } = JSON.parse(await readBody(req))
       try {
         const result = await workerRequest(name, data)
-        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ result: result ?? null }))
+        res
+          .writeHead(200, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ result: result ?? null }))
       } catch (err) {
-        res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ message: err.message, code: err.code }))
+        res
+          .writeHead(500, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ message: err.message, code: err.code }))
       }
       return
     }
@@ -191,9 +246,14 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/javascript' }).end(shim(url.searchParams))
       return
     }
-    const out = await serveFile(url.pathname === '/' ? '/panel.html' : url.pathname, url.searchParams)
+    const out = await serveFile(
+      url.pathname === '/' ? '/panel.html' : url.pathname,
+      url.searchParams,
+    )
     res.writeHead(out.status ?? 200, { 'content-type': out.type ?? 'text/plain' }).end(out.body)
   } catch (err) {
     res.writeHead(404).end(String(err.message))
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`harness on http://127.0.0.1:${PORT}/ (demo: ${DEMO})`))
+}).listen(PORT, '127.0.0.1', () =>
+  console.log(`harness on http://127.0.0.1:${PORT}/ (demo: ${DEMO})`),
+)

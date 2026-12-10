@@ -23,13 +23,23 @@ export const launch = async ({ width, height, scale = 2 }) => {
   const profile = mkdtempSync(join(tmpdir(), 'git-trace-demo-'))
   const proc = spawn(
     CHROME,
-    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--hide-scrollbars',
-      '--no-first-run', '--no-default-browser-check', '--force-color-profile=srgb',
-      `--window-size=${width},${height}`, 'about:blank'],
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      '--hide-scrollbars',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--force-color-profile=srgb',
+      `--window-size=${width},${height}`,
+      'about:blank',
+    ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   )
   const port = new URL(await devtoolsUrl(proc)).port
-  const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === 'page')
+  const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(
+    (t) => t.type === 'page',
+  )
   const ws = new WebSocket(page.webSocketDebuggerUrl)
   await new Promise((ok) => ws.addEventListener('open', ok, { once: true }))
 
@@ -54,11 +64,21 @@ export const launch = async ({ width, height, scale = 2 }) => {
 
   await send('Page.enable')
   await send('Runtime.enable')
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: scale,
+    mobile: false,
+  })
 
   const evaluate = async (expression) => {
-    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+    const r = await send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    if (r.exceptionDetails)
+      throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
     return r.result.value
   }
   const goto = async (url) => {

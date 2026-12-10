@@ -38,7 +38,8 @@ export const createDriver = async (page, { pointer = true, start = { x: 1180, y:
         return { x: o.left + r.left + Math.min(r.width / 2, 60), y: o.top + r.top + r.height / 2 }
       })()`)
       if (box) return box
-      if (Date.now() - started > timeout) throw new Error(`not found in ${which}: ${sel} ${text ?? ''}`)
+      if (Date.now() - started > timeout)
+        throw new Error(`not found in ${which}: ${sel} ${text ?? ''}`)
       await sleep(150)
     }
   }
@@ -51,7 +52,9 @@ export const createDriver = async (page, { pointer = true, start = { x: 1180, y:
       const p = { x: from.x + (x - from.x) * t, y: from.y + (y - from.y) * t }
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y })
       if (pointer) {
-        await page.evaluate(`document.getElementById('__cursor').style.transform = 'translate(${p.x}px,${p.y}px)'`)
+        await page.evaluate(
+          `document.getElementById('__cursor').style.transform = 'translate(${p.x}px,${p.y}px)'`,
+        )
         await sleep(16)
       }
     }
@@ -62,7 +65,9 @@ export const createDriver = async (page, { pointer = true, start = { x: 1180, y:
     await moveTo(await locate(which, sel, text), opts.ms)
     if (pointer) {
       await sleep(120)
-      await page.evaluate(`(() => { const i = document.querySelector('#__cursor i'); i.classList.remove('on'); void i.offsetWidth; i.classList.add('on') })()`)
+      await page.evaluate(
+        `(() => { const i = document.querySelector('#__cursor i'); i.classList.remove('on'); void i.offsetWidth; i.classList.add('on') })()`,
+      )
     }
     const at = { x: pos.x, y: pos.y, button: 'left', clickCount: 1 }
     await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at })
@@ -77,32 +82,52 @@ export const createDriver = async (page, { pointer = true, start = { x: 1180, y:
   }
 
   const key = async (k, modifiers = 0) => {
-    const base = { key: k, code: k.length === 1 ? `Key${k.toUpperCase()}` : k, windowsVirtualKeyCode: KEYS[k], modifiers }
-    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(k === 'Enter' ? { text: '\r' } : {}) })
+    const base = {
+      key: k,
+      code: k.length === 1 ? `Key${k.toUpperCase()}` : k,
+      windowsVirtualKeyCode: KEYS[k],
+      modifiers,
+    }
+    await page.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      ...base,
+      ...(k === 'Enter' ? { text: '\r' } : {}),
+    })
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
   }
 
   const wheel = async (deltaY, times = 6) => {
     for (let i = 0; i < times; i++) {
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pos.x, y: pos.y, deltaX: 0, deltaY })
+      await page.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x: pos.x,
+        y: pos.y,
+        deltaX: 0,
+        deltaY,
+      })
       await sleep(60)
     }
   }
 
   const has = (which, sel, text) =>
-    page.evaluate(`[...(${frameDoc(which)}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].some((e) => e.getClientRects().length && e.textContent.includes(${JSON.stringify(text ?? '')}))`)
+    page.evaluate(
+      `[...(${frameDoc(which)}?.querySelectorAll(${JSON.stringify(sel)}) ?? [])].some((e) => e.getClientRects().length && e.textContent.includes(${JSON.stringify(text ?? '')}))`,
+    )
 
   const waitFor = async (which, sel, text, timeout = 20000) => {
     const started = Date.now()
     while (!(await has(which, sel, text))) {
-      if (Date.now() - started > timeout) throw new Error(`timed out waiting for ${which} ${sel} ${text ?? ''}`)
+      if (Date.now() - started > timeout)
+        throw new Error(`timed out waiting for ${which} ${sel} ${text ?? ''}`)
       await sleep(150)
     }
   }
 
   /** Opens one of the plugin's editor tabs in the stage, as Orca does for a stub file. */
   const openTab = (kind, stub) =>
-    page.evaluate(`window.postMessage({ open: ${JSON.stringify(kind)}, stub: ${JSON.stringify({ v: 1, ...stub })} }, '*')`)
+    page.evaluate(
+      `window.postMessage({ open: ${JSON.stringify(kind)}, stub: ${JSON.stringify({ v: 1, ...stub })} }, '*')`,
+    )
 
   return { click, type, key, wheel, moveTo, locate, waitFor, has, sleep, frameDoc, openTab, page }
 }
