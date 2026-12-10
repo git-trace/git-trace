@@ -1,0 +1,31 @@
+/* Orca's --orca-* theme variables in terms of VS Code's, so the plugin's styles follow the VS Code
+   theme. The panel takes the side bar's colours, editor tabs the editor's. Loaded after the page's
+   own stylesheet. */
+:root {
+  --orca-background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --orca-foreground: var(--vscode-foreground);
+  --orca-muted-foreground: var(--vscode-descriptionForeground);
+  --orca-primary: var(--vscode-button-background);
+  --orca-primary-foreground: var(--vscode-button-foreground);
+  --orca-secondary: var(--vscode-button-secondaryBackground);
+  --orca-secondary-foreground: var(--vscode-button-secondaryForeground);
+  --orca-accent: var(--vscode-list-hoverBackground);
+  --orca-accent-foreground: var(--vscode-list-hoverForeground, var(--vscode-foreground));
+  --orca-popover: var(--vscode-editorWidget-background);
+  --orca-popover-foreground: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+  --orca-border: var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+  --orca-input: var(--vscode-input-border, var(--vscode-widget-border, transparent));
+  --orca-ring: var(--vscode-focusBorder);
+  --orca-destructive: var(--vscode-errorForeground);
+  --orca-font-sans: var(--vscode-font-family);
+  --orca-font-mono: var(--vscode-editor-font-family);
+}
+
+html[data-surface='editor'] {
+  --orca-background: var(--vscode-editor-background);
+}
+
+/* VS Code pads every webview's body; the plugin's pages fill theirs edge to edge. */
+body {
+  padding: 0;
+}

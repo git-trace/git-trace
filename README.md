@@ -4,25 +4,27 @@
 
 # Git Trace
 
-Monorepo of **Git Trace**, a fast Git panel for [Orca](https://github.com/stablyai/orca). What the plugin does, how to install it, its commands and settings: [apps/plugin/README.md](apps/plugin/README.md).
+Monorepo of **Git Trace**, a fast Git panel for [Orca](https://github.com/stablyai/orca) and VS Code. What it does, how to install it, its commands and settings: [apps/plugin/README.md](apps/plugin/README.md) for Orca, [apps/vscode/README.md](apps/vscode/README.md) for VS Code.
 
 ## Layout
 
 ```text
 apps/
   plugin/               the Orca plugin (orca-plugin.json, src/, tests) — shipped on its own
+  vscode/               the VS Code extension: the plugin's code bundled with a VS Code host
   web/                  the website (not started yet)
 package.json            workspace scripts and shared dev tools (TypeScript, ESLint, Prettier, Husky)
 pnpm-workspace.yaml
 AGENTS.md               conventions for contributors and coding agents
 ```
 
-Orca installs only the plugin folder, so `apps/plugin` has no dependencies and imports nothing from outside itself. Dev tools are installed once at the root.
+Orca installs only the plugin folder, so `apps/plugin` has no dependencies and imports nothing from outside itself. `apps/vscode` imports the plugin's sources and bundles them with esbuild. Dev tools are installed once at the root.
 
 ## Requirements
 
 - Node 20.6 or newer and pnpm 9.
-- Orca 1.4.291 or newer, with its `orca` CLI on the `PATH`.
+- Orca 1.4.291 or newer, with its `orca` CLI on the `PATH` (the plugin).
+- VS Code 1.90 or newer (the extension).
 - `git`.
 
 ## Getting started
@@ -35,16 +37,28 @@ orca plugin dev watch apps/plugin --check   # load into Orca, stream logs and re
 
 The first load asks for approval: it prints what the plugin is granted and the command to re-run with `--approve <fingerprint>`.
 
+The VS Code extension:
+
+```sh
+pnpm --filter git-trace build                                  # apps/vscode/dist
+code --extensionDevelopmentPath="$PWD/apps/vscode" <a repository>
+pnpm --filter git-trace package                                # apps/vscode/dist/git-trace.vsix
+VSCE_PAT=… pnpm --filter git-trace publish:vsce                # that .vsix to the VS Code Marketplace
+OVSX_PAT=… pnpm --filter git-trace publish:ovsx                # and to Open VSX
+```
+
 ## Commands
 
-| Command                       | What it does                                                      |
-| ----------------------------- | ----------------------------------------------------------------- |
-| `pnpm test`                   | Tests of every workspace (`orca plugin test` for the plugin)      |
-| `pnpm typecheck`              | TypeScript                                                        |
-| `pnpm lint` / `pnpm lint:fix` | ESLint                                                            |
-| `pnpm format:check`           | Prettier                                                          |
-| `pnpm validate`               | `orca plugin validate apps/plugin`: the manifest as Orca loads it |
-| `pnpm check`                  | `orca plugin check apps/plugin`: validate, then check the editors |
+| Command                             | What it does                                                      |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| `pnpm test`                         | Tests of every workspace (`orca plugin test` for the plugin)      |
+| `pnpm typecheck`                    | TypeScript                                                        |
+| `pnpm lint` / `pnpm lint:fix`       | ESLint                                                            |
+| `pnpm format:check`                 | Prettier                                                          |
+| `pnpm validate`                     | `orca plugin validate apps/plugin`: the manifest as Orca loads it |
+| `pnpm check`                        | `orca plugin check apps/plugin`: validate, then check the editors |
+| `pnpm --filter git-trace test`      | Tests of the VS Code host (`node --test`)                         |
+| `pnpm --filter git-trace typecheck` | TypeScript of the VS Code extension                               |
 
 - `apps/plugin/scripts/make-conflict-demo.sh [dir]` builds a throwaway repository stopped in a merge, for trying the conflicts dialog and the merge editor.
 - `orca plugin shot apps/plugin --panel git` saves a PNG of the panel; `orca plugin logs local.git-trace` prints the worker's log.

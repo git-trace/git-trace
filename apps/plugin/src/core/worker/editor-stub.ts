@@ -7,6 +7,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { BlameStub } from '#src/modules/blame/blame.types.ts'
 import type { DiffStub } from '#src/modules/diff/diff.types.ts'
 import type { MergeStub } from '#src/modules/conflicts/conflicts.types.ts'
+import { HOST_NAME } from '../shared/host-name.ts'
 import { assertPaths, assertRev } from './git-guards.ts'
 import { GitError, hostPath, runGit } from './git-runner.ts'
 import { localWorkspaces } from '../../modules/workspaces/worker/workspaces.ts'
@@ -83,7 +84,7 @@ const openStub = async (
   stub: object,
 ): Promise<boolean> => {
   const workspace = (await localWorkspaces(orca)).find((w) => w.path === repo)
-  if (!workspace) throw new GitError('This repository is not open in Orca')
+  if (!workspace) throw new GitError(`This repository is not open in ${HOST_NAME}`)
   const folder = await stubFolder(repo)
   const dir = path.join(repo, folder)
   await mkdir(dir, { recursive: true })

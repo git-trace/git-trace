@@ -1,6 +1,7 @@
 // The project and worktree switcher (Ctrl/Cmd+K): Orca's workspaces grouped by Git project and
 // searchable. Enter shows a workspace's Git here; Shift+Enter also opens it in Orca.
 import type { WorkspaceEntry } from '#src/modules/workspaces/workspaces.types.ts'
+import { HOST_NAME } from '../../../core/shared/host-name.ts'
 import { $, $$, closest, icon, writePref } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
 import { closePopups, onClosePopups } from '../../../core/ui/overlay.ts'
@@ -57,11 +58,12 @@ const rowHtml = (w: WorkspaceEntry, index: number): string => {
   ]
   if (w.branch && w.branch !== w.name)
     cells.push(tag('span', 'c-sw_branch', icon('branch') + esc(w.branch)))
-  if (inOrca) cells.push(tag('span', 'c-sw_here', 'in Orca', ' title="Open in Orca now"'))
+  if (inOrca)
+    cells.push(tag('span', 'c-sw_here', `in ${HOST_NAME}`, ` title="Open in ${HOST_NAME} now"`))
   cells.push(tag('span', 'l-spacer'))
   if (isCurrent) cells.push(tag('span', 'c-sw_tick', icon('check')))
   if (w.git && !inOrca) {
-    const attrs = ` data-open="${index}" title="Open this workspace in Orca" aria-label="Open in Orca"`
+    const attrs = ` data-open="${index}" title="Open this workspace in ${HOST_NAME}" aria-label="Open in ${HOST_NAME}"`
     cells.push(tag('button', 'c-icon_btn c-sw_go', icon('open'), attrs))
   }
   const rowAttrs = ` role="option" aria-selected="${isCurrent}" data-i="${index}" title="${esc(w.path)}"`

@@ -5,6 +5,7 @@ import { clearChangesDiff } from '../../changes/ui/changes.view.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
 import { resetDetails } from '../../log/ui/details.view.ts'
 import { resetLogFilters } from '../../log/ui/log-filters.view.ts'
+import { HOST_NAME } from '../../../core/shared/host-name.ts'
 import { $, writePref } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
 import { toast, toastError } from '../../../core/ui/overlay.ts'
@@ -61,7 +62,7 @@ export const openInOrca = async (workspaceId: string): Promise<void> => {
   try {
     await request('workspace.focus', { workspaceId })
   } catch (err) {
-    toastError('Could not open the workspace in Orca', err)
+    toastError(`Could not open the workspace in ${HOST_NAME}`, err)
   }
 }
 
@@ -130,7 +131,7 @@ export const loadWorkspaces = async (): Promise<void> => {
   const repoChanges = next !== state.repo
   if (repoChanges) await setRepo(next)
   else if (listChanged || moved) renderSwitcher()
-  if (!next) showNothing('Add a Git repository or worktree to Orca to see it here.')
+  if (!next) showNothing(`Add a Git repository or worktree to ${HOST_NAME} to see it here.`)
 }
 
 let readTimer = 0

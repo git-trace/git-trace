@@ -1,5 +1,6 @@
 // Markup of one worktree card on the Worktrees tab (pure strings; the tab wires the clicks).
 import type { AgentState, Board, BoardRow } from '#src/modules/worktrees/worktrees.types.ts'
+import { HOST_NAME } from '../../../core/shared/host-name.ts'
 import { icon } from '../../../core/ui/dom.utils.ts'
 import { esc, plural, relativeTime } from '../../../core/ui/format.utils.ts'
 
@@ -11,7 +12,7 @@ const AGENT_DOT: Record<AgentState, { title: string; cls: string }> = {
   active: { title: 'Agent idle', cls: 'is-idle' },
   inactive: { title: 'No agent running', cls: 'is-none' },
 }
-const NO_WORKSPACE_DOT = { title: 'Not open in Orca', cls: 'is-none' }
+const NO_WORKSPACE_DOT = { title: `Not open in ${HOST_NAME}`, cls: 'is-none' }
 
 const FILES_SHOWN = 3
 
@@ -108,7 +109,7 @@ export const cardHtml = (row: BoardRow, index: number, board: Board, isShown: bo
     '<span class="l-spacer"></span>',
     actionButton('log', index, 'history', 'Show its log'),
     actionButton('diff', index, 'changes', `Diff of its commits against ${board.base}`, noDiff),
-    actionButton('open', index, 'open', 'Open in Orca', !row.workspaceId),
+    actionButton('open', index, 'open', `Open in ${HOST_NAME}`, !row.workspaceId),
   ].join('')
   return [
     `<article class="c-wt${isShown ? ' is-current' : ''}" data-i="${index}">`,

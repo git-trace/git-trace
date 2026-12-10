@@ -1,0 +1,222 @@
+{
+  "name": "git-trace",
+  "displayName": "Git Trace",
+  "description": "A fast Git panel: a commit graph that stays quick on long histories, a branch tree, staging and committing, stashes, a worktree board, plus diff, blame and three-way merge tabs.",
+  "version": "0.1.0",
+  "publisher": "git-trace",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0b0e0f",
+    "theme": "dark"
+  },
+  "homepage": "https://git-trace.github.io",
+  "bugs": {
+    "url": "https://github.com/git-trace/git-trace/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/git-trace/git-trace"
+  },
+  "sponsor": {
+    "url": "https://github.com/sponsors/git-trace"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "log",
+    "graph",
+    "blame",
+    "merge",
+    "worktree"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitTrace",
+          "title": "Git Trace",
+          "icon": "media/git-trace.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitTrace": [
+        {
+          "type": "webview",
+          "id": "gitTrace.panel",
+          "name": "Git"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "gittrace.fetch",
+        "title": "Fetch",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.pull",
+        "title": "Update (Pull)",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.push",
+        "title": "Push",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.showLog",
+        "title": "Show Log",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.showChanges",
+        "title": "Show Changes",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.showWorktrees",
+        "title": "Show Worktrees",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.conflicts",
+        "title": "Resolve Conflicts",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.switch",
+        "title": "Switch Project or Worktree",
+        "category": "Git Trace"
+      }
+    ],
+    "configuration": {
+      "title": "Git Trace",
+      "properties": {
+        "gitTrace.pullMode": {
+          "type": "string",
+          "default": "merge",
+          "enum": [
+            "ff-only",
+            "merge",
+            "rebase"
+          ],
+          "enumItemLabels": [
+            "Only fast-forward",
+            "Merge commit",
+            "Rebase onto upstream"
+          ],
+          "markdownDescription": "**How Update (pull) combines changes.**"
+        },
+        "gitTrace.diffOpen": {
+          "type": "string",
+          "default": "tab",
+          "enum": [
+            "tab",
+            "panel"
+          ],
+          "enumItemLabels": [
+            "A separate editor tab",
+            "Within this panel"
+          ],
+          "markdownDescription": "**Where file diffs open.** Choose what happens when you click a file in the commit details or in Changes."
+        },
+        "gitTrace.logPageSize": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 50,
+          "maximum": 5000,
+          "markdownDescription": "**Log page size.** How many commits each log request fetches. The list is virtualized, so a bigger page only makes git work longer."
+        },
+        "gitTrace.autoFetchMinutes": {
+          "type": "integer",
+          "default": 15,
+          "minimum": 0,
+          "maximum": 1440,
+          "markdownDescription": "**Background fetch every (minutes).** Fetches all remotes of the repository you are working in. Set 0 to never fetch on its own."
+        },
+        "gitTrace.notifyBehind": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Tell me about incoming commits.** Shows a desktop notification when a background fetch finds new commits on the current branch's upstream."
+        },
+        "gitTrace.authorAvatars": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Show author pictures.** Shows the author's picture in the log and in commit details. To fetch it, the author's email address (its SHA-256 hash for Gravatar) is sent to the repository's GitLab server, to GitHub or to Gravatar. Turn this off to send nothing and show initials."
+        },
+        "gitTrace.statusRefreshSeconds": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 0,
+          "maximum": 3600,
+          "markdownDescription": "**Status bar polling (seconds).** Interval for re-reading the branch name and the ahead and behind counts. Set 0 to update only after workspace changes and Git Trace actions."
+        },
+        "gitTrace.inlineBlame": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "**Show blame on the current line.** Shows who last changed the line the cursor is on, how long ago, and the commit's subject after the line's text. Hover that text for the commit and links to its diff, the file's blame and its history."
+        }
+      }
+    },
+    "customEditors": [
+      {
+        "viewType": "gitTrace.merge",
+        "displayName": "Git Trace Merge",
+        "selector": [
+          {
+            "filenamePattern": "*.gittrace"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "gitTrace.diff",
+        "displayName": "Git Trace Diff",
+        "selector": [
+          {
+            "filenamePattern": "*.gitdiff"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "gitTrace.blame",
+        "displayName": "Git Trace Blame",
+        "selector": [
+          {
+            "filenamePattern": "*.gitblame"
+          }
+        ],
+        "priority": "default"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test 'src/**/*.test.ts'",
+    "typecheck": "tsc -p . --noEmit",
+    "package": "node build.mjs && pnpm dlx @vscode/vsce@4 package --no-dependencies --out dist/git-trace.vsix",
+    "publish:vsce": "pnpm dlx @vscode/vsce@4 publish --packagePath dist/git-trace.vsix",
+    "publish:ovsx": "pnpm dlx ovsx@1 publish dist/git-trace.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/vscode": "1.90.0",
+    "esbuild": "^0.28.2"
+  }
+}

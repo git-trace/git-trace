@@ -35,6 +35,8 @@ From GitHub:
 orca plugin install https://github.com/git-trace/git-trace/tree/main/apps/plugin
 ```
 
+Git Trace also runs in VS Code: see [apps/vscode](https://github.com/git-trace/git-trace/tree/main/apps/vscode).
+
 From a local clone, as a development plugin that reloads when its files change:
 
 ```sh
