@@ -10,6 +10,7 @@ import {
 } from '../../branches/ui/branch-ops.service.ts'
 import { shortRev } from '../../../core/ui/format.utils.ts'
 import { compareItems } from '../../diff/ui/compare.service.ts'
+import { openRebase } from '../../rebase/ui/rebase.dialog.ts'
 import { copyText, showMenu } from '../../../core/ui/overlay.ts'
 import { state } from '../../../shell/panel.store.ts'
 import { copyMessage } from './details.view.ts'
@@ -37,6 +38,12 @@ const switchEntries = (commit: Commit): MenuEntry[] => {
 const rewriteEntries = (commit: Commit): MenuEntry[] => [
   action('Cherry-Pick', () => cherryPick(commit)),
   action('Revert Commit', () => revertCommit(commit)),
+  {
+    label: 'Interactively Rebase from Here…',
+    run: () => openRebase(commit),
+    disabled: !state.branches?.head.sha || Boolean(state.status?.inProgress),
+    why: 'Finish or abort the operation in progress first',
+  },
   {
     label: 'Reset Current Branch to Here…',
     run: () => resetTo(commit),

@@ -8,12 +8,13 @@ A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with g
 
 ## Features
 
-- **Log**: commit graph with lanes and ref badges, rendered as a virtual list and paged while you scroll, so tens of thousands of commits scroll smoothly. Search commit messages and hashes, the files a commit changed (a path, a folder or part of a file name) or the text it added or removed, and filter by branch, author and date. The context menu copies the hash or message, checks out, creates a branch or tag, compares, cherry-picks, reverts and resets the current branch.
+- **Log**: commit graph with lanes and ref badges, rendered as a virtual list and paged while you scroll, so tens of thousands of commits scroll smoothly. Search commit messages and hashes, the files a commit changed (a path, a folder or part of a file name) or the text it added or removed, and filter by branch, author and date. The context menu copies the hash or message, checks out, creates a branch or tag, compares, cherry-picks, reverts, rebases interactively and resets the current branch.
 - **Branches**: local, remote and tags as a tree with `/` folders and favourites. Checkout, new branch or tag, rename, delete, merge, rebase, update (pull or fast-forward), push, and show the commits a branch has that the current one lacks.
 - **Commit details**: author, message, refs, parents, changed files with lines added and deleted, and buttons for Checkout, New Branch, Cherry-Pick and Revert. The branches containing the commit are read on demand, since `git branch --contains` is slow on big repositories.
 - **Diffs**: a file's diff opens in its own editor tab (or inside the panel, see `diffOpen`), with syntax colours and the changed span of each replaced line marked. Working-tree and staged diffs stay current while files change.
 - **Changes**: conflicted, staged, unstaged and untracked files; stage, unstage, rollback; commit, amend, commit and push. The sparkle button in the message box has Claude Code or Codex write the message from the staged changes, in the style of the recent commits.
 - **Compare**: on any branch, tag or commit, Compare with Current Branch, or Select for Compare and then Compare with '…' on another one, opens every file that differs between the two in one diff tab.
+- **Interactive rebase**: Interactively Rebase from Here… on a commit lists it and every later commit, oldest first. Drag them into a new order (or Alt+↑ / Alt+↓), and pick, reword (the new message is typed right there), edit (stop to amend), squash, fixup or drop each one, then Start Rebase. A stop to edit or for conflicts goes on from the banner. Commits with a merge among them are refused, since the rebase would flatten it.
 - **Stashes**: newest first; apply, pop, drop, create a branch from a stash, and see its diff.
 - **Operations in progress**: a banner during a merge, rebase, cherry-pick or revert to continue, skip, abort or commit the merge.
 - **Conflicts**: a dialog listing conflicted files with whole-file Accept Yours / Accept Theirs, and a merge editor tab with Yours · Result · Theirs: take (» «) or ignore (×) each change, edit the Result, move between conflicts, undo, and Apply, with syntax colours in all three columns. Modify/delete and add/add conflicts are handled too.
@@ -77,6 +78,8 @@ Fetch, Update and Push act on the focused workspace's repository.
 | Merge editor    | F7 / Shift+F7                   | Next / previous conflict                  |
 | Merge editor    | Ctrl/Cmd+Z (outside the Result) | Undo the last decision                    |
 | Merge editor    | Ctrl/Cmd+Enter                  | Apply the result                          |
+| Rebase dialog   | Alt+↑ / Alt+↓                   | Move the focused commit up / down         |
+| Rebase dialog   | Ctrl/Cmd+Enter / Escape         | Start the rebase / close the dialog       |
 
 ## Settings
 

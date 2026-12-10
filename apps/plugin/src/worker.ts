@@ -11,6 +11,7 @@ import { registerChanges } from './modules/changes/worker/changes.worker.ts'
 import { registerConflicts } from './modules/conflicts/worker/conflicts.worker.ts'
 import { registerDiff } from './modules/diff/worker/diff.worker.ts'
 import { registerLog } from './modules/log/worker/log.worker.ts'
+import { registerRebase } from './modules/rebase/worker/rebase.worker.ts'
 import { registerStash } from './modules/stash/worker/stash.worker.ts'
 import { registerStatusBar } from './modules/status-bar/worker/status-bar.worker.ts'
 import { createStatusTracker } from './modules/status-bar/worker/status-tracker.ts'
@@ -28,6 +29,7 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
   registerWorkspaces(orca, ctx)
   registerBranches(orca, ctx)
   registerLog(orca, ctx)
+  registerRebase(orca)
   registerChanges(orca, ctx)
   registerStash(orca)
   registerDiff(orca)

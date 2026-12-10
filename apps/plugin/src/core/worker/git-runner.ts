@@ -61,6 +61,7 @@ export const buildCommand = (
   args: string[],
   platform: string = process.platform,
   literalPathspecs = true,
+  extraEnv: Record<string, string> = {},
 ): GitCommand => {
   const location = parseRepoPath(repo)
   const gitArgs = [...OUTPUT_SETTINGS.flatMap((setting) => ['-c', setting]), ...args]
@@ -71,6 +72,7 @@ export const buildCommand = (
     ['LC_ALL', 'C.UTF-8'],
   ]
   if (literalPathspecs) pairs.push(['GIT_LITERAL_PATHSPECS', '1'])
+  pairs.push(...Object.entries(extraEnv))
   const env = Object.fromEntries(pairs)
 
   if (location.kind === 'native' || platform !== 'win32') {
@@ -113,6 +115,8 @@ export type RunOptions = {
   okExitCodes?: number[]
   maxBytes?: number
   literalPathspecs?: boolean
+  /** Variables for this call only, set where git runs (inside the distro for WSL). */
+  env?: Record<string, string>
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000
@@ -127,7 +131,7 @@ export const runGitBuffer = (
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const accepted = opts.okExitCodes ?? [0]
   const cap = opts.maxBytes ?? DEFAULT_MAX_BYTES
-  const launch = buildCommand(repo, args, process.platform, opts.literalPathspecs ?? true)
+  const launch = buildCommand(repo, args, process.platform, opts.literalPathspecs ?? true, opts.env)
   const verb = args[0]
 
   return new Promise<Buffer>((resolve, reject) => {

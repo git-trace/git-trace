@@ -4,6 +4,7 @@ import { branchActions } from '../../modules/branches/worker/branches.actions.ts
 import { changesActions } from '../../modules/changes/worker/changes.actions.ts'
 import { conflictsActions } from '../../modules/conflicts/worker/conflicts.actions.ts'
 import { logActions } from '../../modules/log/worker/log.actions.ts'
+import { rebaseActions } from '../../modules/rebase/worker/rebase.actions.ts'
 import { stashActions } from '../../modules/stash/worker/stash.actions.ts'
 import type { ActionContext } from './action.types.ts'
 import { GitError } from './git-runner.ts'
@@ -19,6 +20,7 @@ const handlers: Readonly<Record<string, AnyHandler>> = {
   ...(changesActions as unknown as Record<string, AnyHandler>),
   ...(stashActions as unknown as Record<string, AnyHandler>),
   ...(conflictsActions as unknown as Record<string, AnyHandler>),
+  ...(rebaseActions as unknown as Record<string, AnyHandler>),
 }
 
 export const runAction = async (

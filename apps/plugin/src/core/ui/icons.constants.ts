@@ -37,6 +37,7 @@ export const ICONS = {
   history: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.4"/>',
   changes:
     '<rect x="2.8" y="2.2" width="10.4" height="11.6" rx="1.6"/><path d="M5.8 5.8h4.4M8 3.8v4M5.8 11h4.4"/>',
+  grip: '<path d="M6 3.6h.01M10 3.6h.01M6 8h.01M10 8h.01M6 12.4h.01M10 12.4h.01"/>',
   sidebar: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.6"/><path d="M5.8 2.8v10.4"/>',
 } as const
 
