@@ -1,0 +1,46 @@
+# Checks every push to main and every pull request: ESLint, Prettier, the VS Code extension's tests
+# and package, and the website build. The plugin's own type check and tests need Orca's CLI, which
+# comes with the Orca app and cannot be installed here: `pnpm release` runs them before it tags.
+# release.yml runs this workflow before it publishes anything.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request makes the older run pointless.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # The website's home page lists the latest commits from git log, so fetch some history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 20
+      # Reads the pnpm version from packageManager in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm --filter git-trace test
+      - run: pnpm --filter git-trace package
+      - run: pnpm web:build
+      # Each build of the extension can be downloaded from the run's page and installed by hand.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: git-trace-vsix
+          path: apps/vscode/dist/git-trace.vsix
+          retention-days: 14
