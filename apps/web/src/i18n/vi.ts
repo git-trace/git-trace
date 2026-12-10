@@ -225,7 +225,7 @@ export const vi: Dictionary = {
       'Trong VS Code, các tùy chọn này nằm dưới gitTrace. trong Settings, ví dụ gitTrace.pullMode.',
     contents: 'Trên trang này',
     installTitle: 'Cài đặt',
-    installGithub: 'Từ GitHub:',
+    installCatalog: 'Từ catalog cộng đồng của Orca, hoặc tìm Git Trace trong Settings › Plugins:',
     installLocal:
       'Từ bản clone trên máy, dưới dạng plugin phát triển tự tải lại khi file thay đổi:',
     approvalTitle: 'Lần chạy đầu',

@@ -4,7 +4,8 @@ export const ISSUES_URL = `${REPO_URL}/issues`
 export const SPONSORS_URL = 'https://github.com/sponsors/git-trace'
 export const ORCA_URL = 'https://github.com/stablyai/orca'
 
-export const INSTALL_COMMAND = `orca plugin install ${REPO_URL}/tree/main/apps/plugin`
+/** Orca's community catalog lists the plugin as <repository owner>.<manifest id>. */
+export const INSTALL_COMMAND = 'orca plugin install git-trace.git-trace'
 /** The VS Code extension's id (publisher.name in apps/vscode/package.json) and its two store pages. */
 export const VSCODE_EXTENSION_ID = 'git-trace.git-trace'
 export const VSCODE_MARKETPLACE_URL = `https://marketplace.visualstudio.com/items?itemName=${VSCODE_EXTENSION_ID}`

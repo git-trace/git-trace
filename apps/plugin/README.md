@@ -31,11 +31,13 @@ A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with g
 
 ## Install
 
-From GitHub:
+From Orca's community catalog: search for **Git Trace** under Settings › Plugins, or run
 
 ```sh
-orca plugin install https://github.com/git-trace/git-trace/tree/main/apps/plugin
+orca plugin install git-trace.git-trace
 ```
+
+The catalog lists each `vX.Y.Z` tag of this repository, and Orca updates the plugin from it.
 
 Git Trace also runs in VS Code: see [apps/vscode](https://github.com/git-trace/git-trace/tree/main/apps/vscode).
 

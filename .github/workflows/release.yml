@@ -54,11 +54,13 @@ jobs:
           asset="apps/vscode/dist/git-trace-$GITHUB_REF_NAME.vsix"
           cp apps/vscode/dist/git-trace.vsix "$asset"
           sed "s/@TAG@/$GITHUB_REF_NAME/g" > notes.md <<'EOF'
-          Install in **Orca**:
+          Install in **Orca**: search for Git Trace under Settings › Plugins, or run
 
           ```sh
-          orca plugin install https://github.com/git-trace/git-trace/tree/@TAG@/apps/plugin
+          orca plugin install git-trace.git-trace
           ```
+
+          Orca's community catalog lists this version within about an hour of its tag.
 
           Install in **VS Code**: search for Git Trace in the Extensions view, or download `git-trace-@TAG@.vsix` below and run `code --install-extension git-trace-@TAG@.vsix`.
           EOF

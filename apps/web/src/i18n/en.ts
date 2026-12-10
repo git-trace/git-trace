@@ -223,7 +223,8 @@ export const en = {
       'In VS Code the same settings are under gitTrace. in the Settings editor, for example gitTrace.pullMode.',
     contents: 'On this page',
     installTitle: 'Install',
-    installGithub: 'From GitHub:',
+    installCatalog:
+      "From Orca's community catalog, or search for Git Trace under Settings › Plugins:",
     installLocal: 'From a local clone, as a development plugin that reloads when its files change:',
     approvalTitle: 'First run',
     approvalBody:
