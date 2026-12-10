@@ -17,6 +17,10 @@
   padding: 6px 8px;
   border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
+  /* The search keeps room to type: the selects after it wrap to a new line first. */
+  & > .c-search.is-grow {
+    flex: 1 1 150px;
+  }
 }
 .p-log_body {
   position: relative;
