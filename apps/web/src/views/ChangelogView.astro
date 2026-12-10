@@ -1,0 +1,42 @@
+---
+// Changelog page: one row per release, the version beside its notes.
+import SiteHeader from '@/components/layout/SiteHeader.astro'
+import { REPO_URL } from '@/constants/links.constants'
+import { ROUTE_NAMES } from '@/constants/routes.constants'
+import { getDict, getRoutePath, type Locale } from '@/i18n/utils'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const t = getDict(locale)
+const c = t.changelog
+const activePath = getRoutePath(ROUTE_NAMES.changelog, locale)
+---
+
+<BaseLayout locale={locale} title={t.meta.changelogTitle} description={t.meta.changelogDesc} activePath={activePath}>
+  <SiteHeader locale={locale} activePath={activePath} current={ROUTE_NAMES.changelog} />
+  <main id="main" class="l-wrap">
+    <div class="p-doc_intro">
+      <h1 class="p-doc_title">{c.title}</h1>
+      <p class="p-doc_lead">
+        {c.intro} <a class="p-doc_link" href={`${REPO_URL}/commits/main`}>{t.footer.sourceNote}</a>
+      </p>
+    </div>
+    {
+      c.releases.map((release, index) => (
+        <section class="p-log" aria-labelledby={`release-${release.version}`}>
+          <div class="p-log_version">
+            <h2 id={`release-${release.version}`}>{release.version}</h2>
+            {index === 0 && <p>{c.current}</p>}
+          </div>
+          <ul class="p-log_notes">
+            {release.notes.map((note) => <li>{note}</li>)}
+          </ul>
+        </section>
+      ))
+    }
+  </main>
+</BaseLayout>

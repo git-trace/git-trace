@@ -1,0 +1,56 @@
+---
+// Open source and donations: the case for sponsoring beside the repository's latest commits, drawn as
+// a short history that ends with the visitor's own issue or pull request.
+import Icon from '@/components/Icon.astro'
+import { ISSUES_URL, REPO_URL, SPONSORS_URL } from '@/constants/links.constants'
+import { SECTION_IDS } from '@/constants/routes.constants'
+import { getDict, type Locale } from '@/i18n/utils'
+import { readRecentCommits } from '@/utils/git-log.utils'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const o = getDict(locale).open
+const commits = readRecentCommits(4)
+---
+
+<section id={SECTION_IDS.support} class="p-open l-section" aria-labelledby="open-title">
+  <div class="l-wrap p-open_in">
+    <div class="p-open_text">
+      <h2 id="open-title" class="c-head" data-reveal>{o.title}</h2>
+      <p class="c-intro" data-reveal style="--i: 1">{o.text}</p>
+      <div class="p-open_actions" data-reveal style="--i: 2">
+        <a class="c-btn" href={SPONSORS_URL}><Icon name="heart" />{o.sponsor}</a>
+        <a class="c-btn is-ghost" href={REPO_URL}><Icon name="star" />{o.star}</a>
+      </div>
+    </div>
+    <ol class="p-open_log" aria-label={o.commitsLabel}>
+      {
+        commits.map((commit, index) => (
+          <li class="p-open_commit" data-reveal style={'--i: ' + index}>
+            <span class="p-open_dot" aria-hidden="true" />
+            <div>
+              <p class="p-open_meta">
+                <a class="p-open_hash" href={`${REPO_URL}/commit/${commit.hash}`}>
+                  <code>{commit.hash}</code>
+                </a>
+                {commit.scope && <span class="p-open_scope">{commit.scope}</span>}
+              </p>
+              <p class="p-open_subject">{commit.subject}</p>
+            </div>
+          </li>
+        ))
+      }
+      <li class="p-open_commit is-you" data-reveal style={'--i: ' + commits.length}>
+        <span class="p-open_dot" aria-hidden="true" />
+        <div>
+          <p class="p-open_you">{o.you}</p>
+          <p class="p-open_subject">{o.youText}</p>
+          <a class="c-link" href={ISSUES_URL}>{o.youLink}<Icon name="chevron" size={16} /></a>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>

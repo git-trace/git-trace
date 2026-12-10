@@ -1,0 +1,23 @@
+/* Styles of the site, pulled in by BaseLayout. Tailwind supplies the reset; the rest is ours. */
+@import 'tailwindcss';
+
+@import './base/_tokens.css';
+@import './base/_base.css';
+@import './base/_motion.css';
+
+@import './layout/_l-page.css';
+@import './layout/_l-header.css';
+@import './layout/_l-footer.css';
+
+@import './components/_c-btn.css';
+@import './components/_c-code.css';
+@import './components/_c-window.css';
+
+@import './panels/_p-hero.css';
+@import './panels/_p-features.css';
+@import './panels/_p-details.css';
+@import './panels/_p-open.css';
+@import './panels/_p-install.css';
+@import './panels/_p-faq.css';
+@import './panels/_p-doc.css';
+@import './panels/_p-missing.css';

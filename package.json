@@ -12,6 +12,8 @@
     "format:check": "prettier --check .",
     "validate": "orca plugin validate apps/plugin",
     "check": "orca plugin check apps/plugin",
+    "web:dev": "pnpm --filter @git-trace/web dev",
+    "web:build": "pnpm --filter @git-trace/web build",
     "prepare": "husky"
   },
   "devDependencies": {

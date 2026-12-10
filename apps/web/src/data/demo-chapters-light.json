@@ -1,0 +1,26 @@
+[
+  {
+    "id": "log",
+    "time": 0
+  },
+  {
+    "id": "blame",
+    "time": 9.5
+  },
+  {
+    "id": "changes",
+    "time": 15.8
+  },
+  {
+    "id": "worktrees",
+    "time": 29
+  },
+  {
+    "id": "switcher",
+    "time": 38.8
+  },
+  {
+    "id": "merge",
+    "time": 44.4
+  }
+]

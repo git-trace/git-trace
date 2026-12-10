@@ -1,0 +1,98 @@
+/* Top bar, kept in view over a blurred page: wordmark, links, language switch, repository, install. */
+.l-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+}
+
+.l-header_in {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  height: 60px;
+}
+
+.l-header_brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.l-header_nav ul {
+  display: flex;
+  gap: 24px;
+}
+
+.l-header_nav a {
+  color: var(--muted);
+  font-size: var(--step-small);
+  font-weight: 500;
+  transition: color 150ms ease;
+}
+
+.l-header_nav a:hover,
+.l-header_nav a[aria-current='page'] {
+  color: var(--ink);
+}
+
+.l-header_end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.l-header_lang {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.l-header_lang a {
+  min-width: 36px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  transition: color 150ms ease;
+}
+
+.l-header_lang a:hover {
+  color: var(--ink);
+}
+
+.l-header_lang a[aria-current='true'] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.l-header_icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.l-header_icon:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+@media (max-width: 760px) {
+  .l-header_nav,
+  .l-header_icon {
+    display: none;
+  }
+}

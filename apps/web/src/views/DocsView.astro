@@ -1,0 +1,108 @@
+---
+// Docs page: install in Orca and in VS Code, the palette commands, the keyboard and the settings, from
+// the READMEs of the plugin and the extension.
+import InstallCommand from '@/components/InstallCommand.astro'
+import SiteHeader from '@/components/layout/SiteHeader.astro'
+import {
+  CLONE_COMMANDS,
+  INSTALL_COMMAND,
+  OPEN_VSX_URL,
+  VSCODE_BUILD_COMMANDS,
+  VSCODE_INSTALL_COMMAND,
+  VSCODE_MARKETPLACE_URL,
+} from '@/constants/links.constants'
+import { DOC_SECTION_IDS, ROUTE_NAMES } from '@/constants/routes.constants'
+import { getDict, getRoutePath, type Locale } from '@/i18n/utils'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const t = getDict(locale)
+const d = t.docs
+const activePath = getRoutePath(ROUTE_NAMES.docs, locale)
+const contents = [
+  { id: DOC_SECTION_IDS.install, label: d.installTitle },
+  { id: DOC_SECTION_IDS.commands, label: d.commandsTitle },
+  { id: DOC_SECTION_IDS.keyboard, label: d.keyboardTitle },
+  { id: DOC_SECTION_IDS.settings, label: d.settingsTitle },
+]
+---
+
+<BaseLayout locale={locale} title={t.meta.docsTitle} description={t.meta.docsDesc} activePath={activePath}>
+  <SiteHeader locale={locale} activePath={activePath} current={ROUTE_NAMES.docs} />
+  <main id="main" class="l-wrap">
+    <div class="p-doc_intro">
+      <h1 class="p-doc_title">{d.title}</h1>
+      <p class="p-doc_lead">{d.intro}</p>
+    </div>
+    <div class="p-doc_body">
+      <nav class="p-doc_toc" aria-label={d.contents}>
+        <ul>
+          {contents.map((item) => <li><a href={`#${item.id}`}>{item.label}</a></li>)}
+        </ul>
+      </nav>
+      <div class="p-doc_main">
+        <section id={DOC_SECTION_IDS.install} class="p-doc_tile">
+          <h2>{d.installTitle}</h2>
+          <h3>{d.installOrca}</h3>
+          <p>{d.installGithub}</p>
+          <InstallCommand command={INSTALL_COMMAND} copy={t.install.copy} copied={t.install.copied} label={t.install.copyLabel} />
+          <p>{d.installLocal}</p>
+          <pre class="c-code c-code_pre"><code>{CLONE_COMMANDS}</code></pre>
+          <p><strong>{d.approvalTitle}.</strong> {d.approvalBody}</p>
+          <p>{d.openNote}</p>
+          <h3>{d.installVscode}</h3>
+          <p>{d.installVscodeBody}</p>
+          <InstallCommand command={VSCODE_INSTALL_COMMAND} copy={t.install.copy} copied={t.install.copied} label={t.install.copyVscodeLabel} />
+          <p class="p-doc_stores">
+            <a class="c-link" href={VSCODE_MARKETPLACE_URL}>{t.install.vscode.marketplace}</a>
+            <a class="c-link" href={OPEN_VSX_URL}>{t.install.vscode.openVsx}</a>
+          </p>
+          <p>{d.installVscodeSource}</p>
+          <InstallCommand command={VSCODE_BUILD_COMMANDS} copy={t.install.copy} copied={t.install.copied} label={t.install.copyBuildLabel} />
+          <p>{d.vscodeOpenNote}</p>
+        </section>
+        <section id={DOC_SECTION_IDS.commands} class="p-doc_tile">
+          <h2>{d.commandsTitle}</h2>
+          <div class="p-doc_scroll">
+            <table class="p-doc_table">
+              <thead><tr><th>{d.colCommand}</th><th>{d.colKey}</th></tr></thead>
+              <tbody>
+                {d.commands.map((row) => <tr><td>{row.name}</td><td>{row.key}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+          <p>{d.commandsNote}</p>
+        </section>
+        <section id={DOC_SECTION_IDS.keyboard} class="p-doc_tile">
+          <h2>{d.keyboardTitle}</h2>
+          <div class="p-doc_scroll">
+            <table class="p-doc_table">
+              <thead><tr><th>{d.colWhere}</th><th>{d.colKeys}</th><th>{d.colAction}</th></tr></thead>
+              <tbody>
+                {d.keyboard.map((row) => <tr><td>{row.where}</td><td><kbd>{row.keys}</kbd></td><td>{row.action}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section id={DOC_SECTION_IDS.settings} class="p-doc_tile">
+          <h2>{d.settingsTitle}</h2>
+          <div class="p-doc_scroll">
+            <table class="p-doc_table">
+              <thead><tr><th>{d.colSetting}</th><th>{d.colDefault}</th><th>{d.colWhat}</th></tr></thead>
+              <tbody>
+                {d.settings.map((row) => <tr><td><code>{row.key}</code></td><td><code>{row.def}</code></td><td>{row.what}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+          <p>{d.settingsVscodeNote}</p>
+          <p>{d.avatarsNote}</p>
+          <p>{d.aiNote}</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</BaseLayout>

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- Canvas background gradient -->
+    <linearGradient id="bgGrad" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141B24" />
+      <stop offset="100%" stop-color="#0B0F14" />
+    </linearGradient>
+
+    <!-- Subtle inner border gradient -->
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#333C4A" />
+      <stop offset="50%" stop-color="#1E2530" />
+      <stop offset="100%" stop-color="#2C3544" />
+    </linearGradient>
+
+    <!-- Ambient glow centered on the trace node -->
+    <radialGradient id="centerGlow" cx="256" cy="256" r="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#58A6FF" stop-opacity="0.28" />
+      <stop offset="48%" stop-color="#3FB950" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#0B0F14" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- S-trace route gradient (bottom-left to top-right) -->
+    <linearGradient id="traceGrad" x1="156" y1="372" x2="356" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#388BFD" />
+      <stop offset="50%" stop-color="#58A6FF" />
+      <stop offset="100%" stop-color="#3FB950" />
+    </linearGradient>
+
+    <!-- Glow filter for the center trace node -->
+    <filter id="nodeGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="10" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- App squircle container -->
+  <rect x="20" y="20" width="472" height="472" rx="108" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="3" />
+
+  <!-- Subtle technical dot grid -->
+  <g fill="#E6EDF3" opacity="0.04">
+    <circle cx="112" cy="112" r="2.5" /><circle cx="184" cy="112" r="2.5" /><circle cx="256" cy="112" r="2.5" /><circle cx="328" cy="112" r="2.5" /><circle cx="400" cy="112" r="2.5" />
+    <circle cx="112" cy="184" r="2.5" /><circle cx="184" cy="184" r="2.5" /><circle cx="256" cy="184" r="2.5" /><circle cx="328" cy="184" r="2.5" /><circle cx="400" cy="184" r="2.5" />
+    <circle cx="112" cy="256" r="2.5" /><circle cx="184" cy="256" r="2.5" /><circle cx="256" cy="256" r="2.5" /><circle cx="328" cy="256" r="2.5" /><circle cx="400" cy="256" r="2.5" />
+    <circle cx="112" cy="328" r="2.5" /><circle cx="184" cy="328" r="2.5" /><circle cx="256" cy="328" r="2.5" /><circle cx="328" cy="328" r="2.5" /><circle cx="400" cy="328" r="2.5" />
+    <circle cx="112" cy="400" r="2.5" /><circle cx="184" cy="400" r="2.5" /><circle cx="256" cy="400" r="2.5" /><circle cx="328" cy="400" r="2.5" /><circle cx="400" cy="400" r="2.5" />
+  </g>
+
+  <!-- Ambient radial glow -->
+  <circle cx="256" cy="256" r="170" fill="url(#centerGlow)" />
+
+  <!-- S-Trace path (scaled from Orca panel icon geometry) -->
+  <!-- Lower arc: (192, 372) -> (346, 372) arc r=58 to (346, 256) -> (282, 256) -->
+  <path
+    d="M 192 372 H 346 A 58 58 0 0 0 346 256 H 284"
+    stroke="url(#traceGrad)"
+    stroke-width="24"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Upper arc: (228, 256) -> (166, 256) arc r=58 to (166, 140) -> (320, 140) -->
+  <path
+    d="M 228 256 H 166 A 58 58 0 0 1 166 140 H 320"
+    stroke="url(#traceGrad)"
+    stroke-width="24"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Crisp inner trace highlight -->
+  <path
+    d="M 192 372 H 346 A 58 58 0 0 0 346 256 H 166 A 58 58 0 0 1 166 140 H 320"
+    stroke="#E6EDF3"
+    stroke-opacity="0.28"
+    stroke-width="3.5"
+    stroke-linecap="round"
+  />
+
+  <!-- Bottom-left start node -->
+  <circle cx="156" cy="372" r="36" fill="#0D1117" stroke="#4493F8" stroke-width="20" />
+
+  <!-- Top-right end node -->
+  <circle cx="356" cy="140" r="36" fill="#0D1117" stroke="#3FB950" stroke-width="20" />
+
+  <!-- Center glowing trace node -->
+  <g filter="url(#nodeGlow)">
+    <circle cx="256" cy="256" r="40" stroke="#58A6FF" stroke-opacity="0.35" stroke-width="3" />
+    <circle cx="256" cy="256" r="24" fill="#0D1117" stroke="#58A6FF" stroke-width="11" />
+    <circle cx="256" cy="256" r="10" fill="#E6EDF3" />
+  </g>
+</svg>

@@ -2,7 +2,9 @@
 
 A fast Git panel: a commit graph that stays quick on long histories, a branch tree, staging and committing, stashes, a worktree board, plus diff, blame and three-way merge views that open as editor tabs.
 
-It is the same Git Trace that runs in [Orca](https://github.com/stablyai/orca), with the same features and settings: the Orca plugin's code runs inside VS Code unchanged.
+It is the same Git Trace that runs in [Orca](https://github.com/stablyai/orca), with the same features and settings: the Orca plugin's code runs inside VS Code unchanged. More on the website: [git-trace.github.io](https://git-trace.github.io).
+
+![Git Trace: the three-way merge tab beside the Worktrees board, with a merge stopped on one conflict](https://git-trace.github.io/demo/demo-light.jpg)
 
 ## Where things are
 

@@ -9,7 +9,7 @@ const workerCode = ['**/worker/**', '**/worker.ts', '\\#src/**/worker/**', '\\#s
 const panelCode = ['**/ui/**', '**/shell/**', '\\#src/**/ui/**', '\\#src/shell/**']
 
 export default tseslint.config(
-  { ignores: ['**/.orca/', '**/node_modules/', 'plans/'] },
+  { ignores: ['**/.orca/', '**/.astro/', '**/dist/', '**/node_modules/', 'plans/'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

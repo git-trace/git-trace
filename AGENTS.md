@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository. Read [README.md](README.m
 
 ## Project
 
-- Monorepo on pnpm workspaces: `apps/plugin` is the Orca plugin, `apps/vscode` the VS Code extension built from the plugin's sources, `apps/web` the website (not started). Orca installs only `apps/plugin`, so it has no dependencies, no symlinks and imports nothing from outside its folder. Dev tools live at the root.
+- Monorepo on pnpm workspaces: `apps/plugin` is the Orca plugin, `apps/vscode` the VS Code extension built from the plugin's sources, `apps/web` the website (Astro; `.github/workflows/deploy-web.yml` publishes it to https://git-trace.github.io). Orca installs only `apps/plugin`, so it has no dependencies, no symlinks and imports nothing from outside its folder. Dev tools live at the root.
 - Paths in the sections below are relative to `apps/plugin/` unless they start with `apps/`.
 - **Git Trace**: an [Orca](https://github.com/stablyai/orca) plugin (id `git-trace`, dev key `local.git-trace`) with a Git panel, a merge editor tab and a diff tab.
 - Manifest: `orca-plugin.json` (`manifestVersion: 2`, `execution: trusted-worker`, `pluginApi: 1`, Orca `>=1.4.291`).

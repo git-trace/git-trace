@@ -1,0 +1,42 @@
+/* Details: six short points in three columns, each under a small outlined icon. */
+.p-details_grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px 48px;
+  margin-top: 48px;
+}
+
+.p-details_icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.p-details_item h3 {
+  font-size: 1.125rem;
+}
+
+.p-details_item p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--step-body);
+}
+
+@media (max-width: 900px) {
+  .p-details_grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .p-details_grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}

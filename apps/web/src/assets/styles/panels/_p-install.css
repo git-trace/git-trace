@@ -1,0 +1,81 @@
+/* Install: one card per editor, side by side: its name and the version it needs, numbered steps,
+   then the commands. */
+.p-install_grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+  margin-top: 40px;
+}
+
+.p-install_card {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.p-install_top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.p-install_top h3 {
+  font-size: 1.5rem;
+}
+
+.p-install_top p,
+.p-install_label {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.p-install_steps {
+  display: grid;
+  gap: 12px;
+}
+
+.p-install_steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.p-install_num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.p-install_steps p {
+  color: var(--muted);
+}
+
+.p-install_stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.p-install_more {
+  margin-top: 28px;
+}
+
+@media (max-width: 900px) {
+  .p-install_grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .p-install_card {
+    padding: 18px;
+  }
+}

@@ -1,0 +1,28 @@
+---
+// A screenshot of the plugin in the visitor's colour scheme: the dark capture under
+// prefers-color-scheme: dark, the light one otherwise.
+import { themedShot } from '@/utils/images.utils'
+
+interface Props {
+  name: string
+  alt: string
+  class?: string
+  style?: string
+}
+
+const { name, alt, class: className, style } = Astro.props
+const shot = themedShot(name)
+---
+
+<picture class={className} style={style}>
+  <source media="(prefers-color-scheme: dark)" srcset={shot.dark.srcset} />
+  <img
+    src={shot.light.small.src}
+    srcset={shot.light.srcset}
+    width={shot.light.small.width}
+    height={shot.light.small.height}
+    alt={alt}
+    loading="lazy"
+    decoding="async"
+  />
+</picture>

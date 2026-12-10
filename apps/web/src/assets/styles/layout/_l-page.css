@@ -1,0 +1,15 @@
+/* Page frame: one content width with equal side margins, the space of a section, and the white band
+   that sets every other section apart. */
+.l-wrap {
+  width: min(100% - 2 * var(--margin), var(--wrap));
+  margin-inline: auto;
+}
+
+.l-section {
+  padding-block: var(--section);
+}
+
+.l-section.is-band {
+  border-block: 1px solid var(--line);
+  background: var(--band);
+}

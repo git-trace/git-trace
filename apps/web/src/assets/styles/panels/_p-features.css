@@ -1,0 +1,89 @@
+/* Features: rows of text beside a framed screenshot, alternating sides (the wide merge tab gets the
+   whole width under its text), then the other features as cards of two. */
+.p-features_rows {
+  display: grid;
+  gap: clamp(64px, 8vw, 112px);
+  margin-top: clamp(48px, 6vw, 80px);
+}
+
+.p-features_row {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(32px, 5vw, 72px);
+  align-items: center;
+}
+
+.p-features_row.is-flip .p-features_text {
+  order: 2;
+}
+
+.p-features_row.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.p-features_row .c-window {
+  justify-self: center;
+  width: 100%;
+}
+
+.p-features_text h3 {
+  font-size: 1.5rem;
+}
+
+.p-features_text p {
+  max-width: 46ch;
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.p-features_grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: clamp(64px, 8vw, 112px);
+}
+
+.p-features_card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.p-features_card .c-window_crop {
+  border-bottom: 1px solid var(--line);
+}
+
+.p-features_body {
+  padding: 20px 24px 24px;
+}
+
+.p-features_body h3 {
+  font-size: 1.125rem;
+}
+
+.p-features_body p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--step-body);
+}
+
+.p-features_more {
+  margin-top: 32px;
+}
+
+@media (max-width: 900px) {
+  .p-features_row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .p-features_row.is-flip .p-features_text {
+    order: 0;
+  }
+
+  .p-features_grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

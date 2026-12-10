@@ -1,0 +1,24 @@
+---
+// A shell command in a code block, with a button that copies it.
+interface Props {
+  command: string
+  copy: string
+  copied: string
+  label: string
+}
+
+const { command, copy, copied, label } = Astro.props
+---
+
+<div class="c-code">
+  <pre class="c-code_pre"><code>{command}</code></pre>
+  <button type="button" class="c-code_copy" data-copy={command} data-copied={copied} aria-label={label}>
+    {copy}
+  </button>
+</div>
+
+<script>
+  import { initCopyButtons } from '@/services/copy-command.service'
+
+  initCopyButtons()
+</script>

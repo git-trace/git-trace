@@ -1,0 +1,46 @@
+# Builds the Astro site in apps/web and pushes it to git-trace/git-trace.github.io, the repository
+# that GitHub serves at the organisation's root URL, https://git-trace.github.io.
+# Needs the secret PAGES_DEPLOY_KEY: the private half of a deploy key with write access on that repository.
+name: Deploy web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a running one is allowed to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # The home page lists the latest commits from git log, so fetch some history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 20
+      # Reads the pnpm version from packageManager in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm web:build
+      # Adds .nojekyll, so GitHub serves the _astro/ folder as is.
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          deploy_key: ${{ secrets.PAGES_DEPLOY_KEY }}
+          external_repository: git-trace/git-trace.github.io
+          publish_branch: main
+          publish_dir: apps/web/dist
+          force_orphan: true

@@ -1,0 +1,66 @@
+---
+// Bar at the top of every page, kept in view: the wordmark, the site's links, the language switch,
+// the repository and the install action.
+import Icon from '@/components/Icon.astro'
+import { REPO_URL, SPONSORS_URL } from '@/constants/links.constants'
+import { ROUTE_NAMES, SECTION_IDS, type RouteName } from '@/constants/routes.constants'
+import { getDict, getRoutePath, LOCALES, switchLocalePath, withBase, type Locale } from '@/i18n/utils'
+
+interface Props {
+  locale: Locale
+  activePath: string
+  current: RouteName
+}
+
+const { locale, activePath, current } = Astro.props
+const t = getDict(locale)
+const pages = [
+  { name: ROUTE_NAMES.docs, label: t.nav.docs },
+  { name: ROUTE_NAMES.changelog, label: t.nav.changelog },
+]
+---
+
+<header class="l-header">
+  <div class="l-header_in l-wrap">
+    <a class="l-header_brand" href={getRoutePath(ROUTE_NAMES.home, locale)}>
+      <img src={withBase('/logo.svg')} alt="" width="24" height="24" />
+      <span>Git Trace</span>
+    </a>
+    <nav class="l-header_nav" aria-label={t.nav.primary}>
+      <ul>
+        <li><a href={getRoutePath(ROUTE_NAMES.home, locale, SECTION_IDS.features)}>{t.nav.features}</a></li>
+        {
+          pages.map((page) => (
+            <li>
+              <a href={getRoutePath(page.name, locale)} aria-current={page.name === current ? 'page' : undefined}>
+                {page.label}
+              </a>
+            </li>
+          ))
+        }
+        <li><a href={SPONSORS_URL}>{t.nav.sponsor}</a></li>
+      </ul>
+    </nav>
+    <div class="l-header_end">
+      <div class="l-header_lang" role="group" aria-label={t.nav.languageLabel}>
+        {
+          LOCALES.map((item) => (
+            <a
+              href={switchLocalePath(activePath, item)}
+              hreflang={item}
+              lang={item}
+              data-locale={item}
+              aria-current={item === locale ? 'true' : undefined}
+            >
+              {item.toUpperCase()}
+            </a>
+          ))
+        }
+      </div>
+      <a class="l-header_icon" href={REPO_URL} aria-label={t.nav.github}><Icon name="github" /></a>
+      <a class="c-btn is-small" href={getRoutePath(ROUTE_NAMES.home, locale, SECTION_IDS.install)}>
+        {t.nav.install}
+      </a>
+    </div>
+  </div>
+</header>

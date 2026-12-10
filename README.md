@@ -12,7 +12,7 @@ Monorepo of **Git Trace**, a fast Git panel for [Orca](https://github.com/stably
 apps/
   plugin/               the Orca plugin (orca-plugin.json, src/, tests) — shipped on its own
   vscode/               the VS Code extension: the plugin's code bundled with a VS Code host
-  web/                  the website (not started yet)
+  web/                  the website (Astro), deployed to https://git-trace.github.io
 package.json            workspace scripts and shared dev tools (TypeScript, ESLint, Prettier, Husky)
 pnpm-workspace.yaml
 AGENTS.md               conventions for contributors and coding agents
@@ -59,6 +59,7 @@ OVSX_PAT=… pnpm --filter git-trace publish:ovsx                # and to Open V
 | `pnpm check`                        | `orca plugin check apps/plugin`: validate, then check the editors |
 | `pnpm --filter git-trace test`      | Tests of the VS Code host (`node --test`)                         |
 | `pnpm --filter git-trace typecheck` | TypeScript of the VS Code extension                               |
+| `pnpm web:dev` / `pnpm web:build`   | The website: dev server / build into `apps/web/dist`              |
 
 - `apps/plugin/scripts/make-conflict-demo.sh [dir]` builds a throwaway repository stopped in a merge, for trying the conflicts dialog and the merge editor.
 - `orca plugin shot apps/plugin --panel git` saves a PNG of the panel; `orca plugin logs local.git-trace` prints the worker's log.

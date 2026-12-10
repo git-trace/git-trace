@@ -1,0 +1,84 @@
+---
+// Foot of every page: the wordmark and what Git Trace is, three columns of links, then the licence,
+// the version and the other language.
+import { ISSUES_URL, PLUGIN_VERSION, REPO_URL, SPONSORS_URL } from '@/constants/links.constants'
+import { DOC_SECTION_IDS, ROUTE_NAMES, SECTION_IDS } from '@/constants/routes.constants'
+import { getDict, getRoutePath, switchLocalePath, withBase, type Locale } from '@/i18n/utils'
+
+interface Props {
+  locale: Locale
+  activePath: string
+}
+
+const { locale, activePath } = Astro.props
+const t = getDict(locale)
+const other: Locale = locale === 'en' ? 'vi' : 'en'
+const home = (hash: string) => getRoutePath(ROUTE_NAMES.home, locale, hash)
+const docs = (hash: string) => getRoutePath(ROUTE_NAMES.docs, locale, hash)
+const columns = [
+  {
+    title: t.footer.product,
+    links: [
+      { href: home(SECTION_IDS.features), label: t.nav.features },
+      { href: home(SECTION_IDS.install), label: t.nav.install },
+      { href: home(SECTION_IDS.faq), label: t.nav.faq },
+    ],
+  },
+  {
+    title: t.footer.project,
+    links: [
+      { href: REPO_URL, label: t.nav.github },
+      { href: getRoutePath(ROUTE_NAMES.changelog, locale), label: t.nav.changelog },
+      { href: ISSUES_URL, label: t.footer.issues },
+      { href: SPONSORS_URL, label: t.nav.sponsor },
+    ],
+  },
+  {
+    title: t.footer.docs,
+    links: [
+      { href: docs(DOC_SECTION_IDS.install), label: t.docs.installTitle },
+      { href: docs(DOC_SECTION_IDS.commands), label: t.docs.commandsTitle },
+      { href: docs(DOC_SECTION_IDS.keyboard), label: t.docs.keyboardTitle },
+      { href: docs(DOC_SECTION_IDS.settings), label: t.docs.settingsTitle },
+    ],
+  },
+]
+---
+
+<footer class="l-footer">
+  <div class="l-wrap">
+    <div class="l-footer_top">
+      <div class="l-footer_brand">
+        <a class="l-footer_name" href={getRoutePath(ROUTE_NAMES.home, locale)}>
+          <img src={withBase('/logo.svg')} alt="" width="24" height="24" />
+          <span>Git Trace</span>
+        </a>
+        <p>{t.footer.statement}</p>
+      </div>
+      {
+        columns.map((column) => (
+          <nav class="l-footer_col" aria-label={column.title}>
+            <p class="l-footer_title">{column.title}</p>
+            <ul>
+              {column.links.map((link) => (
+                <li>
+                  <a href={link.href}>{link.label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))
+      }
+    </div>
+    <div class="l-footer_bottom">
+      <p>{t.footer.legal}</p>
+      <p>
+        {t.footer.version}
+        {PLUGIN_VERSION} ·
+        <a href={switchLocalePath(activePath, other)} hreflang={other} lang={other} data-locale={other}>
+          {t.nav.otherLanguage}
+        </a>
+      </p>
+    </div>
+  </div>
+</footer>

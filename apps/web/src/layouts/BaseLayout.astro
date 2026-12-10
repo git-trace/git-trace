@@ -1,0 +1,92 @@
+---
+// Frame of every page: the head (meta, fonts, alternate languages), the first-visit redirect to the
+// Vietnamese pages, the page itself and the footer; then the reveal and language scripts.
+import '@/assets/styles/main.css'
+import SiteFooter from '@/components/layout/SiteFooter.astro'
+import { LOCALE_KEY } from '@/constants/site.constants'
+import { switchLocalePath, withBase, type Locale } from '@/i18n/utils'
+
+interface Props {
+  locale: Locale
+  title: string
+  description: string
+  activePath: string
+  /** Keeps the page out of search results (the not-found page): no canonical, no first-visit redirect. */
+  noindex?: boolean
+}
+
+const { locale, title, description, activePath, noindex = false } = Astro.props
+const enHref = switchLocalePath(activePath, 'en')
+const viHref = switchLocalePath(activePath, 'vi')
+// activePath and the language links already carry the base path; Astro.site adds the origin.
+const canonicalUrl = new URL(activePath, Astro.site).href
+const enUrl = new URL(enHref, Astro.site).href
+const viUrl = new URL(viHref, Astro.site).href
+const autoRedirect = locale === 'en' && !noindex
+const ogImage = new URL(withBase('/demo/demo-light.jpg'), Astro.site).href
+---
+
+<!doctype html>
+<html lang={locale} class="no-js">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Git Trace" />
+    <meta property="og:locale" content={locale === 'vi' ? 'vi_VN' : 'en_US'} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href={withBase('/logo.svg')} />
+    <link rel="apple-touch-icon" href={withBase('/logo.png')} />
+    {
+      noindex ? (
+        <meta name="robots" content="noindex" />
+      ) : (
+        <>
+          <meta property="og:url" content={canonicalUrl} />
+          <link rel="canonical" href={canonicalUrl} />
+          <link rel="alternate" hreflang="en" href={enUrl} />
+          <link rel="alternate" hreflang="vi" href={viUrl} />
+          <link rel="alternate" hreflang="x-default" href={enUrl} />
+        </>
+      )
+    }
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>{title}</title>
+    <script is:inline>
+      document.documentElement.classList.replace('no-js', 'js')
+    </script>
+    <script is:inline define:vars={{ viHref, autoRedirect, LOCALE_KEY }}>
+      // A first visit from a Vietnamese browser goes to /vi, unless a language was picked before.
+      try {
+        if (autoRedirect && !localStorage.getItem(LOCALE_KEY) && /^vi\b/i.test(navigator.language || '')) {
+          location.replace(viHref + location.hash)
+        }
+      } catch {
+        // Storage blocked: stay on the English page.
+      }
+    </script>
+  </head>
+  <body>
+    <slot />
+    <SiteFooter locale={locale} activePath={activePath} />
+    <script>
+      import { initLocaleLinks } from '@/services/locale.service'
+      import { initReveal } from '@/services/reveal.service'
+
+      initReveal()
+      initLocaleLinks()
+    </script>
+  </body>
+</html>

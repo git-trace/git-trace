@@ -1,0 +1,102 @@
+/* First screen: name, the sentence with its verbs in the accent, the actions, then the demo window and
+   its chapter row. */
+.p-hero {
+  padding-top: clamp(56px, 7vw, 96px);
+}
+
+.p-hero_title {
+  font-size: var(--step-display);
+  letter-spacing: -0.03em;
+}
+
+.p-hero_lead {
+  max-width: 34em;
+  margin-top: 16px;
+  font-size: var(--step-lead);
+  line-height: 1.45;
+}
+
+.p-hero_lead strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.p-hero_actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.p-hero_meta {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.p-hero_demo {
+  margin-top: 56px;
+}
+
+.p-hero_window video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1920 / 1200;
+  background: var(--shot);
+}
+
+.p-hero_chapters {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.p-hero_chapter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--step-small);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.p-hero_chapter:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.p-hero_chapter.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.p-hero_time {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+@media (max-width: 760px) {
+  .p-hero_meta {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .p-hero_actions .c-btn {
+    flex: 1 1 auto;
+  }
+
+  .p-hero_demo {
+    margin-top: 40px;
+  }
+}

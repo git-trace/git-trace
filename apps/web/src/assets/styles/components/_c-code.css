@@ -1,0 +1,51 @@
+/* Shell commands: a code block with a copy button beside it; long commands wrap instead of scrolling. */
+.c-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.c-code_pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.c-code.c-code_pre {
+  display: block;
+  padding: 12px 14px;
+}
+
+.c-code_copy {
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--step-small);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.c-code_copy:hover {
+  background: var(--surface-2);
+}
+
+.c-code_copy.is-done {
+  border-color: var(--green);
+  color: var(--green);
+}

@@ -1,0 +1,71 @@
+/* Foot of every page: wordmark and statement, three columns of links, then the legal line. */
+.l-footer {
+  padding-block: 56px 32px;
+  border-top: 1px solid var(--line);
+  background: var(--band);
+}
+
+.l-footer_top {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.l-footer_brand p {
+  max-width: 32ch;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.l-footer_name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.l-footer_title {
+  margin-bottom: 12px;
+  font-size: var(--step-small);
+  font-weight: 600;
+}
+
+.l-footer_col ul {
+  display: grid;
+  gap: 8px;
+}
+
+.l-footer_col a,
+.l-footer_bottom a {
+  color: var(--muted);
+  font-size: var(--step-small);
+  transition: color 150ms ease;
+}
+
+.l-footer_col a:hover,
+.l-footer_bottom a:hover {
+  color: var(--ink);
+}
+
+.l-footer_bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .l-footer_top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .l-footer_brand {
+    grid-column: 1 / -1;
+  }
+}

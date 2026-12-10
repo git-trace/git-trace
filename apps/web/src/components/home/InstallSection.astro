@@ -1,0 +1,80 @@
+---
+// Install: one card per editor, each with its steps and the command to copy. Orca installs from
+// GitHub; VS Code from the Visual Studio Marketplace, and VSCodium or Cursor from Open VSX.
+import Icon from '@/components/Icon.astro'
+import InstallCommand from '@/components/InstallCommand.astro'
+import {
+  CLONE_COMMANDS,
+  INSTALL_COMMAND,
+  OPEN_VSX_URL,
+  VSCODE_INSTALL_COMMAND,
+  VSCODE_MARKETPLACE_URL,
+} from '@/constants/links.constants'
+import { DOC_SECTION_IDS, ROUTE_NAMES, SECTION_IDS } from '@/constants/routes.constants'
+import { getDict, getRoutePath, type Locale } from '@/i18n/utils'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const s = getDict(locale).install
+const targets = [
+  { id: 'orca', copy: s.orca, command: INSTALL_COMMAND, label: s.copyLabel },
+  { id: 'vscode', copy: s.vscode, command: VSCODE_INSTALL_COMMAND, label: s.copyVscodeLabel },
+]
+const stores = [
+  { href: VSCODE_MARKETPLACE_URL, label: s.vscode.marketplace },
+  { href: OPEN_VSX_URL, label: s.vscode.openVsx },
+]
+---
+
+<section id={SECTION_IDS.install} class="p-install l-section is-band" aria-labelledby="install-title">
+  <div class="l-wrap">
+    <h2 id="install-title" class="c-head" data-reveal>{s.title}</h2>
+    <p class="c-intro" data-reveal style="--i: 1">{s.intro}</p>
+    <div class="p-install_grid">
+      {
+        targets.map((target, index) => (
+          <article class="c-window p-install_card" data-reveal style={'--i: ' + index}>
+            <header class="p-install_top">
+              <h3>{target.copy.name}</h3>
+              <p>{target.copy.needs}</p>
+            </header>
+            <ol class="p-install_steps">
+              {target.copy.steps.map((step, number) => (
+                <li>
+                  <span class="p-install_num" aria-hidden="true">
+                    {number + 1}
+                  </span>
+                  <p>{step}</p>
+                </li>
+              ))}
+            </ol>
+            <InstallCommand command={target.command} copy={s.copy} copied={s.copied} label={target.label} />
+            {target.id === 'orca' && (
+              <>
+                <p class="p-install_label">{s.orca.fromClone}</p>
+                <pre class="c-code c-code_pre"><code>{CLONE_COMMANDS}</code></pre>
+              </>
+            )}
+            {target.id === 'vscode' && (
+              <p class="p-install_stores">
+                {stores.map((store) => (
+                  <a class="c-link" href={store.href}>
+                    {store.label}
+                    <Icon name="chevron" size={16} />
+                  </a>
+                ))}
+              </p>
+            )}
+          </article>
+        ))
+      }
+    </div>
+    <a class="c-link p-install_more" href={getRoutePath(ROUTE_NAMES.docs, locale, DOC_SECTION_IDS.install)}>
+      {s.docsLink}
+      <Icon name="chevron" size={16} />
+    </a>
+  </div>
+</section>

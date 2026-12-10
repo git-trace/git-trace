@@ -1,0 +1,34 @@
+---
+// The home page: the first screen with the demo, the features, the details, open source and
+// donations, install, then questions.
+import DetailList from '@/components/home/DetailList.astro'
+import FaqList from '@/components/home/FaqList.astro'
+import FeatureTour from '@/components/home/FeatureTour.astro'
+import HeroDemo from '@/components/home/HeroDemo.astro'
+import InstallSection from '@/components/home/InstallSection.astro'
+import OpenSource from '@/components/home/OpenSource.astro'
+import SiteHeader from '@/components/layout/SiteHeader.astro'
+import { ROUTE_NAMES } from '@/constants/routes.constants'
+import { getDict, getRoutePath, type Locale } from '@/i18n/utils'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const t = getDict(locale)
+const activePath = getRoutePath(ROUTE_NAMES.home, locale)
+---
+
+<BaseLayout locale={locale} title={t.meta.homeTitle} description={t.meta.homeDesc} activePath={activePath}>
+  <SiteHeader locale={locale} activePath={activePath} current={ROUTE_NAMES.home} />
+  <main id="main">
+    <HeroDemo locale={locale} />
+    <FeatureTour locale={locale} />
+    <DetailList locale={locale} />
+    <OpenSource locale={locale} />
+    <InstallSection locale={locale} />
+    <FaqList locale={locale} />
+  </main>
+</BaseLayout>

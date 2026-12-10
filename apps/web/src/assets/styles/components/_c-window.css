@@ -1,0 +1,35 @@
+/* A framed piece of the plugin: a screenshot or the demo video in a rounded window with a soft
+   shadow. A crop shows the screenshot at its true size from an offset (--x, --y), --h tall. */
+.c-window {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.c-window.is-panel {
+  max-width: 462px;
+}
+
+.c-window_crop {
+  display: block;
+  height: var(--h, 480px);
+  overflow: hidden;
+  background: var(--shot);
+}
+
+.c-window_crop img {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: calc(var(--x, 0px) * -1) calc(var(--y, 0px) * -1);
+}
+
+/* On a phone the sidebar panel is wider than its frame: scale it to the frame's width instead. */
+@media (max-width: 520px) {
+  .c-window_crop.is-panel img {
+    object-fit: cover;
+    object-position: 0 0;
+  }
+}

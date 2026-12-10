@@ -1,0 +1,81 @@
+---
+// First screen: the name, what Git Trace does with its verbs marked, the two actions, and the
+// recorded demo in a window frame with a row of chapters under it. The recording follows the
+// visitor's light or dark scheme.
+import Icon from '@/components/Icon.astro'
+import { REPO_URL } from '@/constants/links.constants'
+import { SECTION_IDS } from '@/constants/routes.constants'
+import chaptersDark from '@/data/demo-chapters-dark.json'
+import chaptersLight from '@/data/demo-chapters-light.json'
+import { getDict, withBase, type Locale } from '@/i18n/utils'
+import type { Chapter, DemoTheme } from '@/types/home.types'
+import { markedParts } from '@/utils/text.utils'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const t = getDict(locale)
+const source = (theme: DemoTheme, chapters: Chapter[]) => ({
+  src: withBase('/demo/demo-' + theme + '.mp4'),
+  poster: withBase('/demo/demo-' + theme + '.jpg'),
+  chapters,
+})
+const sources = {
+  dark: source('dark', chaptersDark as Chapter[]),
+  light: source('light', chaptersLight as Chapter[]),
+}
+const clock = (seconds: number): string =>
+  Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+---
+
+<section class="p-hero" aria-labelledby="hero-title">
+  <div class="l-wrap">
+    <h1 id="hero-title" class="p-hero_title" data-reveal>Git Trace</h1>
+    <p class="p-hero_lead" data-reveal style="--i: 1">
+      {markedParts(t.hero.lead).map((part) => (part.mark ? <strong>{part.text}</strong> : part.text))}
+    </p>
+    <div class="p-hero_actions" data-reveal style="--i: 2">
+      <a class="c-btn" href={'#' + SECTION_IDS.install}><Icon name="download" />{t.hero.action}</a>
+      <a class="c-btn is-ghost" href={REPO_URL}><Icon name="github" />{t.hero.source}</a>
+      <p class="p-hero_meta">{t.hero.meta}</p>
+    </div>
+    <div id={SECTION_IDS.demo} class="p-hero_demo" data-demo data-sources={JSON.stringify(sources)} data-reveal style="--i: 3">
+      <div class="c-window p-hero_window">
+        <video
+          poster={sources.light.poster}
+          width="1920"
+          height="1200"
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label={t.demo.videoLabel}
+        >
+          <source src={sources.dark.src} type="video/mp4" media="(prefers-color-scheme: dark)" />
+          <source src={sources.light.src} type="video/mp4" />
+        </video>
+      </div>
+      <ol class="p-hero_chapters" aria-label={t.demo.chaptersLabel}>
+        {
+          sources.light.chapters.map((chapter) => (
+            <li>
+              <a class="p-hero_chapter" href={sources.light.src + '#t=' + chapter.time} data-chapter={chapter.id}>
+                <span>{t.demo.chapters[chapter.id]}</span>
+                <span class="p-hero_time">{clock(chapter.time)}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initDemoPlayer } from '@/services/demo-player.service'
+
+  document.querySelectorAll<HTMLElement>('[data-demo]').forEach(initDemoPlayer)
+</script>

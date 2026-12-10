@@ -1,0 +1,172 @@
+/* Inner pages (docs, changelog): the title and its lead, then a contents list kept in view beside the
+   sections, split by thin lines. The changelog gives each release the same two columns. */
+.p-doc_intro {
+  max-width: 720px;
+  padding-block: 64px 48px;
+}
+
+.p-doc_title {
+  font-size: var(--step-display);
+  letter-spacing: -0.03em;
+}
+
+.p-doc_lead {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.p-doc_link {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.p-doc_link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.p-doc_body,
+.p-log {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 56px;
+  align-items: start;
+  padding-bottom: var(--section);
+}
+
+.p-doc_toc {
+  position: sticky;
+  top: 84px;
+}
+
+.p-doc_toc ul {
+  display: grid;
+  border-left: 1px solid var(--line);
+}
+
+.p-doc_toc a {
+  display: block;
+  margin-left: -1px;
+  padding: 6px 14px;
+  border-left: 2px solid transparent;
+  color: var(--muted);
+  font-size: var(--step-small);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.p-doc_toc a:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.p-doc_main {
+  display: grid;
+  gap: 48px;
+}
+
+.p-doc_tile {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  scroll-margin-top: 84px;
+}
+
+.p-doc_tile + .p-doc_tile {
+  padding-top: 48px;
+  border-top: 1px solid var(--line);
+}
+
+.p-doc_tile h2 {
+  font-size: 1.5rem;
+}
+
+.p-doc_tile h3 {
+  margin-top: 8px;
+  font-size: 1.125rem;
+}
+
+.p-doc_tile p {
+  max-width: 70ch;
+}
+
+.p-doc_tile .p-doc_stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.p-doc_scroll {
+  overflow-x: auto;
+}
+
+.p-doc_table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--step-small);
+}
+
+.p-doc_table th {
+  padding: 0 20px 10px 0;
+  color: var(--muted);
+  font-size: var(--step-small);
+  font-weight: 600;
+  text-align: left;
+}
+
+.p-doc_table td {
+  padding: 12px 20px 12px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.p-doc_table code,
+.p-doc_table kbd {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.p-log_version h2 {
+  font-size: 1.75rem;
+}
+
+.p-log_version p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+
+.p-log_notes {
+  display: grid;
+  gap: 12px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.p-log_notes li {
+  max-width: 70ch;
+}
+
+.p-log_notes li::marker {
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .p-doc_intro {
+    padding-top: 40px;
+  }
+
+  .p-doc_body,
+  .p-log {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .p-doc_toc {
+    position: static;
+  }
+}

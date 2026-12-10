@@ -1,0 +1,31 @@
+---
+// Questions as a plain list of disclosures under the heading.
+import { SECTION_IDS } from '@/constants/routes.constants'
+import { getDict, type Locale } from '@/i18n/utils'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const t = getDict(locale)
+---
+
+<section id={SECTION_IDS.faq} class="p-faq l-section" aria-labelledby="faq-title">
+  <div class="l-wrap p-faq_in">
+    <h2 id="faq-title" class="c-head" data-reveal>{t.faq.title}</h2>
+    <div class="p-faq_list">
+      {
+        t.faq.items.map((item) => (
+          <details class="p-faq_item">
+            <summary class="p-faq_q">
+              <span>{item.q}</span>
+              <span class="p-faq_sign" aria-hidden="true" />
+            </summary>
+            <p class="p-faq_a">{item.a}</p>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>

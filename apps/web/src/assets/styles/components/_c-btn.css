@@ -1,0 +1,44 @@
+/* Buttons: accent fill for the main action, an outlined one beside it, and a small size for the bar. */
+.c-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: var(--step-small);
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 120ms var(--ease-out);
+}
+
+.c-btn:hover {
+  background: var(--accent-press);
+}
+
+.c-btn:active {
+  transform: scale(0.98);
+}
+
+.c-btn.is-ghost {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.c-btn.is-ghost:hover {
+  border-color: var(--muted);
+}
+
+.c-btn.is-small {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: var(--step-small);
+}

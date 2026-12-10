@@ -1,0 +1,63 @@
+/* Design tokens: a neutral light page that turns dark with the system, one accent, one typeface, the
+   type steps, the content width and the motion curve. Everything else uses these. */
+:root {
+  color-scheme: light dark;
+
+  --bg: #f6f7f9;
+  --band: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --line: #e1e4e9;
+  --ink: #15181d;
+  --muted: #4b5361;
+  --accent: #2563eb;
+  --accent-press: #1d4fd0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e9f0ff;
+  --green: #1a7f37;
+  /* Ground of the plugin's own screens, behind a cropped screenshot. */
+  --shot: #ffffff;
+  --shadow: 0 1px 2px rgb(21 24 29 / 5%), 0 18px 40px -18px rgb(21 24 29 / 22%);
+
+  --font-text: 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-code: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --step-small: 0.875rem;
+  --step-body: 1rem;
+  --step-lead: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  --step-head: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem);
+  --step-display: clamp(2.5rem, 1.8rem + 2.6vw, 3.5rem);
+
+  --wrap: 1080px;
+  --margin: 24px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --section: clamp(72px, 8vw, 120px);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1116;
+    --band: #13171d;
+    --surface: #171b22;
+    --surface-2: #222730;
+    --line: #2b313a;
+    --ink: #e7ebf0;
+    --muted: #9aa3b0;
+    --accent: #5b95ff;
+    --accent-press: #4a84f0;
+    --accent-ink: #0e1116;
+    --accent-soft: #1a2640;
+    --green: #3fb950;
+    --shot: #0a0a0a;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 20px 44px -18px rgb(0 0 0 / 70%);
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --margin: 16px;
+  }
+}

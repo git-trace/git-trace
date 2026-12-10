@@ -1,0 +1,67 @@
+---
+// Features: the three main screens as rows of text beside a framed screenshot, then the other four as
+// cards, and a link to every command and setting.
+import Icon from '@/components/Icon.astro'
+import ThemedShot from '@/components/ThemedShot.astro'
+import { FEATURE_CARDS, FEATURE_ROWS, FEATURE_SHOTS } from '@/constants/home.constants'
+import { ROUTE_NAMES, SECTION_IDS } from '@/constants/routes.constants'
+import { getDict, getRoutePath, type Locale } from '@/i18n/utils'
+import type { FeatureId } from '@/types/home.types'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const f = getDict(locale).features
+const crop = (id: FeatureId): string => {
+  const s = FEATURE_SHOTS[id]
+  return '--x: ' + s.x + 'px; --y: ' + s.y + 'px; --h: ' + s.h + 'px'
+}
+const cropClass = (id: FeatureId): string =>
+  FEATURE_SHOTS[id].panel ? 'c-window_crop is-panel' : 'c-window_crop'
+---
+
+<section id={SECTION_IDS.features} class="p-features l-section" aria-labelledby="features-title">
+  <div class="l-wrap">
+    <h2 id="features-title" class="c-head" data-reveal>{f.title}</h2>
+    <p class="c-intro" data-reveal style="--i: 1">{f.intro}</p>
+    <div class="p-features_rows">
+      {
+        FEATURE_ROWS.map((id, index) => (
+          <article
+            class:list={[
+              'p-features_row',
+              { 'is-flip': index % 2 === 1, 'is-wide': !FEATURE_SHOTS[id].panel },
+            ]}
+          >
+            <div class="p-features_text" data-reveal>
+              <h3>{f.items[id].title}</h3>
+              <p>{f.items[id].text}</p>
+            </div>
+            <div class:list={['c-window', { 'is-panel': FEATURE_SHOTS[id].panel }]} data-reveal style="--i: 1">
+              <ThemedShot class={cropClass(id)} name={FEATURE_SHOTS[id].shot} alt={f.items[id].alt} style={crop(id)} />
+            </div>
+          </article>
+        ))
+      }
+    </div>
+    <div class="p-features_grid">
+      {
+        FEATURE_CARDS.map((id, index) => (
+          <article class="p-features_card" data-reveal style={'--i: ' + (index % 2)}>
+            <ThemedShot class={cropClass(id)} name={FEATURE_SHOTS[id].shot} alt={f.items[id].alt} style={crop(id)} />
+            <div class="p-features_body">
+              <h3>{f.items[id].title}</h3>
+              <p>{f.items[id].text}</p>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+    <a class="c-link p-features_more" href={getRoutePath(ROUTE_NAMES.docs, locale)}>
+      {f.docsLink}
+      <Icon name="chevron" size={16} />
+    </a>
+  </div>
+</section>

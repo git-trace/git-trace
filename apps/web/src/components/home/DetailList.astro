@@ -1,0 +1,33 @@
+---
+// What Git Trace is made of and how it behaves: six short points, each with a small icon.
+import Icon from '@/components/Icon.astro'
+import { DETAIL_ICONS } from '@/constants/home.constants'
+import { getDict, type Locale } from '@/i18n/utils'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const d = getDict(locale).details
+---
+
+<section class="p-details l-section is-band" aria-labelledby="details-title">
+  <div class="l-wrap">
+    <h2 id="details-title" class="c-head" data-reveal>{d.title}</h2>
+    <p class="c-intro" data-reveal style="--i: 1">{d.intro}</p>
+    <ul class="p-details_grid">
+      {
+        d.items.map((item, index) => (
+          <li class="p-details_item" data-reveal style={'--i: ' + (index % 3)}>
+            <span class="p-details_icon">
+              <Icon name={DETAIL_ICONS[index]} />
+            </span>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>

@@ -1,0 +1,12 @@
+/* Not-found page: the docs page's title block and two buttons, tall enough that the footer stays near
+   the foot of a desktop screen. */
+.p-missing {
+  min-height: 70vh;
+  padding-bottom: var(--section);
+}
+
+.p-missing_actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

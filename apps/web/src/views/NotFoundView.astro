@@ -1,0 +1,34 @@
+---
+// Not-found page: what happened and two ways on. Its language links lead to the home pages, since a
+// missing address has no translation, and it stays out of search results.
+import Icon from '@/components/Icon.astro'
+import SiteHeader from '@/components/layout/SiteHeader.astro'
+import { DOC_SECTION_IDS, ROUTE_NAMES } from '@/constants/routes.constants'
+import { getDict, getRoutePath, type Locale } from '@/i18n/utils'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+
+interface Props {
+  locale: Locale
+}
+
+const { locale } = Astro.props
+const n = getDict(locale).notFound
+const homePath = getRoutePath(ROUTE_NAMES.home, locale)
+---
+
+<BaseLayout locale={locale} title={n.metaTitle} description={n.text} activePath={homePath} noindex>
+  <SiteHeader locale={locale} activePath={homePath} current={ROUTE_NAMES.home} />
+  <main id="main" class="p-missing l-wrap">
+    <div class="p-doc_intro">
+      <h1 class="p-doc_title">{n.title}</h1>
+      <p class="p-doc_lead">{n.text}</p>
+    </div>
+    <div class="p-missing_actions">
+      <a class="c-btn" href={homePath}>{n.home}</a>
+      <a class="c-btn is-ghost" href={getRoutePath(ROUTE_NAMES.docs, locale, DOC_SECTION_IDS.install)}>
+        {n.docs}
+        <Icon name="chevron" size={16} />
+      </a>
+    </div>
+  </main>
+</BaseLayout>
