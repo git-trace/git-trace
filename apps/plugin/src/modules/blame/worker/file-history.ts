@@ -9,13 +9,22 @@ import { FILE_LOG_FORMAT, parseFileLog } from './file-log.parse.ts'
 const SLOW_GIT_MS = 90_000
 const MAX_PAGE = 1000
 
-/** `rev` null blames the working tree, so uncommitted lines are included. */
-export const readBlame = async (repo: string, file: string, rev: string | null): Promise<Blame> => {
+/**
+ * `rev` null blames the working tree, so uncommitted lines are included. `contents` stands in for
+ * the file on disk (an editor's unsaved text), so its line numbers are the ones blamed.
+ */
+export const readBlame = async (
+  repo: string,
+  file: string,
+  rev: string | null,
+  contents?: string,
+): Promise<Blame> => {
   assertPaths([file])
   const args = ['blame', '--porcelain']
   if (rev) args.push(assertRev(rev))
+  if (contents !== undefined) args.push('--contents', '-')
   args.push('--', file)
-  const output = await runGit(repo, args, { timeoutMs: SLOW_GIT_MS })
+  const output = await runGit(repo, args, { timeoutMs: SLOW_GIT_MS, input: contents })
   return { path: file, rev, ...parseBlame(output) }
 }
 

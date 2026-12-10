@@ -46,6 +46,20 @@ test('blame traces lines through the rename and marks uncommitted lines', async 
   }
 })
 
+test('blame reads unsaved text in place of the file on disk', async () => {
+  const dir = buildRepo()
+  try {
+    const edited = await readBlame(dir, 'final.md', null, 'new top\nalpha\nBETA\n')
+    const commitOf = (i: number) => edited.commits[edited.lines[i].c]
+    assert.equal(edited.lines.length, 3)
+    assert.match(commitOf(0).hash, /^0+$/)
+    assert.equal(commitOf(1).summary, 'create draft')
+    assert.equal(commitOf(2).summary, 'shout beta')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('history follows the rename and pages with a has-more flag', async () => {
   const dir = buildRepo()
   try {
