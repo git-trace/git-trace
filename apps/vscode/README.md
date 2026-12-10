@@ -25,7 +25,10 @@ The view follows the folder of the file you are editing. In a multi-root window 
 | `gitTrace.notifyBehind`         | true    | Tell me about incoming commits     |
 | `gitTrace.authorAvatars`        | true    | Show author pictures               |
 | `gitTrace.statusRefreshSeconds` | 30      | Status bar polling (seconds)       |
+| `gitTrace.commitMessageAi`      | auto    | Write commit messages with         |
 | `gitTrace.inlineBlame`          | true    | Show blame on the current line     |
+
+The sparkle button in the commit box writes the message from the staged changes (every tracked change when nothing is staged), in the style of the last commits. With `gitTrace.commitMessageAi` on `auto` it asks Copilot through VS Code's language model API when you have it; VS Code asks you once to allow that. Without Copilot, or set to `claude` or `codex`, it runs that agent's CLI with no tools and no hooks. The diff and the last 12 commit subjects go to that AI under your own account, only when you press the button. `off` hides the button.
 
 Author pictures are fetched by the extension host, never by the view. In a GitHub repository GitHub is asked which account made commits with the address; any other remote asks that server's GitLab avatar API; only a repository with no remote, or on a server that is not GitLab, uses Gravatar. Each lookup sends the author's email address (its SHA-256 hash to Gravatar) to that server. Turn `gitTrace.authorAvatars` off to send nothing and keep initials.
 

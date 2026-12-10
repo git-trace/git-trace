@@ -21,6 +21,9 @@ export type RepoStatus = {
   inProgress: Operation | null
 }
 
+/** A commit message an AI wrote, and who wrote it ("Claude Code", "Codex", "Copilot (…)"). */
+export type CommitSuggestion = { message: string; source: string }
+
 /** Writes the changes area handles, by `op`. */
 export type ChangesAction =
   | { op: 'stageAll' | 'unstageAll' | 'commitMerge' }

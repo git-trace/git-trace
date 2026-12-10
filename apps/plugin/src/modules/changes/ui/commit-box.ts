@@ -1,4 +1,5 @@
-// The commit box under the changes list: message, amend checkbox, Commit and Commit and push.
+// The commit box under the changes list: message, the AI writer, amend checkbox, Commit and
+// Commit and push.
 import { $ } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import { act } from '../../../core/ui/git-actions.service.ts'
@@ -13,6 +14,9 @@ import {
   subjectHint,
   successCaption,
 } from './commit-form.logic.ts'
+
+/** The worker gives an agent 90 seconds; the request waits a little longer than that. */
+const AI_TIMEOUT_MS = 110_000
 
 const messageField = (): HTMLTextAreaElement => $('#commitMessage')
 const amendToggle = (): HTMLInputElement => $('#amend')
@@ -103,7 +107,39 @@ const onAmendChange = async (): Promise<void> => {
   paintCommitButtons()
 }
 
+/** Puts text in the box as if it were typed, so Ctrl/Cmd+Z brings the old message back. */
+const replaceMessage = (text: string): void => {
+  const field = messageField()
+  field.focus()
+  field.select()
+  // insertText is the one way to change a textarea that keeps the browser's undo history.
+  if (!document.execCommand('insertText', false, text)) field.value = text
+  paintSubjectHint()
+  paintCommitButtons()
+}
+
+const writeMessage = async (): Promise<void> => {
+  const button = $<HTMLButtonElement>('#commitAiBtn')
+  if (button.disabled) return
+  const repo = state.repo
+  button.disabled = true
+  button.classList.add('is-busy')
+  try {
+    const { message, source } = await git('git.suggestMessage', {}, AI_TIMEOUT_MS)
+    // Another project may be open by now; its box is not the one this message was written for.
+    if (state.repo !== repo) return
+    replaceMessage(message)
+    toast(`Message written by ${source}`, 'Read it before you commit.', { timeout: 3000 })
+  } catch (err) {
+    toastError('Could not write a message', err)
+  } finally {
+    button.disabled = false
+    button.classList.remove('is-busy')
+  }
+}
+
 export const initCommitBox = (): void => {
+  $('#commitAiBtn').addEventListener('click', () => void writeMessage())
   $('#commitBtn').addEventListener('click', () => void submit(false))
   $('#commitPushBtn').addEventListener('click', () => void submit(true))
   amendToggle().addEventListener('change', () => void onAmendChange())

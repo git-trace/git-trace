@@ -39,6 +39,7 @@ declare module 'node:child_process' {
       env?: Record<string, string | undefined>
       windowsHide?: boolean
       stdio?: string[]
+      shell?: boolean
     },
   ): ChildProcess
   export function execFile(

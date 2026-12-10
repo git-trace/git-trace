@@ -1,6 +1,6 @@
 // Builds the VS Code extension from the Orca plugin's sources into dist/: the extension host bundle
 // (the plugin's worker and the VS Code adapter), one browser bundle per page plus the frame shim,
-// the page stylesheets and the pages themselves. Two plugin files are swapped for VS Code ones.
+// the page stylesheets and the pages themselves. A few plugin files are swapped for VS Code ones.
 import { build } from 'esbuild'
 import { copyFile, mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
@@ -21,16 +21,18 @@ const PAGES = {
 }
 const STYLES = ['main', 'merge', 'diff', 'blame']
 
-/** Plugin files that only make sense in Orca: its CLI that reveals the panel, and the host's name. */
+/** Plugin files that only make sense in Orca: its CLI that reveals the panel, the host's name and
+ *  how text is written with AI (VS Code can ask Copilot). */
 const SWAPS = {
   'core/worker/reveal-panel.ts': 'src/host/reveal-panel.ts',
   'core/shared/host-name.ts': 'src/host/host-name.ts',
+  'core/worker/ai-text.ts': 'src/host/ai-text.ts',
 }
 
 const swapOrcaFiles = {
   name: 'swap-orca-files',
   setup: (b) =>
-    b.onResolve({ filter: /(reveal-panel|host-name)\.ts$/ }, (args) => {
+    b.onResolve({ filter: /(reveal-panel|host-name|ai-text)\.ts$/ }, (args) => {
       const asked = path.resolve(args.resolveDir, args.path)
       const swap = SWAPS[path.relative(pluginSrc, asked).split(path.sep).join('/')]
       return swap ? { path: path.join(here, swap) } : undefined

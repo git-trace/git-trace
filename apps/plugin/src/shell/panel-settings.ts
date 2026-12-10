@@ -6,7 +6,10 @@ import { state } from './panel.store.ts'
 const MIN_PAGE_SIZE = 50
 const MAX_PAGE_SIZE = 5000
 
-/** Applies logPageSize, diffOpen and authorAvatars. A new page size affects the next page loaded, not the log shown. */
+/**
+ * Applies logPageSize, diffOpen, authorAvatars and commitMessageAi. A new page size affects the next
+ * page loaded, not the log shown.
+ */
 export const readSettings = async (): Promise<void> => {
   const pageSize = Number(await orca.settings.get('logPageSize').catch(() => 0))
   if (pageSize >= MIN_PAGE_SIZE) state.pageSize = Math.min(pageSize, MAX_PAGE_SIZE)
@@ -18,4 +21,6 @@ export const readSettings = async (): Promise<void> => {
     announceAvatarChange()
   }
   $('#changesView').classList.toggle('is-tab-diff', state.diffInTab)
+  const commitAi = await orca.settings.get('commitMessageAi').catch(() => 'auto')
+  $('#commitAiBtn').hidden = commitAi === 'off'
 }

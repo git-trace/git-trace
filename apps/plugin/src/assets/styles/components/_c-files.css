@@ -164,6 +164,18 @@
     color: var(--mod);
   }
 }
+/* Writes the message with AI; it glows while the agent is answering. */
+.c-commit_ai {
+  &.is-busy {
+    color: var(--info);
+    animation: ai-glow 1.1s ease-in-out infinite;
+  }
+}
+@keyframes ai-glow {
+  50% {
+    opacity: 0.35;
+  }
+}
 .c-commit_actions {
   display: flex;
   align-items: center;

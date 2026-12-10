@@ -76,6 +76,15 @@
         "minimum": 0,
         "maximum": 3600,
         "default": 30
+      },
+      {
+        "type": "string",
+        "key": "commitMessageAi",
+        "title": "Write commit messages with",
+        "description": "Who the sparkle button in the commit box asks to write a message. Auto picks Claude Code, then Codex, whichever is installed; in VS Code it asks Copilot first when you have it. The staged diff (or every tracked change when nothing is staged) and the last commit subjects are sent to that AI under your own account. Off hides the button.",
+        "default": "auto",
+        "enumLabels": ["The first AI available", "Claude Code", "Codex", "Off"],
+        "enum": ["auto", "claude", "codex", "off"]
       }
     ],
     "statusBarItems": [
