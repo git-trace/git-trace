@@ -3,6 +3,7 @@
 import * as vscode from 'vscode'
 import path from 'node:path'
 import { STUB_EDITORS } from '@/constants/extension.constants.ts'
+import { stubUri } from './stub-documents.ts'
 import type { StatusBar } from './status-bar.host.ts'
 import type { BarFields } from './status-bar.utils.ts'
 import type { WorkspaceDirectory } from './workspace-directory.ts'
@@ -31,13 +32,14 @@ const openWorkspace = async (workspaces: WorkspaceDirectory, params: Params) => 
   return { opened: true }
 }
 
-/** Opens a stub the plugin wrote (relative to its workspace) in the matching Git Trace tab. */
+/** Opens a stub the plugin wrote (relative to its workspace) in the matching Git Trace tab. The tab
+ * is on the stub's git-trace: URI, so the Explorer leaves the stub's folder alone. */
 const openEditor = async (workspaces: WorkspaceDirectory, params: Params) => {
   const row = await requireRow(workspaces, params?.workspaceId)
   const relative = String(params?.path ?? '')
   const editor = STUB_EDITORS.find((e) => relative.endsWith(e.ext))
   if (!editor) throw Object.assign(new Error('Not a Git Trace tab'), { code: 'invalid_params' })
-  const uri = vscode.Uri.file(path.join(row.path, relative))
+  const uri = stubUri(path.join(row.path, relative))
   await vscode.commands.executeCommand('vscode.openWith', uri, editor.viewType)
   return { opened: true }
 }

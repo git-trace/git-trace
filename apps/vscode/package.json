@@ -190,6 +190,11 @@
         }
       }
     },
+    "configurationDefaults": {
+      "files.exclude": {
+        "**/.git-trace": true
+      }
+    },
     "customEditors": [
       {
         "viewType": "gitTrace.merge",

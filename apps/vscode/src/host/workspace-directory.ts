@@ -4,6 +4,7 @@ import * as vscode from 'vscode'
 import path from 'node:path'
 import { runGit } from '@plugin/core/worker/git-runner.ts'
 import { parseWorktreeList } from '@plugin/modules/worktrees/worker/worktrees.parse.ts'
+import { stubFileOfUri } from './stub-documents.ts'
 import {
   rowOfFile,
   workspaceRows,
@@ -38,7 +39,9 @@ const activeFile = (): string | null => {
   if (editor?.document.uri.scheme === 'file') return editor.document.uri.fsPath
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input as
     { uri?: vscode.Uri } | undefined
-  return input?.uri?.scheme === 'file' ? input.uri.fsPath : null
+  if (!input?.uri) return null
+  // A Git Trace tab belongs to the repository its stub file sits in.
+  return input.uri.scheme === 'file' ? input.uri.fsPath : stubFileOfUri(input.uri)
 }
 
 export const createWorkspaceDirectory = () => {

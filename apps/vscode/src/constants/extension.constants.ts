@@ -15,6 +15,9 @@ export const VSCODE_ONLY_SETTINGS: readonly string[] = [INLINE_BLAME_SETTING]
 /** The plugin's pages, by the name of their HTML file in dist/webview. */
 export type PageName = 'panel' | 'merge' | 'diff' | 'blame'
 
+/** The URI scheme Git Trace tabs open on, in place of their stub files (host/stub-documents.ts). */
+export const STUB_SCHEME = 'git-trace'
+
 /** Editor tabs: the stub file extension the plugin writes, and the page that shows it. */
 export const STUB_EDITORS: readonly { ext: string; viewType: string; page: PageName }[] = [
   { ext: '.gittrace', viewType: 'gitTrace.merge', page: 'merge' },

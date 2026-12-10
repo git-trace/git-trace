@@ -7,6 +7,7 @@ import { createHostCall } from '@/host/host-calls.ts'
 import { createOrcaWorkerApi, settingOf } from '@/host/orca-worker.host.ts'
 import { createPanelBridge } from '@/host/panel-bridge.ts'
 import { createStatusBar } from '@/host/status-bar.host.ts'
+import { registerStubDocuments } from '@/host/stub-documents.ts'
 import { createWorkspaceDirectory } from '@/host/workspace-directory.ts'
 import { registerPanelView } from '@/webview/panel-view.provider.ts'
 import { registerStubEditors } from '@/webview/stub-editor.provider.ts'
@@ -30,6 +31,7 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
     workspaces,
     statusBar,
     registerPanelView(context, bridge),
+    registerStubDocuments(),
     ...registerStubEditors(context, bridge),
   )
 
