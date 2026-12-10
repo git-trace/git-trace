@@ -1,12 +1,29 @@
 // The filter bar above the log: branch picker, user picker (filled on first use), date range and the
-// free-text search. It tells the log what changed through the callbacks it is given.
+// search box, which looks in messages, changed files or changed text. It tells the log what changed
+// through the callbacks it is given.
+import type { LogQuery } from '#src/modules/log/log.types.ts'
 import { $ } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
-import { git, state } from '../../../shell/panel.store.ts'
+import { type Filters, type SearchKind, git, state } from '../../../shell/panel.store.ts'
 
 const SEARCH_DELAY_MS = 350
 const USER_PLACEHOLDER = '<option value="">User</option>'
 const FILTER_CONTROLS = ['#textFilter', '#userSelect', '#dateSelect']
+const PLACEHOLDERS: Record<SearchKind, string> = {
+  message: 'Message or hash',
+  file: 'File, folder or file name',
+  content: 'Text added or removed',
+}
+
+/** The log request for the filters: the search text goes to the field its kind searches. */
+export const logQuery = (f: Filters): LogQuery => ({
+  ref: f.ref,
+  author: f.author,
+  since: f.since,
+  text: f.kind === 'message' ? f.text : '',
+  path: f.kind === 'file' ? f.text : '',
+  content: f.kind === 'content' ? f.text : '',
+})
 
 const optionTag = (value: string, label = value): string =>
   `<option value="${esc(value)}">${esc(label)}</option>`
@@ -65,11 +82,27 @@ const fillAuthors = async (): Promise<void> => {
   }
 }
 
+let searchTimer = 0
+
+const showSearchKind = (kind: SearchKind): void => {
+  $<HTMLSelectElement>('#searchKind').value = kind
+  $<HTMLInputElement>('#textFilter').placeholder = PLACEHOLDERS[kind]
+}
+
+/** Puts a search in the box and the filters without reading the log; the caller reads it. */
+export const setSearch = (text: string, kind: SearchKind): void => {
+  clearTimeout(searchTimer)
+  $<HTMLInputElement>('#textFilter').value = text
+  Object.assign(state.filters, { text, kind })
+  showSearchKind(kind)
+}
+
 /** Puts every filter control back to its empty state, for a newly shown repository. */
 export const resetLogFilters = (): void => {
   authorsOf = ''
   for (const selector of FILTER_CONTROLS) $<HTMLInputElement>(selector).value = ''
   $<HTMLSelectElement>('#userSelect').innerHTML = USER_PLACEHOLDER
+  showSearchKind(state.filters.kind)
 }
 
 export type FilterActions = {
@@ -78,8 +111,6 @@ export type FilterActions = {
   /** A branch was picked in the branch picker. */
   pickRef: (ref: string) => void
 }
-
-let searchTimer = 0
 
 /** Runs `handler` whenever the control with this selector changes. */
 const onChange = <T extends HTMLElement>(selector: string, handler: (control: T) => void): void => {
@@ -109,6 +140,15 @@ const bindSearchBox = (reload: () => void): void => {
 
 export const bindLogFilters = ({ reload, pickRef }: FilterActions): void => {
   bindSearchBox(reload)
+  showSearchKind(state.filters.kind)
+
+  // The box keeps its text when the kind changes: the same words are looked for elsewhere.
+  onChange<HTMLSelectElement>('#searchKind', (picker) => {
+    const text = $<HTMLInputElement>('#textFilter').value.trim()
+    const searching = text !== '' || state.filters.text !== ''
+    setSearch(text, picker.value as SearchKind)
+    if (searching) reload()
+  })
 
   onChange<HTMLSelectElement>('#branchSelect', (picker) => {
     Object.assign(state, { branchSel: null })

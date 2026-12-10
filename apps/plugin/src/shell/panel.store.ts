@@ -10,12 +10,20 @@ import type { WorkspaceEntry } from '#src/modules/workspaces/workspaces.types.ts
 import { createGraph, type GraphRow } from '../modules/log/ui/graph-layout.ts'
 import { request } from '../core/ui/request.service.ts'
 
-export type Filters = { ref: string; text: string; author: string; since: string }
+/** What the log's search box looks in: messages and hashes, changed files, or changed text. */
+export type SearchKind = 'message' | 'file' | 'content'
+export type Filters = { ref: string; kind: SearchKind; text: string; author: string; since: string }
 export type ChangeGroup = 'conflicts' | 'staged' | 'unstaged' | 'untracked'
 export type ChangeRow = StatusFile & { status: string; group: ChangeGroup }
 export type Tab = 'log' | 'changes' | 'board'
 
-export const emptyFilters = (): Filters => ({ ref: 'all', text: '', author: '', since: '' })
+export const emptyFilters = (): Filters => ({
+  ref: 'all',
+  kind: 'message',
+  text: '',
+  author: '',
+  since: '',
+})
 
 const graph = createGraph()
 

@@ -14,11 +14,13 @@ import { createVirtualList, type VirtualList } from '../../../core/ui/virtual-li
 import { git, state } from '../../../shell/panel.store.ts'
 import { loadDetails, resetDetails } from './details.view.ts'
 import { createGraph } from './graph-layout.ts'
-import { bindLogFilters, fillBranchPicker } from './log-filters.view.ts'
+import { bindLogFilters, fillBranchPicker, logQuery, setSearch } from './log-filters.view.ts'
 import { showCommitMenu } from './log-menu.ts'
 import { LOADING_ROW, logRowHtml } from './log-render.ts'
 
 const MAX_REFRESH_ROWS = 5000
+// A search by changed text can walk the whole history; the worker gives up a little before this.
+const LOG_TIMEOUT_MS = 120_000
 // Start the next page when the view comes this close to the last loaded row.
 const PAGE_AHEAD_ROWS = 40
 
@@ -85,13 +87,13 @@ const noticeForNoCommits = (): string => {
   return filtered
     ? emptyNotice(
         'No matching commits',
-        'Clear the text, user, date or branch filter to see more.',
+        'Clear the search, user, date or branch filter to see more.',
         false,
       )
     : emptyNotice('No commits yet', 'Make the first commit from the Changes tab.', false)
 }
 
-const pageQuery = (skip: number, limit: number) => ({ ...state.filters, skip, limit })
+const pageQuery = (skip: number, limit: number) => ({ ...logQuery(state.filters), skip, limit })
 
 /**
  * Reads the log from the top, for a new repository or a changed filter. The selected commit stays
@@ -100,7 +102,7 @@ const pageQuery = (skip: number, limit: number) => ({ ...state.filters, skip, li
 export const loadLog = async (keepSelection = true): Promise<void> => {
   const ticket = ++state.logToken
   setBusy(true)
-  const answer = await git('git.log', pageQuery(0, state.pageSize)).then(
+  const answer = await git('git.log', pageQuery(0, state.pageSize), LOG_TIMEOUT_MS).then(
     (page) => ({ page }),
     (failure: unknown) => ({ failure }),
   )
@@ -132,7 +134,11 @@ const loadNextPage = async (): Promise<void> => {
   const ticket = state.logToken
   setBusy(true)
   try {
-    const page = await git('git.log', pageQuery(state.commits.length, state.pageSize))
+    const page = await git(
+      'git.log',
+      pageQuery(state.commits.length, state.pageSize),
+      LOG_TIMEOUT_MS,
+    )
     if (ticket !== state.logToken) return
     state.hasMore = page.hasMore
     appendCommits(page.commits, false)
@@ -149,7 +155,7 @@ export const refreshLog = async (): Promise<void> => {
   const repoAtStart = state.repo
   const ticket = ++state.logToken
   const rowsWanted = Math.min(Math.max(state.pageSize, state.commits.length), MAX_REFRESH_ROWS)
-  const page = await git('git.log', pageQuery(0, rowsWanted))
+  const page = await git('git.log', pageQuery(0, rowsWanted), LOG_TIMEOUT_MS)
   if (ticket !== state.logToken || repoAtStart !== state.repo) return
   const latest = fingerprint(page)
   if (latest === state.sig.log) return
@@ -180,8 +186,7 @@ export const clearSelection = (): void => {
 export const gotoCommit = async (hash: string): Promise<void> => {
   const loaded = indexOfHash(hash)
   if (loaded >= 0) return selectRow(loaded)
-  $<HTMLInputElement>('#textFilter').value = hash
-  patchFilters({ text: hash })
+  setSearch(hash, 'message')
   await loadLog(false)
   if (state.commits.length > 0) selectRow(0)
 }

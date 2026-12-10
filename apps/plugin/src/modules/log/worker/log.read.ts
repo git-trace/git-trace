@@ -17,6 +17,11 @@ const MAX_PAGE = 5000
 const AUTHOR_SAMPLE = 3000
 // An empty repository (no HEAD yet) and an unknown revision both end in 128: that is "no commits".
 const EXIT_OK_OR_EMPTY = [0, 128]
+// A search by changed text diffs every commit it walks, so it may take longer than other reads; the
+// panel waits up to two minutes for an answer.
+const CONTENT_SEARCH_TIMEOUT_MS = 110_000
+// Each tracked file a bare name matches becomes one argument of git log, so they are capped.
+const MAX_NAMED_FILES = 100
 
 /** A whole number from untrusted input, held within [low, high]; `otherwise` when it is not numeric. */
 const wholeWithin = (raw: unknown, low: number, high: number, otherwise: number): number => {
@@ -44,6 +49,23 @@ const findByHash = async (repo: string, text: string) => {
   }
 }
 
+const baseName = (file: string): string => file.slice(file.lastIndexOf('/') + 1)
+
+/**
+ * The pathspecs of a typed path. One with a slash is taken as written: a file or a folder from the
+ * top of the repository. A bare name is also matched against the names of the tracked files, so
+ * "log.read" finds src/log/log.read.ts; deleted files are found by their full path only.
+ */
+const pathspecsFor = async (repo: string, typed: string): Promise<string[]> => {
+  const path = typed.trim().replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/+$/, '')
+  if (path === '') return []
+  if (path.includes('/')) return [path]
+  const needle = path.toLowerCase()
+  const tracked = (await runGit(repo, ['ls-files', '-z'])).split('\0')
+  const named = tracked.filter((file) => baseName(file).toLowerCase().includes(needle))
+  return [...new Set([path, ...named.slice(0, MAX_NAMED_FILES)])]
+}
+
 /** The revision arguments of a page: every branch, remote and tag plus HEAD, or the one chosen ref. */
 const scopeArgs = (ref: string | undefined): string[] =>
   !ref || ref === 'all' ? ['--branches', '--remotes', '--tags', 'HEAD'] : [assertRev(ref)]
@@ -52,6 +74,7 @@ export const log = async (repo: string, q: LogQuery): Promise<LogPage> => {
   const pageSize = wholeWithin(q.limit, 1, MAX_PAGE, DEFAULT_PAGE)
   const offset = wholeWithin(q.skip, 0, Number.MAX_SAFE_INTEGER, 0)
   const needle = (q.text ?? '').trim()
+  const content = q.content ?? ''
 
   // A text that is a hash shows that commit when it exists; otherwise it is searched as a message.
   if (offset === 0 && LOOKS_LIKE_HASH.test(needle)) {
@@ -72,10 +95,17 @@ export const log = async (repo: string, q: LogQuery): Promise<LogPage> => {
   if (q.author) argv.push(`--author=${q.author}`, '--fixed-strings')
   if (q.since) argv.push(`--since=${q.since}`)
   if (needle) argv.push('--regexp-ignore-case', '--fixed-strings', `--grep=${needle}`)
+  // Joined to its flag, the text is never read as an option of its own.
+  if (content) argv.push(`-S${content}`)
   argv.push(...scopeArgs(q.ref), '--')
-  if (q.path) argv.push(...assertPaths([q.path]))
+  if (q.path) argv.push(...assertPaths(await pathspecsFor(repo, q.path)))
 
-  const found = parseLog(await runGit(repo, argv, { okExitCodes: EXIT_OK_OR_EMPTY }))
+  const found = parseLog(
+    await runGit(repo, argv, {
+      okExitCodes: EXIT_OK_OR_EMPTY,
+      timeoutMs: content ? CONTENT_SEARCH_TIMEOUT_MS : undefined,
+    }),
+  )
   return { commits: found.slice(0, pageSize), hasMore: found.length > pageSize }
 }
 

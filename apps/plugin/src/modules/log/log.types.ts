@@ -6,7 +6,10 @@ export type LogQuery = {
   text?: string
   author?: string
   since?: string
+  /** A path, a folder or part of a file name: commits that changed it. */
   path?: string
+  /** Text a commit added or removed (`git log -S`), matched exactly. */
+  content?: string
   skip?: number
   limit?: number
 }

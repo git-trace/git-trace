@@ -102,9 +102,14 @@
               aria-label="Branches"
               title="Branches"
             ></button>
+            <select class="c-select" id="searchKind" title="Search in">
+              <option value="message">Message</option>
+              <option value="file">File</option>
+              <option value="content">Content</option>
+            </select>
             <label class="c-search is-grow">
               <span data-icon="search"></span
-              ><input placeholder="Text or hash" spellcheck="false" id="textFilter" />
+              ><input placeholder="Message or hash" spellcheck="false" id="textFilter" />
             </label>
             <select class="c-select" id="branchSelect" title="Branch"></select>
             <select title="User" id="userSelect" class="c-select">
