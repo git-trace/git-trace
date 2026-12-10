@@ -65,6 +65,15 @@ OVSX_PAT=… pnpm --filter git-trace publish:ovsx                # and to Open V
 - `orca plugin shot apps/plugin --panel git` saves a PNG of the panel; `orca plugin logs local.git-trace` prints the worker's log.
 - A Husky pre-commit hook runs ESLint and Prettier on staged files.
 
+## Releasing
+
+- **Every push to `main` and every pull request** runs [CI](.github/workflows/ci.yml): ESLint, Prettier, the VS Code host's tests, the `.vsix` (downloadable from the run's page for 14 days) and the website build.
+- **The website** deploys on each push to `main` that changes `apps/web` ([deploy-web.yml](.github/workflows/deploy-web.yml)).
+- **A new version**: run `pnpm release 0.2.0` on a clean `main` that has everything `origin` has. It sets the version in `apps/plugin/orca-plugin.json` and `apps/vscode/package.json`, runs `pnpm typecheck`, `pnpm validate` and `pnpm test` (they need Orca's CLI, which CI cannot install), commits, tags `v0.2.0` and pushes. The tag starts [release.yml](.github/workflows/release.yml), which runs CI again, then:
+  - **Orca**: nothing to upload. Orca installs and updates the plugin from `vX.Y.Z` tags.
+  - **GitHub**: a release with generated notes, the Orca install command and `git-trace-v0.2.0.vsix`.
+  - **VS Code Marketplace / Open VSX**: the same `.vsix`, when the repository has the secret `VSCE_PAT` (an Azure DevOps token with Marketplace › Manage, for the `git-trace` publisher) or `OVSX_PAT` (an Open VSX token for the `git-trace` namespace). A marketplace without its secret is skipped.
+
 ## Support
 
 Git Trace is free and open source. If it saves you time, you can support its development through [GitHub Sponsors](https://github.com/sponsors/git-trace).

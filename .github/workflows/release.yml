@@ -1,0 +1,84 @@
+# Publishes a version when its tag (vX.Y.Z) is pushed, which `pnpm release <version>` does.
+# Orca installs and updates the plugin from such tags, so the tag itself releases the plugin. This
+# workflow runs CI, then attaches the VS Code extension to a GitHub release and publishes it to the
+# VS Code Marketplace and Open VSX. Each marketplace needs its token as a repository secret
+# (VSCE_PAT, OVSX_PAT); without it that marketplace is skipped. Re-running a failed run is safe.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check the tag against both manifests
+        run: |
+          plugin=$(jq -r .version apps/plugin/orca-plugin.json)
+          extension=$(jq -r .version apps/vscode/package.json)
+          if [ "v$plugin" != "$GITHUB_REF_NAME" ] || [ "v$extension" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME, but orca-plugin.json has $plugin and apps/vscode/package.json $extension"
+            exit 1
+          fi
+
+      - run: pnpm --filter git-trace package
+
+      - name: GitHub release
+        run: |
+          asset="apps/vscode/dist/git-trace-$GITHUB_REF_NAME.vsix"
+          cp apps/vscode/dist/git-trace.vsix "$asset"
+          sed "s/@TAG@/$GITHUB_REF_NAME/g" > notes.md <<'EOF'
+          Install in **Orca**:
+
+          ```sh
+          orca plugin install https://github.com/git-trace/git-trace/tree/@TAG@/apps/plugin
+          ```
+
+          Install in **VS Code**: search for Git Trace in the Extensions view, or download `git-trace-@TAG@.vsix` below and run `code --install-extension git-trace-@TAG@.vsix`.
+          EOF
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag --title "Git Trace $GITHUB_REF_NAME" \
+              --notes-file notes.md --generate-notes
+          fi
+
+      - name: VS Code Marketplace
+        if: env.VSCE_PAT != ''
+        run: pnpm --filter git-trace publish:vsce --skip-duplicate
+
+      - name: Open VSX
+        if: env.OVSX_PAT != ''
+        run: pnpm --filter git-trace publish:ovsx --skip-duplicate
+
+      - name: Report skipped marketplaces
+        if: env.VSCE_PAT == '' || env.OVSX_PAT == ''
+        run: |
+          [ -n "$VSCE_PAT" ] || echo "::notice::VSCE_PAT is not set: the VS Code Marketplace was skipped"
+          [ -n "$OVSX_PAT" ] || echo "::notice::OVSX_PAT is not set: Open VSX was skipped"
