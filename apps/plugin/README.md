@@ -32,14 +32,14 @@ A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with g
 From GitHub:
 
 ```sh
-orca plugin install https://github.com/duknd/orca-git-trace/tree/main/apps/plugin
+orca plugin install https://github.com/git-trace/git-trace/tree/main/apps/plugin
 ```
 
 From a local clone, as a development plugin that reloads when its files change:
 
 ```sh
-git clone https://github.com/duknd/orca-git-trace.git
-orca plugin dev load ./orca-git-trace/apps/plugin
+git clone https://github.com/git-trace/git-trace.git
+orca plugin dev load ./git-trace/apps/plugin
 ```
 
 Git Trace runs its own worker (it starts `git`), so Orca asks for approval the first time: the command stops with `approval_required`, lists what the plugin is granted, and prints the command to re-run with `--approve <fingerprint>`.
@@ -102,8 +102,12 @@ Access the plugin asks for: read and change workspaces (to list them, open them 
 
 ## Development
 
-Git Trace lives in `apps/plugin` of the [orca-git-trace](https://github.com/duknd/orca-git-trace) monorepo. Setup, commands and conventions are in the README and AGENTS.md at the root of that repository.
+Git Trace lives in `apps/plugin` of the [git-trace](https://github.com/git-trace/git-trace) monorepo. Setup, commands and conventions are in the README and AGENTS.md at the root of that repository.
+
+## Support
+
+Git Trace is free and open source. If it saves you time, you can support its development through [GitHub Sponsors](https://github.com/sponsors/git-trace).
 
 ## License
 
-Proprietary. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

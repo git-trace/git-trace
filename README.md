@@ -50,6 +50,10 @@ The first load asks for approval: it prints what the plugin is granted and the c
 - `orca plugin shot apps/plugin --panel git` saves a PNG of the panel; `orca plugin logs local.git-trace` prints the worker's log.
 - A Husky pre-commit hook runs ESLint and Prettier on staged files.
 
+## Support
+
+Git Trace is free and open source. If it saves you time, you can support its development through [GitHub Sponsors](https://github.com/sponsors/git-trace).
+
 ## License
 
-Proprietary. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

@@ -9,7 +9,7 @@ Guidance for coding agents working in this repository. Read [README.md](README.m
 - **Git Trace**: an [Orca](https://github.com/stablyai/orca) plugin (id `git-trace`, dev key `local.git-trace`) with a Git panel, a merge editor tab and a diff tab.
 - Manifest: `orca-plugin.json` (`manifestVersion: 2`, `execution: trusted-worker`, `pluginApi: 1`, Orca `>=1.4.291`).
 - TypeScript is loaded by Orca as is: no build step, no bundler, no runtime dependencies. `devDependencies` are only for lint, format and type check.
-- License: proprietary. `LICENSE` sits at the root and in `apps/plugin` (Orca ships only that folder); keep the two identical.
+- License: MIT. `LICENSE` sits at the root and in `apps/plugin` (Orca ships only that folder); keep the two identical.
 - Package manager: pnpm 9. Orca's typings live in `.orca/types` (git-ignored); run `orca plugin types apps/plugin` when they are missing.
 
 ## Commands
