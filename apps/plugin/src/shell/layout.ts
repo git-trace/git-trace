@@ -122,22 +122,45 @@ const watchWidth = (): void => {
     if (narrow === state.narrow) return
     state.narrow = narrow
     shell.classList.toggle('is-narrow', narrow)
+    setBranchesOpen(false)
     refreshLogRows()
   }
   new ResizeObserver(measure).observe(shell)
   measure()
 }
 
+// Branch drawer (narrow mode) -----------------------------------------------------------------------
+
+/** Opens or closes the branch drawer and keeps its toggle button in step. */
+export const setBranchesOpen = (open: boolean): void => {
+  $('#logView').classList.toggle('is-branches-open', open)
+  $('#toggleBranches').classList.toggle('is-on', open)
+}
+
+const flipBranchDrawer = (): void => {
+  const open = !$('#logView').classList.contains('is-branches-open')
+  setBranchesOpen(open)
+  if (open) $('#branchFilter').focus()
+}
+
+const setupBranchDrawer = (): void => {
+  const view = $('#logView')
+  $('#toggleBranches').addEventListener('click', flipBranchDrawer)
+  // The open drawer covers its own toggle. The scrim beside it is the view's ::after, so a press
+  // there targets the view itself: that closes the drawer without reaching the log underneath.
+  view.addEventListener('pointerdown', (e) => {
+    if (e.target === view) setBranchesOpen(false)
+  })
+  $('#branchesPane').addEventListener('keydown', ({ key }) => {
+    if (key === 'Escape') setBranchesOpen(false)
+  })
+}
+
 export const initLayout = (): void => {
   $$('.c-tab').forEach((button) => {
     button.addEventListener('click', () => setTab(button.dataset.tab as Tab))
   })
-  const toggle = $('#toggleBranches')
-  toggle.addEventListener('click', () => {
-    const open = $('#logView').classList.toggle('is-branches-open')
-    toggle.classList.toggle('is-on', open)
-    if (open) $('#branchFilter').focus()
-  })
+  setupBranchDrawer()
   setupSplitters()
   watchWidth()
 }

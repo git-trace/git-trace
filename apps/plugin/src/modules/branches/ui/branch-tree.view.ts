@@ -3,6 +3,7 @@ import type { LocalBranch, RemoteBranch, Tag } from '#src/modules/branches/branc
 import { $, closest, icon } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
 import { showMenu } from '../../../core/ui/overlay.ts'
+import { setBranchesOpen } from '../../../shell/layout.ts'
 import { git, state } from '../../../shell/panel.store.ts'
 import { fillBranchPicker } from '../../log/ui/log-filters.view.ts'
 import { setRefFilter } from '../../log/ui/log.view.ts'
@@ -116,7 +117,7 @@ const onRowClick = (ev: MouseEvent): void => {
   }
   selectRow(row)
   if (row.ref) setRefFilter(row.ref)
-  $('#logView').classList.remove('is-branches-open')
+  setBranchesOpen(false)
 }
 
 const onRowDoubleClick = (ev: MouseEvent): void => {

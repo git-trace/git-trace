@@ -100,6 +100,15 @@
     transform: none;
     animation: drawer-in 0.18s var(--ease);
   }
+  /* The scrim beside the open drawer: a press on it closes the drawer (see layout.ts). */
+  & .l-log.is-branches-open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: rgb(0 0 0 / 0.3);
+    animation: scrim-in 0.18s var(--ease);
+  }
   & .l-log > .c-splitter[data-split='branches'] {
     display: none;
   }
@@ -130,6 +139,11 @@
 @keyframes drawer-in {
   from {
     transform: translateX(-102%);
+  }
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
   }
 }
 
