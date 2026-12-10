@@ -4,6 +4,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { registerCore } from './core/worker/core.worker.ts'
 import { createWorkerContext } from './core/worker/worker-context.ts'
+import { registerAvatars } from './modules/avatars/worker/avatars.worker.ts'
 import { registerBlame } from './modules/blame/worker/blame.worker.ts'
 import { registerBranches } from './modules/branches/worker/branches.worker.ts'
 import { registerChanges } from './modules/changes/worker/changes.worker.ts'
@@ -32,6 +33,7 @@ const activate = async (orca: OrcaWorkerApi): Promise<void> => {
   registerDiff(orca)
   registerConflicts(orca, ctx)
   registerBlame(orca)
+  registerAvatars(orca)
   registerWorktrees(orca, ctx)
   await registerStatusBar(orca, ctx)
 }

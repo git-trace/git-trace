@@ -14,18 +14,6 @@
   align-items: center;
   gap: 9px;
 }
-.c-avatar {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #fff;
-  background: var(--av);
-}
 .c-commit_who {
   flex: 1;
   min-width: 0;

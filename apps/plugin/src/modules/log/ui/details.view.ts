@@ -4,6 +4,8 @@ import type { ChangedFile, Commit } from '#src/core/shared/git.types.ts'
 import type { CommitDetails } from '#src/modules/log/log.types.ts'
 import { $, closest } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
+import { avatarHtml } from '../../avatars/ui/avatar.view.ts'
+import { onAvatarsChange } from '../../avatars/ui/avatars.store.ts'
 import { copyText } from '../../../core/ui/overlay.ts'
 import { errorText } from '../../../core/ui/request.service.ts'
 import { git, state } from '../../../shell/panel.store.ts'
@@ -39,6 +41,16 @@ const laneColorOf = (hash: string): number => {
 const drawCommit = (d: CommitDetails): void => {
   detailsPane().innerHTML = commitPaneHtml(d, laneColorOf(d.hash))
   $('#logView').classList.remove('is-no-details')
+}
+
+/** Swaps the author's avatar for the picture that has arrived (or back to initials), nothing else. */
+const refreshAvatar = (): void => {
+  const shown = state.details
+  const current = detailsPane().querySelector('.c-commit_author .c-avatar')
+  if (!shown || !current) return
+  const next = avatarHtml(shown.author, shown.email, 'card')
+  const showsPicture = current.querySelector('img') !== null
+  if (showsPicture !== next.includes('<img')) current.outerHTML = next
 }
 
 /** Looks up the branches containing the commit once the selection has settled, so arrowing is cheap. */
@@ -107,6 +119,7 @@ const fileUnder = (e: Event, commit: CommitDetails): ChangedFile | null => {
 
 export const initDetails = (): void => {
   const pane = detailsPane()
+  onAvatarsChange(refreshAvatar)
   pane.addEventListener('click', (e) => {
     const commit = state.details
     if (!commit) return

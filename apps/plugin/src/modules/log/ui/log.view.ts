@@ -5,6 +5,7 @@ import type { LogPage } from '#src/modules/log/log.types.ts'
 import type { Filters } from '../../../shell/panel.store.ts'
 import { $, closest } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
+import { onAvatarsChange } from '../../avatars/ui/avatars.store.ts'
 import { emptyNotice } from './markup.ts'
 import { toastError } from '../../../core/ui/overlay.ts'
 import { errorText } from '../../../core/ui/request.service.ts'
@@ -257,5 +258,7 @@ export const initLog = (): void => {
   })
   scroller.addEventListener('contextmenu', onRowsContextMenu)
   scroller.addEventListener('keydown', onRowsKey)
+  // Pictures arrive after the rows were drawn: draw the visible ones again.
+  onAvatarsChange(refreshLogRows)
   bindLogFilters({ reload: () => void loadLog(), pickRef: setRefFilter })
 }

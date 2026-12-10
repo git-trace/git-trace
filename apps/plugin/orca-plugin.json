@@ -62,6 +62,13 @@
         "default": true
       },
       {
+        "type": "boolean",
+        "key": "authorAvatars",
+        "title": "Show author pictures",
+        "description": "Shows the author's picture in the log and in commit details. To fetch it, the author's email address (its SHA-256 hash for Gravatar) is sent to the repository's GitLab server, to GitHub or to Gravatar. Turn this off to send nothing and show initials.",
+        "default": true
+      },
+      {
         "type": "integer",
         "key": "statusRefreshSeconds",
         "title": "Status bar polling (seconds)",

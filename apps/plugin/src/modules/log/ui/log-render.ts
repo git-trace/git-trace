@@ -6,6 +6,7 @@ import { icon } from '../../../core/ui/dom.utils.ts'
 import { esc, laneColor, shortDate } from '../../../core/ui/format.utils.ts'
 import { splitRemote } from '../../../shell/panel.store.ts'
 import { LANE_W, LOG_ROW_H } from '../../../core/ui/ui.constants.ts'
+import { avatarHtml } from '../../avatars/ui/avatar.view.ts'
 import { classes, tag } from './markup.ts'
 
 // ---- graph cell ----
@@ -173,7 +174,11 @@ export const logRowHtml = (
       refBadges(commit.refs, row.color) +
         tag('span', { class: 'c-log_text', title: commit.subject }, subject),
     ),
-    cell('c-log_author', { title: `${commit.author} <${commit.email}>` }, esc(commit.author)),
+    cell(
+      'c-log_author',
+      { title: `${commit.author} <${commit.email}>` },
+      avatarHtml(commit.author, commit.email, 'row') + esc(commit.author),
+    ),
     cell(
       'c-log_date',
       { title: new Date(commit.time).toLocaleString() },

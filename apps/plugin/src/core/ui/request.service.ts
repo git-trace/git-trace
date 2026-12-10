@@ -28,12 +28,14 @@ export const onBusy = (fn: (busy: boolean) => void): void => {
 /** Orca caps a request at two minutes. */
 const MAX_TIMEOUT = 120_000
 
+/** `quiet` keeps a background read off the busy spinner. */
 export const request = async <K extends keyof PluginRequests>(
   name: K,
   input?: PluginRequestInput<K>,
   timeoutMs = 60_000,
+  quiet = false,
 ): Promise<PluginRequestOutput<K>> => {
-  setBusy(1)
+  if (!quiet) setBusy(1)
   try {
     const payload = JSON.parse(JSON.stringify(input ?? {})) as PluginRequestInput<K>
     const call = orca.plugin.request as (
@@ -43,7 +45,7 @@ export const request = async <K extends keyof PluginRequests>(
     ) => Promise<PluginRequestOutput<K>>
     return await call(name, payload, { timeoutMs: Math.min(timeoutMs, MAX_TIMEOUT) })
   } finally {
-    setBusy(-1)
+    if (!quiet) setBusy(-1)
   }
 }
 

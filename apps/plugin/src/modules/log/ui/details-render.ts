@@ -1,14 +1,8 @@
 // Markup of the commit details pane: who and when, message, refs, parents, actions and the file list.
 import type { CommitDetails } from '#src/modules/log/log.types.ts'
 import { icon } from '../../../core/ui/dom.utils.ts'
-import {
-  esc,
-  initials,
-  laneColor,
-  nameColor,
-  plural,
-  relativeTime,
-} from '../../../core/ui/format.utils.ts'
+import { esc, laneColor, plural, relativeTime } from '../../../core/ui/format.utils.ts'
+import { avatarHtml } from '../../avatars/ui/avatar.view.ts'
 import { fileRowHtml } from './file-row.view.ts'
 import { refBadges } from './log-render.ts'
 import { classes, emptyNotice, tag } from './markup.ts'
@@ -49,11 +43,7 @@ const metaRow = (label: string, valueHtml: string, extraClass?: string): string 
 const whenText = (millis: number): string => new Date(millis).toLocaleString()
 
 const authorBlock = (d: CommitDetails): string => {
-  const avatar = tag(
-    'span',
-    { class: 'c-avatar', style: `--av:${nameColor(d.author)}`, 'aria-hidden': 'true' },
-    esc(initials(d.author)),
-  )
+  const avatar = avatarHtml(d.author, d.email, 'card')
   const who = tag(
     'div',
     { class: 'c-commit_who' },

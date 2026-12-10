@@ -85,6 +85,9 @@ Fetch, Update and Push act on the focused workspace's repository.
 | `pullMode`             | merge   | `ff-only`, `merge` or `rebase`                                     |
 | `logPageSize`          | 500     | Commits read per page of the log (50–5000)                         |
 | `diffOpen`             | tab     | Where a file's diff opens: its own editor tab, or inside the panel |
+| `authorAvatars`        | true    | Author pictures from GitLab, GitHub or Gravatar; off: initials     |
+
+Author pictures are fetched by the worker, never by the panel. Each host shows its own pictures: in a GitHub repository, GitHub is asked which account made commits with the address (this repository's commits, then a search of public commits; without a token GitHub allows 60 and 10 such lookups an hour and a minute), a repository on any other server asks that server's GitLab avatar API, and only a repository with no remote, or on a server that is not GitLab, uses Gravatar. When the host knows no picture for the address, the initials stay. Each lookup sends the author's email address (its SHA-256 hash to Gravatar) to that server; turn `authorAvatars` off to send nothing.
 
 Branch favourites are kept in the plugin's storage; splitter sizes, the last picked workspace and the Worktrees base branch are kept by the panel.
 

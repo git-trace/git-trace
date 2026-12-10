@@ -2,6 +2,7 @@
 @import url('./base/_base.css');
 @import url('./layout/_l-app.css');
 @import url('./components/_c-controls.css');
+@import url('./components/_c-avatar.css');
 @import url('./components/_c-log.css');
 @import url('./components/_c-tree.css');
 @import url('./components/_c-files.css');

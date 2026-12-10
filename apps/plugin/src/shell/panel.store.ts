@@ -39,6 +39,8 @@ export const state = {
   pageSize: 500,
   /** Diffs open in their own editor tab (the diffOpen setting), else inside the panel. */
   diffInTab: true,
+  /** Author pictures from the repository's remote or Gravatar (the authorAvatars setting). */
+  authorAvatars: true,
   selected: null as string | null,
   details: null as CommitDetails | null,
   // Branch tree

@@ -75,6 +75,12 @@ declare module 'node:fs/promises' {
   export function unlink(path: string): Promise<void>
 }
 
+declare module 'node:crypto' {
+  export function createHash(algorithm: 'sha256'): {
+    update(data: string, encoding: 'utf8'): { digest(encoding: 'hex'): string }
+  }
+}
+
 declare module 'node:os' {
   export function tmpdir(): string
 }

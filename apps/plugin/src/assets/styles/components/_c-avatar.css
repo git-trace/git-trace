@@ -1,0 +1,30 @@
+/* An author's avatar: initials on the author's colour, or their picture over that colour. */
+.c-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--av);
+  & img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* The small one that precedes an author's name in a log row. */
+  &.is-small {
+    display: inline-grid;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    vertical-align: middle;
+    font-size: 7.5px;
+    font-weight: 700;
+  }
+}
