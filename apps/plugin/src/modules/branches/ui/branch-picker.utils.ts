@@ -10,7 +10,7 @@ export type BranchPick =
   | { kind: 'createFrom' }
   | { kind: 'detached' }
   | { kind: 'local' | 'tag'; ref: string }
-  | { kind: 'remote'; ref: string; branch: string }
+  | { kind: 'remote'; ref: string; remote: string; branch: string }
 
 /** A pick that names a ref: the only kind a "ref" picker offers. */
 export type RefPick = Extract<BranchPick, { ref: string }>
@@ -71,7 +71,7 @@ const refItems = (data: Branches, mode: PickMode, now: number): QuickPickItem<Br
   })
   const remotes = newestFirst(data.remotes).map((r): QuickPickItem<BranchPick> => ({
     label: r.name,
-    value: { kind: 'remote', ref: r.name, branch: r.branch },
+    value: { kind: 'remote', ref: r.name, remote: r.remote, branch: r.branch },
     group: GROUP.remote,
     icon: 'cloud',
     detail: lastCommit(r.subject, r.date, now),

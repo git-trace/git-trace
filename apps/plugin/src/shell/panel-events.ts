@@ -3,6 +3,7 @@ import { $, $$ } from '../core/ui/dom.utils.ts'
 import { onBusy, request } from '../core/ui/request.service.ts'
 import { fetchAll, newBranch, pull, push } from '../modules/branches/ui/branch-ops.service.ts'
 import { openBranchPicker } from '../modules/branches/ui/branch-picker.view.ts'
+import { openSyncMenu } from '../modules/branches/ui/sync-menu.view.ts'
 import { loadStatus } from '../modules/changes/ui/changes.view.ts'
 import { loadBoard } from '../modules/worktrees/ui/board.view.ts'
 import { toggleSwitcher } from '../modules/workspaces/ui/switcher.view.ts'
@@ -18,6 +19,7 @@ const TOOLBAR: Record<string, () => unknown> = {
   fetch: fetchAll,
   pull,
   push: () => push(),
+  syncMenu: () => openSyncMenu($('[data-act="syncMenu"]')),
   newBranch: () => newBranch('HEAD'),
   refresh: () => refreshAll(),
 }

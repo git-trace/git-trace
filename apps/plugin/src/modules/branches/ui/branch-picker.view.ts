@@ -17,7 +17,7 @@ const CREATE_FROM_PLACEHOLDER = 'Select a ref to create the new branch from'
 const DETACH_PLACEHOLDER = 'Select a ref to check out detached'
 
 /** The branches, read first when the panel has none yet (a command opened it before they loaded). */
-const readBranches = async (): Promise<boolean> => {
+export const readBranches = async (): Promise<boolean> => {
   if (state.branches) return true
   if (!state.repo) return false
   try {

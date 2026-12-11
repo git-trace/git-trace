@@ -61,6 +61,7 @@ test('the checkout picker lists the actions, then branches newest first, remotes
   assert.deepEqual(items.find((i) => i.label === 'origin/main')?.value, {
     kind: 'remote',
     ref: 'origin/main',
+    remote: 'origin',
     branch: 'main',
   })
 })

@@ -31,10 +31,26 @@ const confirmed = async (dialog: AskOptions): Promise<boolean> => (await ask(dia
 export const fetchAll = (): Promise<boolean> =>
   tryAct('fetch', {}, { success: 'Fetched all remotes' })
 
-export const pull = (): Promise<boolean> => tryAct('pull', {}, { success: 'Project updated' })
+/** A one-off rebase, or a branch of a remote to pull instead of the upstream (remote and branch). */
+export type PullOptions = { rebase?: boolean; remote?: string; branch?: string }
+
+export const pull = (opts: PullOptions = {}): Promise<boolean> => {
+  const from = opts.remote && opts.branch ? `${opts.remote}/${opts.branch}` : ''
+  return tryAct('pull', opts, { success: from ? `Pulled ${from}` : 'Project updated' })
+}
+
+/** Where a push to a remote the person picked lands, and whether it sets the upstream. */
+const pushToSummary = (name: string, remote: string): string => {
+  const data = state.branches
+  const exists = data?.remotes.some((r) => r.remote === remote && r.branch === name)
+  const target = `To ${remote}/${name}${exists ? '' : ' (new)'}`
+  const tracked = data?.locals.find((l) => l.name === name)?.upstream
+  return tracked ? target : `${target}; the upstream branch is set.`
+}
 
 /** Describes what a push will do, for the confirmation dialog. */
-const pushSummary = (name: string): string => {
+const pushSummary = (name: string, remote?: string): string => {
+  if (remote) return pushToSummary(name, remote)
   const data = state.branches
   const local = data?.locals.find((l) => l.name === name)
   if (!local?.upstream) {
@@ -48,7 +64,8 @@ const pushSummary = (name: string): string => {
   return `${plural(local.ahead, 'commit')} to ${local.upstream}${unpulled}`
 }
 
-export const push = async (branch?: string): Promise<void> => {
+/** Pushes `branch` (default: the checked-out one) to its upstream, or to `remote` when given. */
+export const push = async (branch?: string, remote?: string): Promise<void> => {
   const name = branch ?? state.branches?.head.branch
   if (!name) {
     toast(DETACHED_TITLE, DETACHED_HINT, { kind: 'error' })
@@ -56,12 +73,14 @@ export const push = async (branch?: string): Promise<void> => {
   }
   const answer = await ask({
     ok: 'Push',
-    title: 'Push ' + name,
-    message: pushSummary(name),
+    title: remote ? `Push ${name} to ${remote}` : 'Push ' + name,
+    message: pushSummary(name, remote),
     checkbox: { label: FORCE_PUSH_LABEL, checked: false },
   })
   if (!answer) return
-  await tryAct('push', { branch: name, force: answer.checked }, { success: `Pushed ${name}` })
+  const args = { branch: name, force: answer.checked, ...(remote ? { remote } : {}) }
+  const success = remote ? `Pushed ${name} to ${remote}` : `Pushed ${name}`
+  await tryAct('push', args, { success })
 }
 
 // Checkout ---------------------------------------------------------------------------------------
