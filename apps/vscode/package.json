@@ -33,11 +33,19 @@
   ],
   "keywords": [
     "git",
-    "log",
-    "graph",
+    "git gui",
+    "git graph",
+    "git log",
+    "commit graph",
+    "history",
+    "branches",
     "blame",
     "merge",
-    "worktree"
+    "merge conflict",
+    "three-way merge",
+    "stash",
+    "worktree",
+    "scm"
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [
