@@ -7,6 +7,34 @@
   "description": "Git inside an Orca sidebar panel: a commit graph that stays fast on long histories, a branch tree, staging and committing, stashes, a project and worktree switcher, plus diff, blame and three-way merge views that open as editor tabs.",
   "license": "MIT",
   "repository": "https://github.com/git-trace/git-trace",
+  "homepage": "https://git-trace.github.io",
+  "icon": "src/assets/logo.png",
+  "cover": {
+    "path": "images/cover.webp",
+    "alt": "Git Trace in Orca: the three-way merge editor beside the Worktrees board, with a conflict dialog open"
+  },
+  "screenshots": [
+    {
+      "path": "images/diff.webp",
+      "alt": "A commit's diff in an editor tab beside the commit graph, with branch and tag chips and author pictures",
+      "caption": "Commit graph and diff"
+    },
+    {
+      "path": "images/merge.webp",
+      "alt": "The merge editor with Yours, Result and Theirs columns beside the Changes view with staged files and a stash",
+      "caption": "Three-way merge and Changes"
+    },
+    {
+      "path": "images/blame.webp",
+      "alt": "Blame of a file, each line with its commit and age, beside the Worktrees board with conflict warnings",
+      "caption": "Blame and the Worktrees board"
+    },
+    {
+      "path": "images/light.webp",
+      "alt": "The same views in a light theme, with the project and worktree switcher open",
+      "caption": "Follows light themes, with the project switcher"
+    }
+  ],
   "engines": { "orca": ">=1.4.291" },
   "main": "src/worker.ts",
   "execution": "trusted-worker",
