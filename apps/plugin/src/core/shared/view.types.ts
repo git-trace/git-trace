@@ -4,6 +4,8 @@
 export type ViewRequest = {
   tab?: 'log' | 'changes' | 'board'
   switcher?: boolean
+  /** Opens a picker: the branch picker (Checkout to…) or the remote branches of Pull from…. */
+  picker?: 'checkout' | 'pullFrom'
   select?: 'first'
   conflicts?: boolean
   repo?: string

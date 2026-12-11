@@ -79,6 +79,16 @@
         "category": "Git Trace"
       },
       {
+        "command": "gittrace.checkout",
+        "title": "Checkout to…",
+        "category": "Git Trace"
+      },
+      {
+        "command": "gittrace.pullFrom",
+        "title": "Pull from…",
+        "category": "Git Trace"
+      },
+      {
         "command": "gittrace.showLog",
         "title": "Show Log",
         "category": "Git Trace"

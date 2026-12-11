@@ -260,6 +260,8 @@ export const vi: Dictionary = {
       { name: 'Git Trace: Fetch', key: 'Bấm vào mục trên thanh trạng thái' },
       { name: 'Git Trace: Update (Pull)', key: 'Mod+Shift+U' },
       { name: 'Git Trace: Push', key: '' },
+      { name: 'Git Trace: Checkout to…', key: 'Mod+Shift+B' },
+      { name: 'Git Trace: Pull from…', key: '' },
     ],
     keyboard: [
       { where: 'Panel', keys: 'Ctrl/Cmd+K', action: 'Mở bảng chuyển dự án và worktree' },

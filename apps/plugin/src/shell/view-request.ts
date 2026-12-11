@@ -1,5 +1,8 @@
 // Shows the view a palette command (or the merge editor) asked the panel for.
 import type { ViewRequest } from '#src/core/shared/view.types.ts'
+import { $ } from '../core/ui/dom.utils.ts'
+import { openBranchPicker } from '../modules/branches/ui/branch-picker.view.ts'
+import { openPullFrom } from '../modules/branches/ui/sync-menu.view.ts'
 import { loadStatus, selectFirstChange } from '../modules/changes/ui/changes.view.ts'
 import { conflictsDialog } from '../modules/conflicts/ui/conflicts.dialog.ts'
 import { gotoCommit, selectRow } from '../modules/log/ui/log.view.ts'
@@ -36,5 +39,7 @@ export const showView = async (view: ViewRequest): Promise<void> => {
   if (view.commit) return gotoCommit(view.commit)
   if (view.conflicts) return conflictsDialog.open()
   if (view.switcher) return openSwitcher()
+  if (view.picker === 'checkout') return openBranchPicker($('#branchChip'))
+  if (view.picker === 'pullFrom') return openPullFrom($('[data-act="syncMenu"]'))
   if (view.select === 'first') await selectFirst(view.tab)
 }

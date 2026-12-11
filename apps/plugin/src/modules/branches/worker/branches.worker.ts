@@ -1,4 +1,5 @@
-// Registers the branches request and the palette commands for fetch, pull and push.
+// Registers the branches request, the palette commands for fetch, pull and push, and the ones that open
+// the panel's pickers (Checkout to…, Pull from…).
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { GitActionOp } from '#src/core/shared/action.types.ts'
 import type { WorkerContext } from '#src/core/worker/worker.types.ts'
@@ -52,4 +53,6 @@ export const registerBranches = (orca: OrcaWorkerApi, ctx: WorkerContext): void 
   orca.commands.register('gittrace.fetch', paletteCommand(ctx, 'fetch'))
   orca.commands.register('gittrace.pull', paletteCommand(ctx, 'pull'))
   orca.commands.register('gittrace.push', paletteCommand(ctx, 'push'))
+  orca.commands.register('gittrace.checkout', () => ctx.showFromCommand({ picker: 'checkout' }))
+  orca.commands.register('gittrace.pullFrom', () => ctx.showFromCommand({ picker: 'pullFrom' }))
 }

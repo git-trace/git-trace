@@ -258,6 +258,8 @@ export const en = {
       { name: 'Git Trace: Fetch', key: 'Click the status bar item' },
       { name: 'Git Trace: Update (Pull)', key: 'Mod+Shift+U' },
       { name: 'Git Trace: Push', key: '' },
+      { name: 'Git Trace: Checkout to…', key: 'Mod+Shift+B' },
+      { name: 'Git Trace: Pull from…', key: '' },
     ],
     keyboard: [
       { where: 'Panel', keys: 'Ctrl/Cmd+K', action: 'Open the project and worktree switcher' },

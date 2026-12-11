@@ -97,11 +97,16 @@
       }
     ],
     "events": [{ "on": "workspace.changed" }],
-    "keybindings": [{ "command": "gittrace.pull", "key": "Mod+Shift+U" }],
+    "keybindings": [
+      { "command": "gittrace.pull", "key": "Mod+Shift+U" },
+      { "command": "gittrace.checkout", "key": "Mod+Shift+B" }
+    ],
     "commands": [
       { "id": "gittrace.fetch", "title": "Git Trace: Fetch", "when": "workspace" },
       { "id": "gittrace.pull", "title": "Git Trace: Update (Pull)", "when": "workspace" },
       { "id": "gittrace.push", "title": "Git Trace: Push", "when": "workspace" },
+      { "id": "gittrace.checkout", "title": "Git Trace: Checkout to…", "when": "workspace" },
+      { "id": "gittrace.pullFrom", "title": "Git Trace: Pull from…", "when": "workspace" },
       { "id": "gittrace.showLog", "title": "Git Trace: Show Log", "when": "workspace" },
       { "id": "gittrace.showChanges", "title": "Git Trace: Show Changes", "when": "workspace" },
       { "id": "gittrace.showWorktrees", "title": "Git Trace: Show Worktrees", "when": "workspace" },

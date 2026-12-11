@@ -10,6 +10,7 @@ A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with g
 
 - **Log**: commit graph with lanes and ref badges, rendered as a virtual list and paged while you scroll, so tens of thousands of commits scroll smoothly. Search commit messages and hashes, the files a commit changed (a path, a folder or part of a file name) or the text it added or removed, and filter by branch, author and date. The context menu copies the hash or message, checks out, creates a branch or tag, compares, cherry-picks, reverts, rebases interactively and resets the current branch.
 - **Branches**: local, remote and tags as a tree with `/` folders and favourites. Checkout, new branch or tag, rename, delete, merge, rebase, update (pull or fast-forward), push, and show the commits a branch has that the current one lacks.
+- **Branch picker**: click the branch chip in the toolbar (or Git Trace: Checkout to…) to check out any branch, remote branch or tag from a searchable list, create a branch (from the current one or any ref) or check out detached. The … button after Pull and Push has Pull (Rebase), Pull from… (any remote branch into the current one) and Push to… (another remote).
 - **Commit details**: author, message, refs, parents, changed files with lines added and deleted, and buttons for Checkout, New Branch, Cherry-Pick and Revert. The branches containing the commit are read on demand, since `git branch --contains` is slow on big repositories.
 - **Diffs**: a file's diff opens in its own editor tab (or inside the panel, see `diffOpen`), with syntax colours and the changed span of each replaced line marked. Working-tree and staged diffs stay current while files change.
 - **Changes**: conflicted, staged, unstaged and untracked files; stage, unstage, rollback; commit, amend, commit and push. The sparkle button in the message box has Claude Code or Codex write the message from the staged changes, in the style of the recent commits.
@@ -64,8 +65,10 @@ Open the **Git Trace** panel from Orca's right sidebar, or run one of the comman
 | Git Trace: Fetch                      | click the status bar item |
 | Git Trace: Update (Pull)              | Mod+Shift+U               |
 | Git Trace: Push                       |                           |
+| Git Trace: Checkout to…               | Mod+Shift+B               |
+| Git Trace: Pull from…                 |                           |
 
-Fetch, Update and Push act on the focused workspace's repository.
+Fetch, Update and Push act on the focused workspace's repository. Checkout to… and Pull from… open the Git panel with their picker.
 
 ## Keyboard
 
@@ -73,6 +76,7 @@ Fetch, Update and Push act on the focused workspace's repository.
 | --------------- | ------------------------------- | ----------------------------------------- |
 | Panel           | Ctrl/Cmd+K                      | Open the project and worktree switcher    |
 | Switcher        | Enter / Shift+Enter             | Show that Git here / also open it in Orca |
+| Branch picker   | type, ↑ ↓, Enter / Escape       | Filter, move, pick / close                |
 | Log             | ↑ ↓ PageUp PageDown Home End    | Move the selection                        |
 | Log text filter | Enter / Escape                  | Apply / clear the filter                  |
 | Commit message  | Ctrl/Cmd+Enter                  | Commit                                    |
