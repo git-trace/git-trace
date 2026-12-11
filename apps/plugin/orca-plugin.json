@@ -11,17 +11,12 @@
   "icon": "src/assets/logo.png",
   "cover": {
     "path": "images/cover.webp",
-    "alt": "Git Trace in Orca: the three-way merge editor beside the Worktrees board, with a conflict dialog open"
+    "alt": "Git Trace in Orca: a commit's diff in an editor tab beside the commit graph and the files the commit changed"
   },
   "screenshots": [
     {
-      "path": "images/diff.webp",
-      "alt": "A commit's diff in an editor tab beside the commit graph, with branch and tag chips and author pictures",
-      "caption": "Commit graph and diff"
-    },
-    {
       "path": "images/merge.webp",
-      "alt": "The merge editor with Yours, Result and Theirs columns beside the Changes view with staged files and a stash",
+      "alt": "The merge editor with Yours, Result and Theirs columns beside the Changes view of a merge stopped on a conflict",
       "caption": "Three-way merge and Changes"
     },
     {
@@ -30,8 +25,13 @@
       "caption": "Blame and the Worktrees board"
     },
     {
+      "path": "images/wide.webp",
+      "alt": "The panel across the whole window: branch tree, commit graph with branch and tag chips, and a merge commit's details",
+      "caption": "Branch tree, graph and details side by side"
+    },
+    {
       "path": "images/light.webp",
-      "alt": "The same views in a light theme, with the project and worktree switcher open",
+      "alt": "A commit's diff in a light theme, with the project and worktree switcher open over the log",
       "caption": "Follows light themes, with the project switcher"
     }
   ],
