@@ -2,7 +2,7 @@
   "name": "git-trace",
   "displayName": "Git Trace",
   "description": "A fast Git panel: a commit graph that stays quick on long histories, a branch tree, staging and committing, stashes, a worktree board, plus diff, blame and three-way merge tabs.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "git-trace",
   "license": "MIT",
   "private": true,
