@@ -65,6 +65,7 @@ const manifest = JSON.parse(readFileSync(`${PLUGIN_DIR}/orca-plugin.json`, 'utf8
 const listed = existsSync(CATALOG)
   ? JSON.parse(readFileSync(CATALOG, 'utf8')).plugins[0].releases
   : []
+const withoutImages = ({ images: _images, ...release }) => release
 const catalog = {
   $schema:
     'https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-catalog.v2.schema.json',
@@ -77,8 +78,13 @@ const catalog = {
       source: { kind: 'git', url: `${REPO_URL}.git`, ref: 'main', path: result.sourcePath },
       description: manifest.description,
       categories: ['panels', 'commands', 'keybindings'],
-      // Newest first, at most 32; older ones stay for Orca too old for the newest.
-      releases: [result.entry, ...listed.filter((r) => r.version !== version)].slice(0, 32),
+      // Newest first, at most 32; older ones stay for Orca too old for the newest. They keep the
+      // commit and content hash they were listed with but drop their images: the image paths hold
+      // the newest version's files now, and validate checks every listed image against the tree.
+      releases: [
+        result.entry,
+        ...listed.filter((r) => r.version !== version).map(withoutImages),
+      ].slice(0, 32),
     },
   ],
 }
