@@ -7,6 +7,7 @@ import { remoteNames } from './branches.read.ts'
 
 const NO_REMOTES = 'This repository has no remotes'
 const DETACHED_PUSH = 'HEAD is detached; check out a branch to push'
+const PULL_NEEDS_REMOTE = 'A branch to pull from needs its remote'
 
 /** Options for commands that reach over the network and may be slow. */
 export const NETWORK = { timeoutMs: 180_000 }
@@ -47,6 +48,40 @@ export const trackedUpstream = async (
   return { remote, merge }
 }
 
+/** A remote the panel named, accepted only when the repository has it configured. */
+export const assertRemote = async (repo: string, name: unknown): Promise<string> => {
+  const known = await remoteNames(repo)
+  if (typeof name === 'string' && known.includes(name)) return name
+  throw new GitError(`Unknown remote: ${String(name)}`)
+}
+
+/** What follows the pull flags: "<remote> <branch>", or nothing to pull from the upstream. */
+export const pullSource = async (
+  repo: string,
+  a: { remote?: string; branch?: string },
+): Promise<string[]> => {
+  if (a.remote === undefined && a.branch === undefined) return []
+  if (a.remote === undefined) throw new GitError(PULL_NEEDS_REMOTE)
+  const remote = await assertRemote(repo, a.remote)
+  return [remote, assertRefName(a.branch, 'branch')]
+}
+
+/**
+ * Destination arguments when pushing to a remote the person picked. The full refspec keeps a tag of
+ * the same name out of it; a branch without an upstream gets this remote as its upstream.
+ */
+const pushToRemote = async (
+  repo: string,
+  remoteInput: string,
+  branchInput: string | null | undefined,
+): Promise<string[]> => {
+  if (!branchInput) throw new GitError(DETACHED_PUSH)
+  const branch = assertRefName(branchInput, 'branch')
+  const remote = await assertRemote(repo, remoteInput)
+  const setUpstream = (await trackedUpstream(repo, branch)) ? [] : ['-u']
+  return [...setUpstream, remote, `refs/heads/${branch}:refs/heads/${branch}`]
+}
+
 /** Destination arguments when pushing a branch that is not the checked-out one. */
 const pushOtherBranch = async (repo: string, branchInput: string): Promise<string[]> => {
   const branch = assertRefName(branchInput, 'branch')
@@ -55,12 +90,22 @@ const pushOtherBranch = async (repo: string, branchInput: string): Promise<strin
   return ['-u', await defaultRemote(repo), branch]
 }
 
-/** Pushes `branch` (default: the checked-out branch), creating its upstream when it has none. */
-export const push = async (repo: string, branch?: string, force?: boolean): Promise<string> => {
+/**
+ * Pushes `branch` (default: the checked-out branch), creating its upstream when it has none. With
+ * `remote`, pushes there instead of to the upstream.
+ */
+export const push = async (
+  repo: string,
+  branch?: string,
+  force?: boolean,
+  remote?: string,
+): Promise<string> => {
   const current = await status(repo)
   const args = force ? ['push', '--force-with-lease'] : ['push']
 
-  if (branch && branch !== current.branch) {
+  if (remote !== undefined) {
+    args.push(...(await pushToRemote(repo, remote, branch ?? current.branch)))
+  } else if (branch && branch !== current.branch) {
     args.push(...(await pushOtherBranch(repo, branch)))
   } else if (!current.upstream) {
     if (!current.branch) throw new GitError(DETACHED_PUSH)

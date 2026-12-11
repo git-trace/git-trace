@@ -6,7 +6,7 @@ import { assertRefName, assertRev } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 import { splitRemoteName } from './branches.parse.ts'
 import { remoteNames } from './branches.read.ts'
-import { NETWORK, pullArgs, push, trackedUpstream } from './branches.sync.ts'
+import { NETWORK, pullArgs, pullSource, push, trackedUpstream } from './branches.sync.ts'
 
 /** Runs git with the arguments given as plain parameters. */
 const git = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args)
@@ -75,8 +75,12 @@ const createTag = (repo: string, a: { name: string; hash: string; message?: stri
 
 export const branchActions: ActionHandlers<BranchAction> = {
   fetch: (repo) => gitOnline(repo, 'fetch', '--all', '--prune', '--tags'),
-  pull: async (repo, _a, ctx) => runGit(repo, pullArgs(await ctx.pullMode()), NETWORK),
-  push: (repo, a) => push(repo, a.branch, a.force),
+  pull: async (repo, a, ctx) => {
+    const mode = a.rebase ? 'rebase' : await ctx.pullMode()
+    const source = await pullSource(repo, a)
+    return runGit(repo, [...pullArgs(mode), ...source], NETWORK)
+  },
+  push: (repo, a) => push(repo, a.branch, a.force, a.remote),
   updateBranch: (repo, a) => updateBranch(repo, a.branch),
   checkout: (repo, a) => checkout(repo, a),
   createBranch: (repo, a) => createBranch(repo, a),

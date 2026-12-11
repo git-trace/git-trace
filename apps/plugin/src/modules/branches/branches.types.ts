@@ -33,8 +33,11 @@ export type Branches = {
 
 /** Writes the branch area handles, by `op`. */
 export type BranchAction =
-  | { op: 'fetch' | 'pull' }
-  | { op: 'push'; branch?: string; force?: boolean }
+  | { op: 'fetch' }
+  /** Pulls the upstream, or `branch` of `remote` (both or neither); `rebase` overrides pullMode once. */
+  | { op: 'pull'; rebase?: boolean; remote?: string; branch?: string }
+  /** Pushes `branch` (default: the checked-out one), to `remote` when given. */
+  | { op: 'push'; branch?: string; force?: boolean; remote?: string }
   | { op: 'updateBranch'; branch: string }
   | { op: 'checkout'; ref: string; remote?: boolean; detach?: boolean }
   | { op: 'createBranch'; name: string; start?: string; checkout?: boolean }
