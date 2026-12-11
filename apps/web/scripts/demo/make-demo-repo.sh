@@ -14,6 +14,8 @@ mkdir -p "$dir"
 git clone -q --no-local --branch main "$src" "$main"
 cd "$main"
 git remote remove origin
+# The real release tags go: the demo tags its own sample releases.
+git tag -l | xargs -r git tag -d >/dev/null
 FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
   export GIT_AUTHOR_NAME=duknd GIT_COMMITTER_NAME=duknd
   export GIT_AUTHOR_EMAIL=duknd@users.noreply.github.com GIT_COMMITTER_EMAIL=duknd@users.noreply.github.com
@@ -21,7 +23,10 @@ FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
 rm -rf .git/refs/original
 git config user.name duknd
 git config user.email duknd@users.noreply.github.com
-git tag v0.1.0
+# The sample release bumps the plugin's real version, whatever it is now.
+version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' apps/plugin/orca-plugin.json)"
+next="${version%.*}.$((${version##*.} + 1))"
+git tag "v$version"
 
 # Commits dated minutes before now, oldest first, so the log reads like this morning's work.
 at() {
@@ -47,9 +52,9 @@ commit 'fix(tooltip): open tooltips after 250 ms'
 git switch -q main
 at 250 && git merge -q --no-ff perf/graph-lanes -m "Merge branch 'perf/graph-lanes'"
 at 240 && git merge -q --no-ff fix/tooltip-delay -m "Merge branch 'fix/tooltip-delay'"
-at 230 && edit apps/plugin/orca-plugin.json 's/"version": "0.1.0"/"version": "0.1.1"/'
-commit 'chore(release): 0.1.1'
-git tag v0.1.1
+at 230 && edit apps/plugin/orca-plugin.json "s/\"version\": \"$version\"/\"version\": \"$next\"/"
+commit "chore(release): $next"
+git tag "v$next"
 fork="$(git rev-parse HEAD)"
 
 # Three agents, each in its own worktree, started from the release.
