@@ -23,7 +23,8 @@ const canonicalUrl = new URL(activePath, Astro.site).href
 const enUrl = new URL(enHref, Astro.site).href
 const viUrl = new URL(viHref, Astro.site).href
 const autoRedirect = locale === 'en' && !noindex
-const ogImage = new URL(withBase('/demo/demo-light.jpg'), Astro.site).href
+// Link previews show the dark theme, the one most developers work in: the Orca listing's cover.
+const ogImage = new URL(withBase('/og.jpg'), Astro.site).href
 ---
 
 <!doctype html>
@@ -41,6 +42,8 @@ const ogImage = new URL(withBase('/demo/demo-light.jpg'), Astro.site).href
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1600" />
+    <meta property="og:image:height" content="1000" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href={withBase('/logo.svg')} />
     <link rel="apple-touch-icon" href={withBase('/logo.png')} />
