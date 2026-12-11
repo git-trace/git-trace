@@ -22,5 +22,5 @@ export const VSCODE_BUILD_COMMANDS = [
 ].join('\n')
 export const CLONE_COMMANDS = `git clone ${REPO_URL}.git\norca plugin dev load ./git-trace/apps/plugin`
 
-export const PLUGIN_VERSION = '0.1.1'
+export const PLUGIN_VERSION = '0.1.2'
 export const ORCA_VERSION = '1.4.291'
