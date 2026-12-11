@@ -16,6 +16,148 @@
       "categories": ["panels", "commands", "keybindings"],
       "releases": [
         {
+          "version": "0.1.2",
+          "commit": "c403bfdd4ee2fd7298418b9566f321b31861a724",
+          "contentHash": "9e9e83501cda139b8ec7764257ad14d6defe702f2c613abb2073714bc95eb129",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.291",
+          "name": "Git Trace",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Git Trace"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Fetch"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Update (Pull)"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Push"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Checkout to…"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Pull from…"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Log"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Changes"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Worktrees"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Resolve Conflicts"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Switch Project or Worktree"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "keybindings",
+              "name": "Mod+Shift+U",
+              "detail": "gittrace.pull"
+            },
+            {
+              "kind": "keybindings",
+              "name": "Mod+Shift+B",
+              "detail": "gittrace.checkout"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Merge",
+              "detail": ".gittrace"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Diff",
+              "detail": ".gitdiff"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Blame",
+              "detail": ".gitblame"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Git"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "notifications:show",
+            "storage:own",
+            "settings:own"
+          ],
+          "fileTypes": ["gittrace", "gitdiff", "gitblame"],
+          "editorFileTypes": ["gittrace", "gitdiff", "gitblame"],
+          "images": {
+            "icon": {
+              "path": "apps/plugin/src/assets/logo.png",
+              "alt": "Git Trace",
+              "sha256": "fc4babeaadf4bd2a89abb1991b66486ea6d8508e8ec71680ba19b8b1a68511b9",
+              "width": 512,
+              "height": 512
+            },
+            "cover": {
+              "path": "apps/plugin/images/cover.webp",
+              "alt": "Git Trace in Orca: the three-way merge editor beside the Worktrees board, with a conflict dialog open",
+              "sha256": "57484b2ca60974e89b0d583484b3570a8fb1a5dcef3b8134cabcdbd969515aa5",
+              "width": 1600,
+              "height": 1000
+            },
+            "screenshots": [
+              {
+                "path": "apps/plugin/images/diff.webp",
+                "alt": "A commit's diff in an editor tab beside the commit graph, with branch and tag chips and author pictures",
+                "sha256": "bb3f2fdc5af809182ee28920a889a7e5ac1d472bcdb227ea99cf20b178225915",
+                "width": 2560,
+                "height": 1600
+              },
+              {
+                "path": "apps/plugin/images/merge.webp",
+                "alt": "The merge editor with Yours, Result and Theirs columns beside the Changes view with staged files and a stash",
+                "sha256": "83a764cc6dedb7f8be73e6c022aeb8e91415800e890434583ecb8faad8e7d8db",
+                "width": 2560,
+                "height": 1600
+              },
+              {
+                "path": "apps/plugin/images/blame.webp",
+                "alt": "Blame of a file, each line with its commit and age, beside the Worktrees board with conflict warnings",
+                "sha256": "626f6b0a30ed9fd64d69f74c5ee660249c463bb3c8312f7bbb78916a4f72b0eb",
+                "width": 2560,
+                "height": 1600
+              },
+              {
+                "path": "apps/plugin/images/light.webp",
+                "alt": "The same views in a light theme, with the project and worktree switcher open",
+                "sha256": "b3e20d837b3a9a1ca05a849c4c35268807f4dfcdbc1bc9cabdc85af35b0cfc8d",
+                "width": 2560,
+                "height": 1600
+              }
+            ]
+          }
+        },
+        {
           "version": "0.1.1",
           "commit": "1a5814a709995d24d6e182c1af8fe3314a9e73c8",
           "contentHash": "634e6045ad293a04930e3dee693400b80f93c6d1fed0401218aac3aea54b3cd1",
