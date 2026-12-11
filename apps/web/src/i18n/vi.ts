@@ -3,9 +3,11 @@ import type { Dictionary } from './en'
 
 export const vi: Dictionary = {
   meta: {
-    homeTitle: 'Git Trace: panel Git miễn phí cho Orca và VS Code',
+    homeTitle: 'Git Trace: Git GUI miễn phí, đồ thị commit cho Orca và VS Code',
     homeDesc:
-      'Git Trace là panel Git miễn phí, mã nguồn mở cho Orca và VS Code: đồ thị commit, thay đổi và commit, stash, bảng worktree, cùng các tab merge, diff và blame.',
+      'Git GUI miễn phí, mã nguồn mở cho Orca và VS Code: đồ thị commit nhanh, branch, stage và commit, stash, worktree, trình merge ba bên, diff và blame.',
+    keywords:
+      'git gui, phần mềm git, công cụ git, giao diện git, đồ thị commit, git graph, extension git cho vs code, plugin orca, giải quyết xung đột merge, công cụ merge ba bên, git blame, git worktree, git stash, git client mã nguồn mở',
     docsTitle: 'Cài đặt và dùng Git Trace',
     docsDesc: 'Cài Git Trace vào Orca hoặc VS Code, cùng các lệnh, phím tắt và tùy chọn cài đặt.',
     changelogTitle: 'Nhật ký thay đổi của Git Trace',

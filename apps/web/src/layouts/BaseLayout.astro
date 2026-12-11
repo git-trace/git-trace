@@ -4,7 +4,7 @@
 import '@/assets/styles/main.css'
 import SiteFooter from '@/components/layout/SiteFooter.astro'
 import { LOCALE_KEY } from '@/constants/site.constants'
-import { switchLocalePath, withBase, type Locale } from '@/i18n/utils'
+import { getDict, switchLocalePath, withBase, type Locale } from '@/i18n/utils'
 
 interface Props {
   locale: Locale
@@ -23,6 +23,7 @@ const canonicalUrl = new URL(activePath, Astro.site).href
 const enUrl = new URL(enHref, Astro.site).href
 const viUrl = new URL(viHref, Astro.site).href
 const autoRedirect = locale === 'en' && !noindex
+const { keywords } = getDict(locale).meta
 // Link previews show the dark theme, the one most developers work in: the Orca listing's cover.
 const ogImage = new URL(withBase('/og.jpg'), Astro.site).href
 ---
@@ -33,6 +34,7 @@ const ogImage = new URL(withBase('/og.jpg'), Astro.site).href
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
+    <meta name="keywords" content={keywords} />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)" />
@@ -67,6 +69,7 @@ const ogImage = new URL(withBase('/og.jpg'), Astro.site).href
       rel="stylesheet"
     />
     <title>{title}</title>
+    <slot name="head" />
     <script is:inline>
       document.documentElement.classList.replace('no-js', 'js')
     </script>

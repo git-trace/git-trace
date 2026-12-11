@@ -1,9 +1,12 @@
 // English copy of the site. vi.ts has the same shape.
 export const en = {
   meta: {
-    homeTitle: 'Git Trace: a free Git panel for Orca and VS Code',
+    homeTitle: 'Git Trace: free Git GUI and commit graph for Orca and VS Code',
     homeDesc:
-      'Git Trace is a free, open-source Git panel for Orca and VS Code: commit graph, changes and commit, stashes, a worktree board, and merge, diff and blame tabs.',
+      'Free, open-source Git GUI for Orca and VS Code: a fast commit graph, branches, staging and commit, stashes, worktrees, a three-way merge editor, diff and blame.',
+    /** What people search for to find a tool like this one; Bing and Cốc Cốc still read it. */
+    keywords:
+      'git gui, git client, git graph, commit graph, git log graph, git panel, vs code git extension, orca plugin, git merge tool, three-way merge editor, merge conflicts, git blame, git worktree, git stash, open source git client',
     docsTitle: 'Install and use Git Trace',
     docsDesc:
       'Install Git Trace in Orca or VS Code, then its commands, keyboard shortcuts and settings.',

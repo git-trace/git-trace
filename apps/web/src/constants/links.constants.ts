@@ -5,6 +5,8 @@ export const REPO_API_URL = 'https://api.github.com/repos/git-trace/git-trace'
 export const ISSUES_URL = `${REPO_URL}/issues`
 export const SPONSORS_URL = 'https://github.com/sponsors/git-trace'
 export const ORCA_URL = 'https://github.com/stablyai/orca'
+/** The plugin's page in Orca's community catalog. */
+export const ORCA_PLUGIN_URL = 'https://orca.dev/plugins/git-trace/git-trace'
 
 /** Orca's community catalog lists the plugin as <repository owner>.<manifest id>. */
 export const INSTALL_COMMAND = 'orca plugin install git-trace.git-trace'

@@ -9,8 +9,9 @@ import InstallSection from '@/components/home/InstallSection.astro'
 import OpenSource from '@/components/home/OpenSource.astro'
 import SiteHeader from '@/components/layout/SiteHeader.astro'
 import { ROUTE_NAMES } from '@/constants/routes.constants'
-import { getDict, getRoutePath, type Locale } from '@/i18n/utils'
+import { getDict, getRoutePath, withBase, type Locale } from '@/i18n/utils'
 import BaseLayout from '@/layouts/BaseLayout.astro'
+import { softwareApplicationJsonLd } from '@/utils/structured-data.utils'
 
 interface Props {
   locale: Locale
@@ -19,9 +20,15 @@ interface Props {
 const { locale } = Astro.props
 const t = getDict(locale)
 const activePath = getRoutePath(ROUTE_NAMES.home, locale)
+const jsonLd = softwareApplicationJsonLd(
+  locale,
+  new URL(activePath, Astro.site).href,
+  new URL(withBase('/og.jpg'), Astro.site).href,
+)
 ---
 
 <BaseLayout locale={locale} title={t.meta.homeTitle} description={t.meta.homeDesc} activePath={activePath}>
+  <script is:inline type="application/ld+json" slot="head" set:html={jsonLd} />
   <SiteHeader locale={locale} activePath={activePath} current={ROUTE_NAMES.home} />
   <main id="main">
     <HeroDemo locale={locale} />
