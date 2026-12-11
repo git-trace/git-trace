@@ -100,6 +100,6 @@ export const lastLines = (text: string | undefined, n = 6): string => {
   return lines.slice(-n).join('\n')
 }
 
-/** A revision for a title: the first 8 characters of a full hash, anything else unchanged. */
+/** A revision for a title: the first 8 characters of a full hash, a full ref name without its root. */
 export const shortRev = (rev: string): string =>
-  /^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev
+  /^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev.replace(/^refs\/(?:heads|tags|remotes)\//, '')

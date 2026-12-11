@@ -1,7 +1,7 @@
 // The branch picker's rows: actions first, groups newest first, the checked-out branch disabled.
 import { assert, test } from 'orca/testing'
 import type { Branches, LocalBranch } from '#src/modules/branches/branches.types.ts'
-import { branchPickItems } from './branch-picker.utils.ts'
+import { branchPickItems, fullRef } from './branch-picker.utils.ts'
 
 const NOW = Date.UTC(2026, 11, 11)
 const secondsAgo = (s: number): number => Math.floor(NOW / 1000) - s
@@ -72,6 +72,15 @@ test('a typed name that is not a branch yet becomes "Create new branch \'name\'"
   assert.deepEqual(create.value, { kind: 'create', name: 'feat/new' })
   assert.equal(branchPickItems(data, 'main', 'checkout', NOW)[0].label, 'Create new branch…')
   assert.equal(branchPickItems(data, 'two words', 'checkout', NOW)[0].label, 'Create new branch…')
+})
+
+test('picks name their full ref, so a tag and a branch of the same name stay apart', () => {
+  assert.equal(fullRef({ kind: 'tag', ref: 'v1' }), 'refs/tags/v1')
+  assert.equal(fullRef({ kind: 'local', ref: 'v1' }), 'refs/heads/v1')
+  assert.equal(
+    fullRef({ kind: 'remote', ref: 'origin/v1', remote: 'origin', branch: 'v1' }),
+    'refs/remotes/origin/v1',
+  )
 })
 
 test('the ref picker has no actions and lets the checked-out branch be picked', () => {

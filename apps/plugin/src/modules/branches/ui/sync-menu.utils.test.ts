@@ -52,13 +52,13 @@ test('without remotes, without an upstream or on a detached HEAD, entries say wh
   assert.equal(syncAvailability(null).fetch.disabled, true)
 })
 
-test('Pull from… lists remote branches newest first and marks the upstream', () => {
+test('Pull from… lists remote branches under their remote, newest first, upstream marked', () => {
   const items = pullFromItems(repo(), 10_000)
   assert.deepEqual(
-    items.map((i) => [i.label, i.current]),
+    items.map((i) => [i.group, i.label, i.current]),
     [
-      ['origin/dev', false],
-      ['origin/main', true],
+      ['origin', 'origin/dev', false],
+      ['origin', 'origin/main', true],
     ],
   )
   assert.deepEqual(items[0].value, {

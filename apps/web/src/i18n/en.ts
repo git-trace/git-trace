@@ -268,6 +268,11 @@ export const en = {
         keys: 'Enter / Shift+Enter',
         action: 'Show that Git here / also open it in Orca',
       },
+      {
+        where: 'Branch picker',
+        keys: 'Type, ↑ ↓, Enter / Escape',
+        action: 'Filter, move, pick / close',
+      },
       { where: 'Log', keys: '↑ ↓ PageUp PageDown Home End', action: 'Move the selection' },
       { where: 'Log text filter', keys: 'Enter / Escape', action: 'Apply / clear the filter' },
       { where: 'Commit message', keys: 'Ctrl/Cmd+Enter', action: 'Commit' },

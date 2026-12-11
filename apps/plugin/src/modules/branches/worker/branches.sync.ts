@@ -55,7 +55,10 @@ export const assertRemote = async (repo: string, name: unknown): Promise<string>
   throw new GitError(`Unknown remote: ${String(name)}`)
 }
 
-/** What follows the pull flags: "<remote> <branch>", or nothing to pull from the upstream. */
+/**
+ * What follows the pull flags: "<remote> refs/heads/<branch>", or nothing to pull from the upstream.
+ * The full ref keeps a tag of the same name (which git would prefer) and a leading "+" out of it.
+ */
 export const pullSource = async (
   repo: string,
   a: { remote?: string; branch?: string },
@@ -63,7 +66,7 @@ export const pullSource = async (
   if (a.remote === undefined && a.branch === undefined) return []
   if (a.remote === undefined) throw new GitError(PULL_NEEDS_REMOTE)
   const remote = await assertRemote(repo, a.remote)
-  return [remote, assertRefName(a.branch, 'branch')]
+  return [remote, `refs/heads/${assertRefName(a.branch, 'branch')}`]
 }
 
 /**

@@ -112,9 +112,11 @@ export const closeQuickPick = (): void => {
 const pick = (index: number | null): void => {
   const row = index === null ? undefined : session?.rows[index]
   if (!session || row?.kind !== 'item' || row.item.disabled) return
-  const { onPick } = session.options
+  const { onPick, anchor } = session.options
   const query = input().value
   closeQuickPick()
+  // The search box is gone: give the focus back to the button, unless the choice opens a dialog.
+  anchor?.focus()
   void onPick(row.item.value, query)
 }
 
@@ -198,10 +200,15 @@ const place = (box: HTMLElement, anchor: HTMLElement | null): void => {
   Object.assign(box.style, { top: `${at.bottom + 4}px`, left: `${left}px` })
 }
 
-/** Opens a quick-pick; opening it again from the same anchor while it is open closes it. */
+/** Opens a quick-pick; opening the same one again from the same anchor while it is open closes it. */
 export const openQuickPick = <T>(options: QuickPickOptions<T>): void => {
+  // Toggling needs the same picker from the same anchor: Pull from… and Push to… share the "…" button.
+  const open = session?.options
   const toggledOff =
-    session !== null && options.anchor !== null && session.options.anchor === options.anchor
+    open !== undefined &&
+    options.anchor !== null &&
+    open.anchor === options.anchor &&
+    open.placeholder === options.placeholder
   closePopups()
   if (toggledOff) return
   root ??= build()

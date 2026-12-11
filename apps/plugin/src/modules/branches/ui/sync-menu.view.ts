@@ -2,7 +2,7 @@
 // Pull (Rebase), Pull from…, Push…, Push to…, Fetch and Checkout to…. Pull from… and Push to… pick a
 // remote branch or a remote in a quick-pick.
 import { $ } from '../../../core/ui/dom.utils.ts'
-import { type MenuItem, showMenu, toast } from '../../../core/ui/overlay.ts'
+import { type MenuItem, closePopups, showMenu, toast } from '../../../core/ui/overlay.ts'
 import { openQuickPick } from '../../../core/ui/quick-pick.ts'
 import { state } from '../../../shell/panel.store.ts'
 import { fetchAll, pull, push } from './branch-ops.service.ts'
@@ -50,6 +50,8 @@ const openPushTo = (anchor: HTMLElement | null): void => {
 }
 
 export const openSyncMenu = (button: HTMLElement): void => {
+  // A Pull from… or Push to… picker open under the same button would stay behind the menu.
+  closePopups()
   const can = syncAvailability(state.branches)
   const items: MenuItem[] = [
     { label: 'Pull', run: () => pull(), ...can.pull },

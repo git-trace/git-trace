@@ -270,6 +270,11 @@ export const vi: Dictionary = {
         keys: 'Enter / Shift+Enter',
         action: 'Hiện Git đó tại đây / mở luôn trong Orca',
       },
+      {
+        where: 'Bảng chọn branch',
+        keys: 'Gõ, ↑ ↓, Enter / Escape',
+        action: 'Lọc, di chuyển, chọn / đóng',
+      },
       { where: 'Log', keys: '↑ ↓ PageUp PageDown Home End', action: 'Di chuyển lựa chọn' },
       { where: 'Ô lọc log', keys: 'Enter / Escape', action: 'Áp dụng / xóa bộ lọc' },
       { where: 'Ô commit', keys: 'Ctrl/Cmd+Enter', action: 'Commit' },

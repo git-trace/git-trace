@@ -1,14 +1,17 @@
 // The branch picker: the branch chip and the "Checkout to…" command open it to check out a branch,
 // a remote branch or a tag, or to start a new branch, as VS Code's checkout picker does.
+import type { Branches } from '#src/modules/branches/branches.types.ts'
 import { toastError } from '../../../core/ui/overlay.ts'
-import { openQuickPick } from '../../../core/ui/quick-pick.ts'
+import { type QuickPickItem, openQuickPick } from '../../../core/ui/quick-pick.ts'
 import { state } from '../../../shell/panel.store.ts'
 import { checkout, newBranch } from './branch-ops.service.ts'
 import {
   type BranchPick,
   type PickMode,
   type RefPick,
-  branchPickItems,
+  actionItems,
+  fullRef,
+  refItems,
 } from './branch-picker.utils.ts'
 import { loadBranches } from './branch-tree.view.ts'
 
@@ -28,6 +31,18 @@ export const readBranches = async (): Promise<boolean> => {
   return state.branches !== null
 }
 
+/** The ref rows of the last read branches, so typing only rebuilds the actions above them. */
+let built: { data: Branches; mode: PickMode; rows: QuickPickItem<BranchPick>[] } | null = null
+
+const rowsFor = (query: string, mode: PickMode): QuickPickItem<BranchPick>[] => {
+  const data = state.branches
+  if (!data) return []
+  if (built?.data !== data || built.mode !== mode)
+    built = { data, mode, rows: refItems(data, mode) }
+  const actions = mode === 'checkout' ? actionItems(data, query) : []
+  return [...actions, ...built.rows]
+}
+
 const openPicker = async (
   anchor: HTMLElement | null,
   mode: PickMode,
@@ -35,11 +50,12 @@ const openPicker = async (
   onPick: (pick: BranchPick, query: string) => unknown,
 ): Promise<void> => {
   if (!(await readBranches())) return
+  built = null // ages in the rows ("5 min ago") are worked out again for each opening
   openQuickPick<BranchPick>({
     anchor,
     placeholder,
-    // Read on every keystroke, so a refresh while the picker is open shows up.
-    items: (query) => (state.branches ? branchPickItems(state.branches, query, mode) : []),
+    // Asked on every keystroke, so a refresh while the picker is open shows up.
+    items: (query) => rowsFor(query, mode),
     onPick,
   })
 }
@@ -59,15 +75,15 @@ const runPick = (pick: BranchPick, anchor: HTMLElement | null): unknown => {
     case 'remote':
       return checkout(pick.ref, { remote: true })
     case 'tag':
-      return checkout(pick.ref, { detach: true })
+      return checkout(fullRef(pick), { detach: true })
     case 'create':
       return newBranch('HEAD', pick.name)
     case 'createFrom':
       return pickRef(anchor, CREATE_FROM_PLACEHOLDER, (ref) =>
-        newBranch(ref.ref, ref.kind === 'remote' ? ref.branch : ''),
+        newBranch(fullRef(ref), ref.kind === 'remote' ? ref.branch : ''),
       )
     case 'detached':
-      return pickRef(anchor, DETACH_PLACEHOLDER, (ref) => checkout(ref.ref, { detach: true }))
+      return pickRef(anchor, DETACH_PLACEHOLDER, (ref) => checkout(fullRef(ref), { detach: true }))
   }
 }
 

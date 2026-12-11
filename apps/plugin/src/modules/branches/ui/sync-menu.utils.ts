@@ -2,7 +2,7 @@
 // remote branches Pull from… lists and the remotes Push to… lists. Pure, so it is tested directly.
 import type { Branches } from '#src/modules/branches/branches.types.ts'
 import type { QuickPickItem } from '#src/core/ui/quick-pick.utils.ts'
-import { type BranchPick, branchPickItems } from './branch-picker.utils.ts'
+import { type BranchPick, refItems } from './branch-picker.utils.ts'
 
 export type Availability = { disabled: boolean; why?: string }
 export type SyncAvailability = Record<'pull' | 'pullFrom' | 'pushTo' | 'fetch', Availability>
@@ -46,15 +46,15 @@ export const syncAvailability = (data: Branches | null): SyncAvailability => {
   }
 }
 
-/** Remote branches, newest first; the one the current branch tracks is marked. */
+/** Remote branches under their remote, newest first; the one the current branch tracks is marked. */
 export const pullFromItems = (
   data: Branches,
   now = Date.now(),
 ): QuickPickItem<RemoteBranchPick>[] => {
   const upstream = upstreamOf(data)
-  return branchPickItems(data, '', 'ref', now).flatMap((item) =>
+  return refItems(data, 'ref', now).flatMap((item) =>
     item.value.kind === 'remote'
-      ? [{ ...item, value: item.value, current: item.label === upstream }]
+      ? [{ ...item, value: item.value, group: item.value.remote, current: item.label === upstream }]
       : [],
   )
 }

@@ -9,6 +9,7 @@ import { HOST_NAME } from '../../../core/shared/host-name.ts'
 import { $, writePref } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
 import { toast, toastError } from '../../../core/ui/overlay.ts'
+import { closeQuickPick } from '../../../core/ui/quick-pick.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
 import { PREF_KEYS } from '../../../core/ui/ui.constants.ts'
 import { emptyFilters, state } from '../../../shell/panel.store.ts'
@@ -45,6 +46,8 @@ export const setRepo = async (path: string | null): Promise<void> => {
     lastOp: '',
   } satisfies Partial<typeof state>
   Object.assign(state, fresh)
+  // An open picker lists the refs of the previous repository; a pick there would run on this one.
+  closeQuickPick()
   resetLogFilters()
   conflictsDialog.close()
   renderSwitcher()

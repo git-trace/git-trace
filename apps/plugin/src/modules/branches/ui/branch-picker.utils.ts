@@ -19,6 +19,7 @@ export type RefPick = Extract<BranchPick, { ref: string }>
 export type PickMode = 'checkout' | 'ref'
 
 const GROUP = { local: 'Branches', remote: 'Remote branches', tags: 'Tags' } as const
+const REF_ROOT = { local: 'refs/heads/', remote: 'refs/remotes/', tag: 'refs/tags/' } as const
 const CHECKED_OUT = 'Already checked out'
 
 const newestFirst = <T extends { date: number }>(list: T[]): T[] =>
@@ -34,8 +35,11 @@ const tracking = (branch: LocalBranch): string => {
   return counts.filter(Boolean).join(' ')
 }
 
+/** The full ref name of a pick, so a tag and a branch of the same name cannot be confused. */
+export const fullRef = (pick: RefPick): string => REF_ROOT[pick.kind] + pick.ref
+
 /** "Create new branch 'x'" when the query could be a new branch name, else the plain action. */
-const actionItems = (data: Branches, query: string): QuickPickItem<BranchPick>[] => {
+export const actionItems = (data: Branches, query: string): QuickPickItem<BranchPick>[] => {
   const name = query.trim()
   const fresh = name !== '' && !/\s/.test(name) && !data.locals.some((l) => l.name === name)
   return [
@@ -55,7 +59,12 @@ const actionItems = (data: Branches, query: string): QuickPickItem<BranchPick>[]
   ]
 }
 
-const refItems = (data: Branches, mode: PickMode, now: number): QuickPickItem<BranchPick>[] => {
+/** Local branches, remote branches and tags, each newest first; they do not depend on the query. */
+export const refItems = (
+  data: Branches,
+  mode: PickMode,
+  now = Date.now(),
+): QuickPickItem<BranchPick>[] => {
   const locals = newestFirst(data.locals).map((l): QuickPickItem<BranchPick> => {
     const here = mode === 'checkout' && l.current
     return {

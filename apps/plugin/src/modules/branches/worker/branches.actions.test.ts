@@ -73,6 +73,19 @@ test('pulling a branch of a remote brings its commits in and leaves the upstream
   })
 })
 
+test('pulling a branch gets the branch even when the remote has a tag of the same name', async () => {
+  await withRemote(async ({ repo, other }) => {
+    run(other, 'tag', 'dup')
+    run(other, 'checkout', '-q', '-b', 'dup')
+    commitFile(other, 'on the dup branch')
+    run(other, 'push', '-q', 'origin', 'refs/heads/dup', 'refs/tags/dup')
+
+    await pull(repo, { remote: 'origin', branch: 'dup' })
+
+    assert.equal(subjects(repo)[0], 'on the dup branch')
+  })
+})
+
 test('a rebase pull replays local commits on the remote ones whatever pullMode says', async () => {
   await withRemote(async ({ repo, other }) => {
     commitFile(other, 'theirs')
