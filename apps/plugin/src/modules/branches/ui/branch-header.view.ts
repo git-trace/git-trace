@@ -43,7 +43,9 @@ const paintSyncButtons = (current: LocalBranch | undefined, onBranch: boolean): 
   paintSyncButton(pushButton(upstream, upstream ? (current?.ahead ?? 0) : 0, onBranch))
 }
 
-/** Shows the checked-out branch, flagged "local" while it has no upstream. */
+const PICK_HINT = 'Click to check out another branch or tag'
+
+/** Shows the checked-out branch, flagged "local" while it has no upstream; a click opens the picker. */
 export const renderBranchHeader = (): void => {
   const data = state.branches
   const chipEl = $('#branchChip')
@@ -59,6 +61,8 @@ export const renderBranchHeader = (): void => {
       : ''
 
   paintSyncButtons(current, onBranch)
-  chipEl.innerHTML = `${icon('branch')}<span class="c-chip_name">${esc(name)}</span>${localFlag}`
-  chipEl.title = current?.upstream ? `${name} tracks ${current.upstream}` : name
+  const chevron = icon('chevronDown', 'c-chip_chev')
+  chipEl.innerHTML = `${icon('branch')}<span class="c-chip_name">${esc(name)}</span>${localFlag}${chevron}`
+  const tracks = current?.upstream ? `${name} tracks ${current.upstream}` : name
+  chipEl.title = `${tracks}\n${PICK_HINT}`
 }

@@ -2,6 +2,7 @@
 import { $, $$ } from '../core/ui/dom.utils.ts'
 import { onBusy, request } from '../core/ui/request.service.ts'
 import { fetchAll, newBranch, pull, push } from '../modules/branches/ui/branch-ops.service.ts'
+import { openBranchPicker } from '../modules/branches/ui/branch-picker.view.ts'
 import { loadStatus } from '../modules/changes/ui/changes.view.ts'
 import { loadBoard } from '../modules/worktrees/ui/board.view.ts'
 import { toggleSwitcher } from '../modules/workspaces/ui/switcher.view.ts'
@@ -64,6 +65,8 @@ export const wireEvents = (): void => {
   // Coming back to the window: changes made in a terminal or an editor show up.
   addEventListener('focus', reloadOnFocus)
   document.addEventListener('keydown', onShortcut)
+  const chip = $('#branchChip')
+  chip.addEventListener('click', () => void openBranchPicker(chip))
   $$('[data-act]').forEach((button) => {
     button.addEventListener('click', () => void TOOLBAR[button.dataset.act as string]?.())
   })

@@ -206,6 +206,21 @@
     font-size: 11px;
   }
 }
+/* The branch chip is a button that opens the branch picker. */
+button.c-chip {
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  &:hover,
+  &[aria-expanded='true'] {
+    background: var(--press);
+  }
+  & .c-chip_chev {
+    width: 10px;
+    height: 10px;
+  }
+}
 
 .c-tabs {
   display: flex;
