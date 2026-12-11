@@ -19,6 +19,7 @@ export const en = {
     changelog: 'Changelog',
     sponsor: 'Sponsor',
     github: 'GitHub',
+    starsLabel: 'GitHub, {count} stars',
     languageLabel: 'Language',
     otherLanguage: 'Tiếng Việt',
     primary: 'Site',

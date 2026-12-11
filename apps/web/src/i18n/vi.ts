@@ -20,6 +20,7 @@ export const vi: Dictionary = {
     changelog: 'Nhật ký thay đổi',
     sponsor: 'Ủng hộ',
     github: 'GitHub',
+    starsLabel: 'GitHub, {count} sao',
     languageLabel: 'Ngôn ngữ',
     otherLanguage: 'English',
     primary: 'Trang',

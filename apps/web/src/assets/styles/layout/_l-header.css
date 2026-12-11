@@ -1,4 +1,5 @@
-/* Top bar, kept in view over a blurred page: wordmark, links, language switch, repository, install. */
+/* Top bar, kept in view over a blurred page: wordmark, links, language switch, repository with its
+   star count, install. */
 .l-header {
   position: sticky;
   top: 0;
@@ -73,26 +74,58 @@
   color: var(--ink);
 }
 
-.l-header_icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
+.l-header_repo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 36px;
   height: 36px;
+  padding: 0 9px;
   border-radius: var(--radius);
   color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   transition:
     color 150ms ease,
     background-color 150ms ease;
 }
 
-.l-header_icon:hover {
+.l-header_repo:hover {
   background: var(--surface-2);
   color: var(--ink);
 }
 
+.l-header_stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* No count from the build: the GitHub mark alone until the page has read one. */
+.l-header_stars[hidden] {
+  display: none;
+}
+
+/* Tablet widths: the Vietnamese links need the room, so the bar tightens and keeps only the mark. */
+@media (max-width: 900px) {
+  .l-header_in {
+    gap: 24px;
+  }
+
+  .l-header_nav ul {
+    gap: 16px;
+  }
+
+  .l-header_stars {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .l-header_nav,
-  .l-header_icon {
+  .l-header_repo {
     display: none;
   }
 }

@@ -1,5 +1,7 @@
 // Addresses outside this site and the commands the pages show.
 export const REPO_URL = 'https://github.com/git-trace/git-trace'
+/** GitHub's API for the same repository; its answer carries the star count. */
+export const REPO_API_URL = 'https://api.github.com/repos/git-trace/git-trace'
 export const ISSUES_URL = `${REPO_URL}/issues`
 export const SPONSORS_URL = 'https://github.com/sponsors/git-trace'
 export const ORCA_URL = 'https://github.com/stablyai/orca'
