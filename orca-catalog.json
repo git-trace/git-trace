@@ -1,0 +1,104 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-catalog.v2.schema.json",
+  "catalogVersion": 2,
+  "name": "Git Trace",
+  "owner": "git-trace",
+  "plugins": [
+    {
+      "id": "git-trace.git-trace",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/git-trace/git-trace.git",
+        "ref": "main",
+        "path": "apps/plugin"
+      },
+      "description": "Git inside an Orca sidebar panel: a commit graph that stays fast on long histories, a branch tree, staging and committing, stashes, a project and worktree switcher, plus diff, blame and three-way merge views that open as editor tabs.",
+      "categories": ["panels", "commands", "keybindings"],
+      "releases": [
+        {
+          "version": "0.1.1",
+          "commit": "1a5814a709995d24d6e182c1af8fe3314a9e73c8",
+          "contentHash": "634e6045ad293a04930e3dee693400b80f93c6d1fed0401218aac3aea54b3cd1",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.291",
+          "name": "Git Trace",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Git Trace"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Fetch"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Update (Pull)"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Push"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Log"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Changes"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Worktrees"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Resolve Conflicts"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Switch Project or Worktree"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "keybindings",
+              "name": "Mod+Shift+U",
+              "detail": "gittrace.pull"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Merge",
+              "detail": ".gittrace"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Diff",
+              "detail": ".gitdiff"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Blame",
+              "detail": ".gitblame"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Git"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "notifications:show",
+            "storage:own",
+            "settings:own"
+          ],
+          "fileTypes": ["gittrace", "gitdiff", "gitblame"],
+          "editorFileTypes": ["gittrace", "gitdiff", "gitblame"]
+        }
+      ]
+    }
+  ]
+}
