@@ -43,8 +43,7 @@ The VS Code extension:
 pnpm --filter git-trace build                                  # apps/vscode/dist
 code --extensionDevelopmentPath="$PWD/apps/vscode" <a repository>
 pnpm --filter git-trace package                                # apps/vscode/dist/git-trace.vsix
-VSCE_PAT=… pnpm --filter git-trace publish:vsce                # that .vsix to the VS Code Marketplace
-OVSX_PAT=… pnpm --filter git-trace publish:ovsx                # and to Open VSX
+OVSX_PAT=… pnpm --filter git-trace publish:ovsx                # that .vsix to Open VSX
 ```
 
 ## Commands
@@ -72,7 +71,8 @@ OVSX_PAT=… pnpm --filter git-trace publish:ovsx                # and to Open V
 - **A new version**: run `pnpm release 0.2.0` on a clean `main` that has everything `origin` has. It sets the version in `apps/plugin/orca-plugin.json`, `apps/vscode/package.json` and the website's footer, runs `pnpm typecheck`, `pnpm validate` and `pnpm test` (they need Orca's CLI, which CI cannot install), commits, tags `v0.2.0` and pushes. The tag starts [release.yml](.github/workflows/release.yml), which runs CI again, then:
   - **Orca**: nothing to upload. The repository has the `orca-plugin` topic, so [Orca's community catalog](https://onorca.dev/plugins/git-trace/git-trace) lists each `vX.Y.Z` tag, usually within an hour; Orca installs it as `git-trace.git-trace` and updates installed copies from it. The indexer looks for `orca-plugin.json` only at the root or one folder down, and ours is in `apps/plugin`, so `pnpm release` also adds each version to the root `orca-catalog.json`, which points it there (pinned to the release commit and its content hash). For the same reason a GitHub URL of the repository cannot install the plugin. The listing's icon, cover and screenshots are named in `orca-plugin.json` and live in `apps/plugin/images/`. `node apps/web/scripts/demo/listing-shots.mjs --demo <dir>` retakes the cover and screenshots, drawn at the size the catalog keeps, while `harness.mjs` serves the same demo folder; a release carries them to the plugin page.
   - **GitHub**: a release with generated notes, the Orca install command and `git-trace-v0.2.0.vsix`.
-  - **VS Code Marketplace / Open VSX**: the same `.vsix`, when the repository has the secret `VSCE_PAT` (an Azure DevOps token with Marketplace › Manage, for the `git-trace` publisher) or `OVSX_PAT` (an Open VSX token for the `git-trace` namespace). A marketplace without its secret is skipped.
+  - **VS Code Marketplace**: the same `.vsix`, through the Marketplace's Trusted Publishing: the `git-trace` publisher has a policy for this repository's `release.yml`, so the job's GitHub OIDC token stands in for a token and there is no secret to keep. Only that workflow can publish there; Azure DevOps no longer issues the organisation-wide tokens a local `vsce publish` needs.
+  - **Open VSX**: the same `.vsix`, when the repository has the secret `OVSX_PAT` (an Open VSX token for the `git-trace` namespace, publishing only). Without it Open VSX is skipped.
 
 ## Support
 

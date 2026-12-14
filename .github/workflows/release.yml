@@ -1,8 +1,9 @@
 # Publishes a version when its tag (vX.Y.Z) is pushed, which `pnpm release <version>` does.
 # Orca installs and updates the plugin from such tags, so the tag itself releases the plugin. This
 # workflow runs CI, then attaches the VS Code extension to a GitHub release and publishes it to the
-# VS Code Marketplace and Open VSX. Each marketplace needs its token as a repository secret
-# (VSCE_PAT, OVSX_PAT); without it that marketplace is skipped. Re-running a failed run is safe.
+# VS Code Marketplace and Open VSX. The Marketplace takes the job's GitHub OIDC token through its
+# Trusted Publishing policy for this workflow, so it needs no secret; Open VSX needs the repository
+# secret OVSX_PAT and is skipped without it. Re-running a failed run is safe.
 name: Release
 
 on:
@@ -25,9 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write # the OIDC token the Marketplace exchanges for a publishing credential
     env:
       GH_TOKEN: ${{ github.token }}
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v7
@@ -71,16 +72,16 @@ jobs:
               --notes-file notes.md --generate-notes
           fi
 
-      - name: VS Code Marketplace
-        if: env.VSCE_PAT != ''
-        run: pnpm --filter git-trace publish:vsce --skip-duplicate
-
+      # Open VSX first: editors other than VS Code install from it, so a Marketplace failure must not
+      # hold it back.
       - name: Open VSX
         if: env.OVSX_PAT != ''
         run: pnpm --filter git-trace publish:ovsx --skip-duplicate
 
-      - name: Report skipped marketplaces
-        if: env.VSCE_PAT == '' || env.OVSX_PAT == ''
+      - name: Report a skipped Open VSX
+        if: env.OVSX_PAT == ''
         run: |
-          [ -n "$VSCE_PAT" ] || echo "::notice::VSCE_PAT is not set: the VS Code Marketplace was skipped"
-          [ -n "$OVSX_PAT" ] || echo "::notice::OVSX_PAT is not set: Open VSX was skipped"
+          echo "::notice::OVSX_PAT is not set: Open VSX was skipped"
+
+      - name: VS Code Marketplace
+        run: pnpm --filter git-trace publish:vsce --oidc --skip-duplicate
