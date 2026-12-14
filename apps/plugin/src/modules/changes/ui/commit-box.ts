@@ -1,5 +1,5 @@
-// The commit box under the changes list: message, the AI writer, amend checkbox, Commit and
-// Commit and push.
+// The commit box above the changes list (the host's toasts take the bottom corner): message, the AI
+// writer, amend checkbox, Commit and Commit and push.
 import { $ } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import { act } from '../../../core/ui/git-actions.service.ts'

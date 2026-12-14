@@ -142,10 +142,9 @@
         <section class="l-pane p-details" id="detailsPane"></section>
       </main>
 
-      <!-- Changes: file list and commit box | diff -->
+      <!-- Changes: commit box, then the file list | diff -->
       <main class="l-view l-changes" id="changesView" hidden>
         <section class="l-pane p-changes">
-          <div class="c-changes" id="changesList"></div>
           <div class="c-commit_box">
             <div class="c-commit_msg">
               <textarea
@@ -176,6 +175,7 @@
               </button>
             </div>
           </div>
+          <div class="c-changes" id="changesList"></div>
         </section>
         <div class="c-splitter" data-split="changes"></div>
         <section class="l-pane p-diff" id="changesDiff"></section>

@@ -143,7 +143,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 .c-commit_msg {
   position: relative;
