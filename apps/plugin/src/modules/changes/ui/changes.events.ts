@@ -7,7 +7,7 @@ import { ask, copyText, showMenu } from '../../../core/ui/overlay.ts'
 import { changeGroups, state, type ChangeRow } from '../../../shell/panel.store.ts'
 import { openBlameTab } from '../../blame/ui/blame-tab.service.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
-import { openDiffTab } from '../../diff/ui/diff-tab.service.ts'
+import { openDiffTab, wantsNewTab } from '../../diff/ui/diff-tab.service.ts'
 import { stashApply, stashDrop, stashMenu, stashPush } from '../../stash/ui/stash.dialogs.ts'
 import { stashKey } from '../../stash/ui/stash.format.ts'
 import { showStashDiff, toggleStashes } from '../../stash/ui/stash.view.ts'
@@ -95,23 +95,24 @@ const runButton = (action: string, button: HTMLElement): void => {
   void handler({ row, stash, button })
 }
 
-const pickStash = (el: HTMLElement): void => {
+const pickStash = (el: HTMLElement, newTab: boolean): void => {
   const stash = state.stashes[Number(el.dataset.stash)]
   setSelection(stashKey(stash))
   el.classList.add('is-selected')
-  if (state.diffInTab) {
-    void openDiffTab({ stash: stash.ref }, 'S', `${stash.ref} · ${stash.message}`, stash.ref)
+  if (state.diffInTab || newTab) {
+    const where = `${stash.ref} · ${stash.message}`
+    void openDiffTab({ stash: stash.ref }, 'S', where, stash.ref, newTab)
   } else {
     void showStashDiff(diffEl(), stash)
   }
 }
 
-const pickRow = (el: HTMLElement): void => {
+const pickRow = (el: HTMLElement, newTab: boolean): void => {
   const row = rowAt(el.dataset.i)
   if (!row) return
   setSelection(rowKey(row))
   el.classList.add('is-selected')
-  void (state.diffInTab ? openWorkingTab(row) : showWorkingDiff(row))
+  void (state.diffInTab || newTab ? openWorkingTab(row, newTab) : showWorkingDiff(row))
 }
 
 const onListClick = (event: MouseEvent): void => {
@@ -122,9 +123,9 @@ const onListClick = (event: MouseEvent): void => {
     return
   }
   const stashEl = closest(event, '.c-file.is-stash')
-  if (stashEl) return pickStash(stashEl)
+  if (stashEl) return pickStash(stashEl, wantsNewTab(event))
   const rowEl = closest(event, '.c-file')
-  if (rowEl) pickRow(rowEl)
+  if (rowEl) pickRow(rowEl, wantsNewTab(event))
 }
 
 const onListDoubleClick = (ev: MouseEvent): void => {
@@ -150,6 +151,8 @@ const fileMenu = (ev: MouseEvent, row: ChangeRow): void => {
   const hasHistory = row.group !== 'untracked'
   const deleted = row.worktree === 'D' || row.index === 'D'
   showMenu(ev, [
+    { label: 'Open Diff in New Tab', run: () => openWorkingTab(row, true) },
+    '-',
     {
       label: 'Blame',
       disabled: !hasHistory,

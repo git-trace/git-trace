@@ -193,7 +193,7 @@ export const en = {
       },
       {
         q: 'Can diffs open inside the panel?',
-        a: 'Yes. Set diffOpen to "Within this panel". By default each file\'s diff opens in its own editor tab.',
+        a: 'Yes. Set diffOpen to "Within this panel". By default diffs share one editor tab; Ctrl/Cmd+click a file to open its diff in a new one.',
       },
       {
         q: 'How long a history can it show?',
@@ -278,6 +278,7 @@ export const en = {
       },
       { where: 'Log', keys: '↑ ↓ PageUp PageDown Home End', action: 'Move the selection' },
       { where: 'Log text filter', keys: 'Enter / Escape', action: 'Apply / clear the filter' },
+      { where: 'Changed files', keys: 'Ctrl/Cmd+click', action: 'Open the diff in a new tab' },
       { where: 'Commit message', keys: 'Ctrl/Cmd+Enter', action: 'Commit' },
       { where: 'Commit message', keys: 'Ctrl/Cmd+Shift+Enter', action: 'Commit and push' },
       { where: 'Merge editor', keys: 'F7 / Shift+F7', action: 'Next / previous conflict' },
@@ -305,7 +306,7 @@ export const en = {
       {
         key: 'diffOpen',
         def: 'tab',
-        what: "Where a file's diff opens: its own editor tab, or inside the panel",
+        what: "Where a file's diff opens: an editor tab, or inside the panel",
       },
       {
         key: 'authorAvatars',

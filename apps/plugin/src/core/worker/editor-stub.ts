@@ -18,6 +18,8 @@ export const BLAME_EXT = '.gitblame'
 const EXTS = [STUB_EXT, DIFF_EXT, BLAME_EXT]
 const STUB_DIR = 'git-trace'
 const MAX_AGE_MS = 2 * 24 * 3600_000
+/** The stub every diff opens in unless a tab of its own is asked for, so clicking files keeps one tab. */
+const SHARED_DIFF = `Diff${DIFF_EXT}`
 
 /**
  * Where stubs go, relative to the worktree: inside .git when it is a folder (the main worktree),
@@ -75,13 +77,14 @@ const checkPath = (p: string): void => {
   if (p.split('/').includes('..')) throw new GitError('Invalid path')
 }
 
-/** Writes the stub and opens it in Orca's window. */
+/** Writes the stub and opens it in Orca's window; `shared` names a stub to overwrite instead. */
 const openStub = async (
   orca: OrcaWorkerApi,
   repo: string,
   base: string,
   ext: string,
   stub: object,
+  shared?: string,
 ): Promise<boolean> => {
   const workspace = (await localWorkspaces(orca)).find((w) => w.path === repo)
   if (!workspace) throw new GitError(`This repository is not open in ${HOST_NAME}`)
@@ -90,7 +93,7 @@ const openStub = async (
   await mkdir(dir, { recursive: true })
   await sweep(dir)
   const body = JSON.stringify(stub)
-  const name = await stubName(dir, base, ext, (s) => JSON.stringify(s) === body)
+  const name = shared ?? (await stubName(dir, base, ext, (s) => JSON.stringify(s) === body))
   await writeFile(path.join(dir, name), body)
   await orca.host.call('editor.open', { workspaceId: workspace.id, path: path.join(folder, name) })
   return true
@@ -106,14 +109,33 @@ export const openMergeTab = (
   return openStub(orca, repo, `${path.posix.basename(conflictPath)} (merge)`, STUB_EXT, stub)
 }
 
-/** Opens a file's diff in a tab; tag says which version ("a1b2c3d4", "staged", "changes"). */
-export const openDiffTab = (orca: OrcaWorkerApi, stub: DiffStub, tag: string): Promise<boolean> => {
+/**
+ * Opens a diff in the repository's shared diff tab, or in a tab of its own with newTab. tag says which
+ * version a tab of its own is titled with ("a1b2c3d4", "staged", "changes").
+ */
+export const openDiffTab = async (
+  orca: OrcaWorkerApi,
+  stub: DiffStub,
+  tag: string,
+  newTab = false,
+): Promise<boolean> => {
   const { path: file, oldPath, stash, hash } = stub.query
   if (!file && !stash && !hash) throw new GitError('No file to show')
   if (file) checkPath(file)
   if (oldPath) checkPath(oldPath)
   const base = file ? path.posix.basename(file) : stash ? 'stash' : 'changes'
-  return openStub(orca, stub.repo, `${base} (${tag.replace(/[\\/:*?"<>|]/g, '_')})`, DIFF_EXT, stub)
+  const title = `${base} (${tag.replace(/[\\/:*?"<>|]/g, '_')})`
+  if (newTab) return openStub(orca, stub.repo, title, DIFF_EXT, stub)
+  await openStub(orca, stub.repo, title, DIFF_EXT, { ...stub, sharedTag: tag }, SHARED_DIFF)
+  orca.panels.post('diff.shared', { repo: stub.repo })
+  return true
+}
+
+/** What the shared diff tab should show now; an open tab only holds the stub it was opened with. */
+export const readSharedDiff = async (repo: string): Promise<DiffStub | null> => {
+  const file = path.join(repo, await stubFolder(repo), SHARED_DIFF)
+  const text = await readFile(file, 'utf8').catch(() => null)
+  return text ? (JSON.parse(text) as DiffStub) : null
 }
 
 /** Opens a file's blame or history in a tab; rev null is the working tree. */

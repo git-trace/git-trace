@@ -209,6 +209,41 @@ test('merge.open writes a hidden stub, opens it in Orca and refuses paths outsid
   })
 })
 
+test('diffs share one tab that follows the last one opened, unless a new tab is asked for', async () => {
+  await inRepo(async (dir, mount) => {
+    const { worker, host } = await mount()
+    const open = (tag: string, newTab = false) =>
+      worker.request('diff.open', {
+        v: 1,
+        repo: dir,
+        query: { path: NOTES, staged: tag === 'staged' },
+        status: 'M',
+        where: tag,
+        tag,
+        newTab,
+      })
+    const shared = async () => (await worker.request('diff.shared', { repo: dir })).stub
+    assert.equal(await shared(), null)
+
+    await open('changes')
+    await open('staged')
+    assert.equal((await shared())?.where, 'staged')
+    assert.equal((await shared())?.sharedTag, 'staged')
+
+    // A tab of its own leaves what the shared tab shows alone.
+    await open('changes', true)
+    assert.equal((await shared())?.where, 'staged')
+    const paths = (host.callsOf('editor.open') as { path: string }[]).map((c) => c.path)
+    const at = (name: string) => path.join('.git', 'git-trace', name)
+    assert.deepEqual(paths, [
+      at('Diff.gitdiff'),
+      at('Diff.gitdiff'),
+      at(`${NOTES} (changes).gitdiff`),
+    ])
+    assert.equal(worker.posts.filter((p) => p.event === 'diff.shared').length, 2)
+  })
+})
+
 test('in a linked worktree the stub goes to a folder git ignores through info/exclude', async () => {
   let linked = ''
   await inRepo(

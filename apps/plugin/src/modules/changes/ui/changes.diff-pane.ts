@@ -68,12 +68,13 @@ export const showWorkingDiff = async (row: ChangeRow, quiet = false): Promise<vo
   }
 }
 
-export const openWorkingTab = (row: ChangeRow): Promise<void> => {
+export const openWorkingTab = (row: ChangeRow, newTab = false): Promise<void> => {
   const staged = row.group === 'staged'
   return openDiffTab(
     diffQuery(row),
     row.status,
     staged ? 'Staged' : 'Working tree',
     staged ? 'staged' : 'changes',
+    newTab,
   )
 }

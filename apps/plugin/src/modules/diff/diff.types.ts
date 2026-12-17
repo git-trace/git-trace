@@ -26,4 +26,6 @@ export type DiffStub = {
   status: string
   /** Which version: "Working tree", "Staged", or the commit's hash and subject. */
   where: string
+  /** Only in the shared tab, which shows the diff opened last: the tag a tab of its own would get. */
+  sharedTag?: string
 }

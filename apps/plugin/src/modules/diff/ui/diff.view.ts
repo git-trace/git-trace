@@ -28,6 +28,7 @@ export const diffMessage = (host: HTMLElement, text: string): void => {
   lists.get(host)?.destroy()
   lists.delete(host)
   delete host.dataset.sig
+  delete host.dataset.img
   host.innerHTML = `<div class="c-diff_info">${esc(text)}</div>`
 }
 

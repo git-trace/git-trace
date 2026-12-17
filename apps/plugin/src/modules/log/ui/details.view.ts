@@ -15,6 +15,7 @@ import {
   newBranch,
   revertCommit,
 } from '../../branches/ui/branch-ops.service.ts'
+import { wantsNewTab } from '../../diff/ui/diff-tab.service.ts'
 import { branchesHtml, commitPaneHtml, EMPTY_DETAILS_HTML } from './details-render.ts'
 import { detailsPane, openCommitFile, showCommitFileMenu } from './details-files.ts'
 import { clearSelection, gotoCommit } from './log.view.ts'
@@ -132,7 +133,7 @@ export const initDetails = (): void => {
     const parentLink = closest(e, '[data-goto]')
     if (parentLink) return void gotoCommit(parentLink.dataset.goto as string)
     const file = fileUnder(e, commit)
-    if (file) openCommitFile(commit, file)
+    if (file) openCommitFile(commit, file, wantsNewTab(e))
   })
   pane.addEventListener('contextmenu', (e) => {
     const commit = state.details

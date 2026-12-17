@@ -12,7 +12,7 @@ A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with g
 - **Branches**: local, remote and tags as a tree with `/` folders and favourites. Checkout, new branch or tag, rename, delete, merge, rebase, update (pull or fast-forward), push, and show the commits a branch has that the current one lacks.
 - **Branch picker**: click the branch chip in the toolbar (or Git Trace: Checkout to…) to check out any branch, remote branch or tag from a searchable list, create a branch (from the current one or any ref) or check out detached. The … button after Pull and Push has Pull (Rebase), Pull from… (any remote branch into the current one) and Push to… (another remote).
 - **Commit details**: author, message, refs, parents, changed files with lines added and deleted, and buttons for Checkout, New Branch, Cherry-Pick and Revert. The branches containing the commit are read on demand, since `git branch --contains` is slow on big repositories.
-- **Diffs**: a file's diff opens in its own editor tab (or inside the panel, see `diffOpen`), with syntax colours and the changed span of each replaced line marked. Working-tree and staged diffs stay current while files change.
+- **Diffs**: diffs open in one editor tab that follows the file you click (or inside the panel, see `diffOpen`). Ctrl/Cmd+click a file, pick Open Diff in New Tab from its menu, or press the button in the diff tab's header to keep a diff in a tab of its own. Diffs have syntax colours and the changed span of each replaced line marked; working-tree and staged diffs stay current while files change.
 - **Changes**: conflicted, staged, unstaged and untracked files; stage, unstage, rollback; commit, amend, commit and push. The sparkle button in the message box has Claude Code or Codex write the message from the staged changes, in the style of the recent commits.
 - **Compare**: on any branch, tag or commit, Compare with Current Branch, or Select for Compare and then Compare with '…' on another one, opens every file that differs between the two in one diff tab.
 - **Interactive rebase**: Interactively Rebase from Here… on a commit lists it and every later commit, oldest first. Drag them into a new order (or Alt+↑ / Alt+↓), and pick, reword (the new message is typed right there), edit (stop to amend), squash, fixup or drop each one, then Start Rebase. A stop to edit or for conflicts goes on from the banner. Commits with a merge among them are refused, since the rebase would flatten it.
@@ -79,6 +79,7 @@ Fetch, Update and Push act on the focused workspace's repository. Checkout to…
 | Branch picker   | type, ↑ ↓, Enter / Escape       | Filter, move, pick / close                |
 | Log             | ↑ ↓ PageUp PageDown Home End    | Move the selection                        |
 | Log text filter | Enter / Escape                  | Apply / clear the filter                  |
+| Changed files   | Ctrl/Cmd+click                  | Open the diff in a new tab                |
 | Commit message  | Ctrl/Cmd+Enter                  | Commit                                    |
 | Commit message  | Ctrl/Cmd+Shift+Enter            | Commit and push                           |
 | Merge editor    | F7 / Shift+F7                   | Next / previous conflict                  |
@@ -89,16 +90,16 @@ Fetch, Update and Push act on the focused workspace's repository. Checkout to…
 
 ## Settings
 
-| Setting                | Default |                                                                    |
-| ---------------------- | ------- | ------------------------------------------------------------------ |
-| `autoFetchMinutes`     | 15      | Background fetch interval; 0 turns it off                          |
-| `statusRefreshSeconds` | 30      | How often the status bar re-reads the branch; 0 only on changes    |
-| `notifyBehind`         | true    | Notify when a fetch finds new commits on the upstream              |
-| `pullMode`             | merge   | `ff-only`, `merge` or `rebase`                                     |
-| `logPageSize`          | 500     | Commits read per page of the log (50–5000)                         |
-| `diffOpen`             | tab     | Where a file's diff opens: its own editor tab, or inside the panel |
-| `authorAvatars`        | true    | Author pictures from GitLab, GitHub or Gravatar; off: initials     |
-| `commitMessageAi`      | auto    | Who writes a commit message: `auto`, `claude`, `codex` or `off`    |
+| Setting                | Default |                                                                 |
+| ---------------------- | ------- | --------------------------------------------------------------- |
+| `autoFetchMinutes`     | 15      | Background fetch interval; 0 turns it off                       |
+| `statusRefreshSeconds` | 30      | How often the status bar re-reads the branch; 0 only on changes |
+| `notifyBehind`         | true    | Notify when a fetch finds new commits on the upstream           |
+| `pullMode`             | merge   | `ff-only`, `merge` or `rebase`                                  |
+| `logPageSize`          | 500     | Commits read per page of the log (50–5000)                      |
+| `diffOpen`             | tab     | Where a file's diff opens: an editor tab, or inside the panel   |
+| `authorAvatars`        | true    | Author pictures from GitLab, GitHub or Gravatar; off: initials  |
+| `commitMessageAi`      | auto    | Who writes a commit message: `auto`, `claude`, `codex` or `off` |
 
 Author pictures are fetched by the worker, never by the panel. Each host shows its own pictures: in a GitHub repository, GitHub is asked which account made commits with the address (this repository's commits, then a search of public commits; without a token GitHub allows 60 and 10 such lookups an hour and a minute), a repository on any other server asks that server's GitLab avatar API, and only a repository with no remote, or on a server that is not GitLab, uses Gravatar. When the host knows no picture for the address, the initials stay. Each lookup sends the author's email address (its SHA-256 hash to Gravatar) to that server; turn `authorAvatars` off to send nothing.
 

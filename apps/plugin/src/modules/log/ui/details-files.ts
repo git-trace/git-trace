@@ -54,14 +54,16 @@ const showDiffInPane = async (d: CommitDetails, file: ChangedFile): Promise<void
   }
 }
 
-export const openCommitFile = (d: CommitDetails, file: ChangedFile): void => {
-  if (!state.diffInTab) {
+/** Shows a file's diff where the diffOpen setting says; newTab always takes a tab of its own. */
+export const openCommitFile = (d: CommitDetails, file: ChangedFile, newTab = false): void => {
+  if (!state.diffInTab && !newTab) {
     void showDiffInPane(d, file)
     return
   }
   const shortHash = d.hash.slice(0, 8)
   const [subject] = d.message.split('\n')
-  void openDiffTab(diffRequest(d, file), file.status, `${shortHash} · ${subject}`, shortHash)
+  const where = `${shortHash} · ${subject}`
+  void openDiffTab(diffRequest(d, file), file.status, where, shortHash, newTab)
 }
 
 export const showCommitFileMenu = (e: MouseEvent, d: CommitDetails, file: ChangedFile): void => {
@@ -70,6 +72,7 @@ export const showCommitFileMenu = (e: MouseEvent, d: CommitDetails, file: Change
   const before = d.parents[0] ?? null
   showMenu(e, [
     { label: 'Open Diff', run: () => openCommitFile(d, file) },
+    { label: 'Open Diff in New Tab', run: () => openCommitFile(d, file, true) },
     '-',
     {
       label: deleted ? 'Blame Before This Commit' : 'Blame at This Commit',

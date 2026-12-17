@@ -194,7 +194,7 @@ export const vi: Dictionary = {
       },
       {
         q: 'Diff có mở ngay trong panel được không?',
-        a: 'Được. Đặt diffOpen thành "Within this panel". Mặc định diff của mỗi file mở trong tab riêng.',
+        a: 'Được. Đặt diffOpen thành "Within this panel". Mặc định các diff dùng chung một tab; Ctrl/Cmd+click vào file để mở diff trong tab mới.',
       },
       {
         q: 'Lịch sử dài tới đâu thì vẫn xem được?',
@@ -279,6 +279,7 @@ export const vi: Dictionary = {
       },
       { where: 'Log', keys: '↑ ↓ PageUp PageDown Home End', action: 'Di chuyển lựa chọn' },
       { where: 'Ô lọc log', keys: 'Enter / Escape', action: 'Áp dụng / xóa bộ lọc' },
+      { where: 'File thay đổi', keys: 'Ctrl/Cmd+click', action: 'Mở diff trong tab mới' },
       { where: 'Ô commit', keys: 'Ctrl/Cmd+Enter', action: 'Commit' },
       { where: 'Ô commit', keys: 'Ctrl/Cmd+Shift+Enter', action: 'Commit rồi push' },
       { where: 'Trình merge', keys: 'F7 / Shift+F7', action: 'Xung đột kế tiếp / trước đó' },
@@ -302,7 +303,7 @@ export const vi: Dictionary = {
       {
         key: 'diffOpen',
         def: 'tab',
-        what: 'Nơi mở diff của file: tab riêng hoặc ngay trong panel',
+        what: 'Nơi mở diff của file: tab editor hoặc ngay trong panel',
       },
       {
         key: 'authorAvatars',
