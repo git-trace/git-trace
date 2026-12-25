@@ -57,6 +57,15 @@
         </button>
       </header>
 
+      <!-- A merge kept as a draft: the file itself is not written yet -->
+      <div class="p-merge_warn js-draft" role="status" hidden>
+        <span class="js-draft_text"></span>
+        <button type="button" class="c-btn is-small js-draft_copy" data-s="copyDraft">
+          Copy Draft
+        </button>
+        <button type="button" class="c-btn is-small" data-s="discardDraft">Discard Draft…</button>
+      </div>
+
       <!-- The editor: a notice, one heading per column, then the five scrolling columns -->
       <div class="p-merge_editor" id="editor">
         <div class="p-merge_warn js-stale" role="alert" hidden>

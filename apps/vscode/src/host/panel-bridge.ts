@@ -25,13 +25,21 @@ export type FrameServices = {
   settingsGet(key: string): unknown
 }
 
+/** What an editor tab was opened on. */
+type FrameDocument = {
+  /** The text of the stub file. */
+  text: () => string
+  /** The unfinished work kept for the tab (JSON), in tabs that have any. */
+  draft?: () => string | null
+}
+
 type Frame = {
   id: string
   surface: Surface
   contributionId: string
   channel: FrameChannel
-  /** Editor tabs: the text of the stub file the tab was opened on. */
-  documentText?: () => string
+  /** Editor tabs only. */
+  document?: FrameDocument
   /** Aborts when the webview is gone: nobody hears the answers it was waiting for. */
   closed: AbortController
 }
@@ -114,12 +122,14 @@ export const createPanelBridge = (services: FrameServices) => {
       case 'settings.get':
         return services.settingsGet(call.key)
       case 'document.get':
-        if (!frame.documentText) return null
+        if (!frame.document) return null
         return {
           version: 1,
           readOnly: true,
-          content: { kind: 'text', text: frame.documentText() },
+          content: { kind: 'text', text: frame.document.text() },
         }
+      case 'draft.get':
+        return frame.document?.draft?.() ?? null
     }
   }
 
@@ -128,14 +138,14 @@ export const createPanelBridge = (services: FrameServices) => {
     channel: FrameChannel,
     surface: Surface,
     contributionId: string,
-    documentText?: () => string,
+    document?: FrameDocument,
   ): Disposable & { id: string } => {
     const frame: Frame = {
       id: `${surface}-${++opened}`,
       surface,
       contributionId,
       channel,
-      documentText,
+      document,
       closed: new AbortController(),
     }
     frames.set(frame.id, frame)

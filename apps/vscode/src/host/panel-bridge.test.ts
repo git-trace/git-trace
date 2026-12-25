@@ -116,7 +116,7 @@ test('an editor tab reads its stub; the panel has no document', async () => {
   const bridge = makeBridge()
   const tab = fakeWebview()
   const panel = fakeWebview()
-  bridge.attach(tab.channel, 'editor', 'merge', () => '{"v":1}')
+  bridge.attach(tab.channel, 'editor', 'merge', { text: () => '{"v":1}' })
   bridge.attach(panel.channel, 'panel', 'git')
   await tab.call(5, { method: 'document.get' })
   await panel.call(6, { method: 'document.get' })

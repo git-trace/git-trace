@@ -8,11 +8,12 @@ export type FrameCall =
   | { method: 'storage.set'; key: string; value: unknown }
   | { method: 'settings.get'; key: string }
   | { method: 'document.get' }
+  | { method: 'draft.get' }
 
 export type FrameMessage =
   | { t: 'call'; id: number; call: FrameCall }
-  /** Whether the page would lose work if its tab closed now; sent when that changes. */
-  | { t: 'unsaved'; unsaved: boolean }
+  /** The page's unfinished work as JSON, null when there is none; sent when it changes. */
+  | { t: 'draft'; draft: string | null }
 
 /** A failed call: Orca's error shape, a readable message and a stable code. */
 export type HostError = { message: string; code: string }
