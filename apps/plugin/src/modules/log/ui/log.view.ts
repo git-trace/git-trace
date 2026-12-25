@@ -118,11 +118,20 @@ const readCommits = async (
   return { commits, hasMore }
 }
 
-/** Starts a read of the log, which voids the ones before it. The answer tells if it still counts. */
-const startReading = (): (() => boolean) => {
+/**
+ * Starts a read of the log from the top, which voids every read before it, a next page included. That
+ * one leaves the busy flag to the newer read, so whatever comes of it, this read must `end`.
+ */
+const startReading = () => {
   const ticket = ++state.logToken
   const { repo } = state
-  return () => ticket === state.logToken && repo === state.repo
+  setBusy(true)
+  return {
+    isCurrent: (): boolean => ticket === state.logToken && repo === state.repo,
+    end: (): void => {
+      if (ticket === state.logToken) setBusy(false)
+    },
+  }
 }
 
 /**
@@ -130,14 +139,13 @@ const startReading = (): (() => boolean) => {
  * selected when it is still in the new list. A newer request makes an older answer void.
  */
 export const loadLog = async (keepSelection = true): Promise<void> => {
-  const isCurrent = startReading()
-  setBusy(true)
+  const { isCurrent, end } = startReading()
   const answer = await readCommits(0, state.pageSize, isCurrent).then(
     (page) => ({ page }),
     (failure: unknown) => ({ failure }),
   )
+  end()
   if (!isCurrent()) return
-  setBusy(false)
 
   if ('failure' in answer) {
     state.hasMore = false
@@ -181,9 +189,7 @@ const shownPage = (count: number): LogPage => ({
   hasMore: state.commits.length > count || state.hasMore,
 })
 
-/** Re-reads what is loaded in the background and redraws only if a commit or a ref changed. */
-export const refreshLog = async (): Promise<void> => {
-  const isCurrent = startReading()
+const redrawIfChanged = async (isCurrent: () => boolean): Promise<void> => {
   const loaded = state.commits.length
   const compared = Math.max(state.pageSize, Math.min(loaded, MAX_REFRESH_ROWS))
   const page = await readCommits(0, compared, isCurrent)
@@ -200,6 +206,18 @@ export const refreshLog = async (): Promise<void> => {
   setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
   // The selected commit vanished (amended, reset, filtered out): show that, not a stale view.
   if (state.selected && indexOfHash(state.selected) < 0) resetDetails()
+}
+
+/** Re-reads what is loaded in the background and redraws only if a commit or a ref changed. */
+export const refreshLog = async (): Promise<void> => {
+  const { isCurrent, end } = startReading()
+  try {
+    await redrawIfChanged(isCurrent)
+  } finally {
+    end()
+    // A next page this made void, or that was due meanwhile, is asked for when the rows are drawn.
+    if (isCurrent()) rowList.refresh()
+  }
 }
 
 export const selectRow = (index: number, scrollIntoView = true): void => {

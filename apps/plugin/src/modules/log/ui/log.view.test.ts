@@ -6,7 +6,7 @@ import type { LogPage, LogQuery } from '#src/modules/log/log.types.ts'
 import { LOG_ROW_H } from '../../../core/ui/ui.constants.ts'
 import { installFakePanel } from '../../../core/ui/fake-dom.testkit.ts'
 import { emptyFilters, type Filters, state } from '../../../shell/panel.store.ts'
-import { initLog, loadLog } from './log.view.ts'
+import { initLog, loadLog, refreshLog } from './log.view.ts'
 
 const PAGE = 100
 
@@ -48,6 +48,7 @@ initLog()
 const show = async (filters: Partial<Filters> = {}): Promise<void> => {
   hold = false
   waiting = []
+  panel.find('#rows').scrollTop = 0
   Object.assign(state, { repo: '/work/app', pageSize: PAGE, selected: null })
   state.filters = { ...emptyFilters(), ...filters }
   await loadLog(false)
@@ -86,4 +87,66 @@ test('the whole log and the log of one branch keep their graph', async () => {
     assert.ok(linesDrawn() > PAGE)
     assert.ok(widest() > 1)
   }
+})
+
+/** Loads the first page, then scrolls to its end with the answers held back. */
+const nextPageUnderWay = async (): Promise<Waiting> => {
+  await show()
+  hold = true
+  await scrollToEnd()
+  assert.deepEqual(
+    waiting.map((w) => w.query.skip),
+    [PAGE],
+  )
+  return waiting[0]
+}
+
+test('a refresh that crosses the next page does not leave the list loading for ever', async () => {
+  const nextPage = await nextPageUnderWay()
+  const refreshing = refreshLog()
+  await panel.settle()
+  const refresh = waiting[1]
+  assert.equal(refresh.query.skip, 0)
+  refresh.answer()
+  nextPage.answer()
+  await refreshing
+  await panel.settle()
+
+  // The refresh made that page void, and nothing changed; the page is asked for once more.
+  assert.deepEqual(
+    waiting.slice(2).map((w) => w.query.skip),
+    [PAGE],
+  )
+  waiting[2].answer()
+  await panel.settle()
+  assert.equal(state.commits.length, 2 * PAGE)
+  assert.equal(state.loadingLog, false)
+})
+
+test('a refresh that fails lets the list go on loading too', async () => {
+  await nextPageUnderWay()
+  const refreshing = refreshLog()
+  await panel.settle()
+  waiting[1].fail('the worker is busy')
+  await assert.rejects(refreshing, /the worker is busy/)
+  await panel.settle()
+  assert.equal(waiting.length, 3)
+  waiting[2].answer()
+  await panel.settle()
+  assert.equal(state.commits.length, 2 * PAGE)
+})
+
+test('scrolling during a refresh asks for the next page once the refresh is done', async () => {
+  await show()
+  hold = true
+  const refreshing = refreshLog()
+  await scrollToEnd()
+  assert.equal(waiting.length, 1)
+  waiting[0].answer()
+  await refreshing
+  await panel.settle()
+  assert.deepEqual(
+    waiting.slice(1).map((w) => w.query.skip),
+    [PAGE],
+  )
 })
