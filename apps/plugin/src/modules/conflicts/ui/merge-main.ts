@@ -143,12 +143,8 @@ const open = (info: ConflictInfo, data: ConflictData): void => {
   editor = mountMergeEditor($('.p-merge'), data, host)
 }
 
-/**
- * Reads the conflict and shows it; a newer load makes this one void. Unless `replaceWork`, what the
- * person merged while it was being read stays on screen.
- */
-const load = async (replaceWork: boolean): Promise<void> => {
-  const ticket = ++loads
+/** Reads the conflict and shows it; void as soon as `ticket` is not the newest load any more. */
+const load = async (ticket: number, replaceWork: boolean): Promise<void> => {
   const [info, read] = await Promise.all([
     request('git.conflicts', { repo: stub.repo }),
     loadConflict(stub.repo, stub.path).then(
@@ -170,10 +166,24 @@ const load = async (replaceWork: boolean): Promise<void> => {
   open(info, read.data)
 }
 
-const loadOrExplain = (replaceWork = true): Promise<void> =>
-  load(replaceWork).catch((err) =>
-    showState('Could not read the conflict', errorText(err), button('reload', 'Try Again', true)),
-  )
+const UNREADABLE = 'Could not read the conflict'
+
+/**
+ * Loads the conflict, or says why that failed. Unless `replaceWork`, what the person merged while it was
+ * being read stays on screen. After a failure it always does: there is nothing to put in its place.
+ */
+const loadOrExplain = async (replaceWork = true): Promise<void> => {
+  const ticket = ++loads
+  try {
+    await load(ticket, replaceWork)
+  } catch (err) {
+    if (ticket !== loads) return
+    if (!editor?.dirty())
+      return showState(UNREADABLE, errorText(err), button('reload', 'Try Again', true))
+    toastError(UNREADABLE, err)
+    await followConflict()
+  }
+}
 
 const STALE = {
   changed: 'changed after this tab opened, so this Result cannot be saved over it.',

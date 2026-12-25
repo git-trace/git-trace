@@ -39,6 +39,11 @@ const openTab = async (whole: false | 'binary' = false) => {
     write: (): unknown => ({ output: '' }),
     /** Reading the conflict takes until this settles. */
     slowness: Promise.resolve() as Promise<unknown>,
+    /** Every read of the list of conflicts, or of the conflict itself, fails. */
+    broken: null as 'git.conflicts' | 'git.conflict' | null,
+  }
+  const failIfBroken = (name: string): void => {
+    if (repo.broken === name) throw new Error('the worker is busy')
   }
   const read = (): unknown => {
     if (repo.stamp === null) throw new Error(`${PATH} is not in conflict`)
@@ -47,9 +52,15 @@ const openTab = async (whole: false | 'binary' = false) => {
   const page = installFakePanel(({ name }) => {
     switch (name) {
       case 'git.conflicts':
-        return repo.stamp === null ? { ...listed, files: [] } : listed
+        return repo.slowness.then(() => {
+          failIfBroken(name)
+          return repo.stamp === null ? { ...listed, files: [] } : listed
+        })
       case 'git.conflict':
-        return repo.slowness.then(read)
+        return repo.slowness.then(() => {
+          failIfBroken(name)
+          return read()
+        })
       case 'git.conflictStamp':
         return { stamp: repo.stamp }
       case 'git.action':
@@ -70,6 +81,13 @@ const openTab = async (whole: false | 'binary' = false) => {
   Object.assign(orca.plugin, {
     on: (_event: string, listener: typeof changed) => (changed = listener),
   })
+  const made: ReturnType<typeof page.find>[] = []
+  const doc = document as unknown as { createElement: () => (typeof made)[number] }
+  const { createElement } = doc
+  doc.createElement = () => {
+    made.push(createElement())
+    return made[made.length - 1]
+  }
   page.find('.js-stale').hidden = true
   await import(`./merge-main.ts?stale=${opened++}`)
   await page.settle()
@@ -86,6 +104,8 @@ const openTab = async (whole: false | 'binary' = false) => {
     notice: () => (page.find('.js-stale').hidden ? '' : page.find('.js-stale_text').textContent),
     theirs: () => page.find('.p-merge').querySelector('[data-col="theirs"]')?.innerHTML ?? '',
     copied: () => copied,
+    settle: page.settle,
+    toasts: () => made.map((el) => el.innerHTML).join(''),
     takeOurs: () => press('.p-merge', { button: { take: 'ours', i: '1' } }),
     apply: () => press('.p-merge', { button: { m: 'apply' } }),
     acceptOurs: () => press('.p-merge', { button: { m: 'ours' } }),
@@ -183,6 +203,72 @@ test('work started while the new conflict is being read is kept', async () => {
   await tab.repoChanged()
   assert.match(tab.theirs(), /theirs-step-1/)
   assert.match(tab.notice(), /changed/)
+})
+
+for (const broken of ['git.conflicts', 'git.conflict'] as const) {
+  test(`work started while a read that fails is under way is kept (${broken})`, async () => {
+    const tab = await openTab()
+    tab.repo.stamp = 'step 2'
+    let arrive = (): void => {}
+    tab.repo.slowness = new Promise<void>((done) => (arrive = done))
+    await tab.repoChanged()
+    await tab.takeOurs()
+    tab.repo.broken = broken
+    arrive()
+    await tab.settle()
+    assert.equal(tab.editorShown(), true)
+    assert.match(tab.notice(), /changed/)
+    await tab.pressNotice('copy')
+    assert.equal(tab.copied(), 'one\nours\n')
+  })
+
+  test(`a Reload that fails drops nothing, and works later (${broken})`, async () => {
+    const tab = await openTab()
+    await tab.takeOurs()
+    tab.repo.stamp = 'step 2'
+    tab.repo.broken = broken
+    await tab.repoChanged()
+    await tab.pressNotice('reload')
+    await tab.answerDialog(true)
+    assert.match(tab.toasts(), /Could not read the conflict.*the worker is busy/s)
+    assert.equal(tab.editorShown(), true)
+    assert.match(tab.theirs(), /theirs-step-1/)
+    assert.match(tab.notice(), /changed/)
+
+    tab.repo.broken = null
+    await tab.pressNotice('reload')
+    await tab.answerDialog(true)
+    assert.match(tab.theirs(), /theirs-step-2/)
+    assert.equal(tab.notice(), '')
+  })
+}
+
+test('a read that fails after a newer one has its answer changes nothing', async () => {
+  const tab = await openTab()
+  tab.repo.stamp = 'step 2'
+  let arrive = (): void => {}
+  tab.repo.slowness = new Promise<void>((done) => (arrive = done))
+  await tab.repoChanged()
+  tab.repo.stamp = 'step 3'
+  tab.repo.slowness = Promise.resolve()
+  await tab.repoChanged()
+  tab.repo.broken = 'git.conflicts'
+  arrive()
+  await tab.repoChanged()
+  assert.equal(tab.editorShown(), true)
+  assert.match(tab.theirs(), /theirs-step-3/)
+})
+
+test('a tab without work says that the conflict could not be read, and tries again', async () => {
+  const tab = await openTab()
+  tab.repo.stamp = 'step 2'
+  tab.repo.broken = 'git.conflicts'
+  await tab.repoChanged()
+  assert.match(tab.card(), /the worker is busy/)
+  tab.repo.broken = null
+  await tab.pressCard('reload')
+  assert.equal(tab.editorShown(), true)
+  assert.match(tab.theirs(), /theirs-step-2/)
 })
 
 test('the notice goes away when the file is back to what it was', async () => {
