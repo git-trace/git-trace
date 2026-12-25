@@ -14,7 +14,7 @@
   --orca-popover: var(--vscode-editorWidget-background);
   --orca-popover-foreground: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
   --orca-border: var(--vscode-widget-border, var(--vscode-panel-border, transparent));
-  --orca-input: var(--vscode-input-border, var(--vscode-widget-border, transparent));
+  --orca-input: var(--vscode-input-background, transparent);
   --orca-ring: var(--vscode-focusBorder);
   --orca-destructive: var(--vscode-errorForeground);
   --orca-font-sans: var(--vscode-font-family);
@@ -23,6 +23,13 @@
 
 html[data-surface='editor'] {
   --orca-background: var(--vscode-editor-background);
+}
+
+/* Dark high contrast draws buttons black on black with a border, so the button colour cannot mark
+   selected rows, the cursor or the main button; its focus colour can. */
+:root:has(body.vscode-high-contrast:not(.vscode-high-contrast-light)) {
+  --orca-primary: var(--vscode-focusBorder);
+  --orca-primary-foreground: var(--vscode-editor-background);
 }
 
 /* VS Code pads every webview's body; the plugin's pages fill theirs edge to edge. */
