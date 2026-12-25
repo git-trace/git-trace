@@ -6,6 +6,7 @@ import { copyFile, mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { swapOrcaFiles } from './build.swaps.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const pluginSrc = path.resolve(here, '../plugin/src')
@@ -20,24 +21,6 @@ const PAGES = {
   blame: 'modules/blame/ui/blame-main.ts',
 }
 const STYLES = ['main', 'merge', 'diff', 'blame']
-
-/** Plugin files that only make sense in Orca: its CLI that reveals the panel, the host's name and
- *  how text is written with AI (VS Code can ask Copilot). */
-const SWAPS = {
-  'core/worker/reveal-panel.ts': 'src/host/reveal-panel.ts',
-  'core/shared/host-name.ts': 'src/host/host-name.ts',
-  'core/worker/ai-text.ts': 'src/host/ai-text.ts',
-}
-
-const swapOrcaFiles = {
-  name: 'swap-orca-files',
-  setup: (b) =>
-    b.onResolve({ filter: /(reveal-panel|host-name|ai-text)\.ts$/ }, (args) => {
-      const asked = path.resolve(args.resolveDir, args.path)
-      const swap = SWAPS[path.relative(pluginSrc, asked).split(path.sep).join('/')]
-      return swap ? { path: path.join(here, swap) } : undefined
-    }),
-}
 
 const common = {
   bundle: true,

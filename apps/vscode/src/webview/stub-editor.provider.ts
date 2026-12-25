@@ -3,6 +3,7 @@
 import * as vscode from 'vscode'
 import { STUB_EDITORS } from '@/constants/extension.constants.ts'
 import type { PanelBridge } from '@/host/panel-bridge.ts'
+import { registerMergeEditor } from './merge-editor.provider.ts'
 import { showPage } from './webview-page.ts'
 
 export const registerStubEditors = (
@@ -10,16 +11,18 @@ export const registerStubEditors = (
   bridge: PanelBridge,
 ): vscode.Disposable[] =>
   STUB_EDITORS.map(({ viewType, page }) =>
-    vscode.window.registerCustomEditorProvider(
-      viewType,
-      {
-        resolveCustomTextEditor: async (document, panel) => {
-          const link = bridge.attach(panel.webview, 'editor', page, () => document.getText())
-          panel.onDidDispose(() => link.dispose())
-          await showPage(context, panel.webview, page, 'editor')
-        },
-      },
-      // The merge editor holds unsaved decisions: keep the page when its tab is in the background.
-      { webviewOptions: { retainContextWhenHidden: true } },
-    ),
+    page === 'merge'
+      ? registerMergeEditor(context, bridge, viewType)
+      : vscode.window.registerCustomEditorProvider(
+          viewType,
+          {
+            resolveCustomTextEditor: async (document, panel) => {
+              const link = bridge.attach(panel.webview, 'editor', page, () => document.getText())
+              panel.onDidDispose(() => link.dispose())
+              await showPage(context, panel.webview, page, 'editor')
+            },
+          },
+          // Keep the page, its scroll and its selection when its tab is in the background.
+          { webviewOptions: { retainContextWhenHidden: true } },
+        ),
   )

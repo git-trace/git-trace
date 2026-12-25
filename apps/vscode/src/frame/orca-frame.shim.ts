@@ -1,11 +1,18 @@
 // Runs in every Git Trace webview before the plugin's script: rebuilds Orca's `window.orca` frame
 // API (requests, events, storage, settings, the tab's document) on VS Code's message channel, and
 // keeps the `light`/`dark` class Orca puts on <html> in step with VS Code's theme.
-import type { EventScope, FrameCall, HostError, HostMessage } from '@/shared/bridge.types.ts'
+import type {
+  EventScope,
+  FrameCall,
+  FrameMessage,
+  HostError,
+  HostMessage,
+} from '@/shared/bridge.types.ts'
+import { watchLeaveGuard } from './leave-guard.ts'
 
 type Handler = (payload: unknown) => unknown
 
-declare const acquireVsCodeApi: () => { postMessage(message: unknown): void }
+declare const acquireVsCodeApi: () => { postMessage(message: FrameMessage): void }
 
 const channel = acquireVsCodeApi()
 const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
@@ -14,6 +21,10 @@ const listeners: Record<EventScope, Map<string, Set<Handler>>> = {
   frame: new Map(),
 }
 let lastId = 0
+
+const leaveGuard = watchLeaveGuard(window, (unsaved) =>
+  channel.postMessage({ t: 'unsaved', unsaved }),
+)
 
 const call = (request: FrameCall): Promise<unknown> =>
   new Promise((resolve, reject) => {
@@ -47,6 +58,8 @@ window.addEventListener('message', ({ data }: MessageEvent<HostMessage>) => {
   const pending = waiting.get(data.id)
   if (!pending) return
   waiting.delete(data.id)
+  // A saved merge has nothing left to lose; the page knows once it has handled the reply.
+  leaveGuard.check()
   if (data.ok) pending.resolve(data.value)
   else pending.reject(toError(data.error))
 })

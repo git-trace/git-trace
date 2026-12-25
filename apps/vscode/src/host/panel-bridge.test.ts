@@ -1,7 +1,7 @@
 // The bridge between webviews and the worker's handlers: replies, errors, timeouts and posts.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { FrameMessage, HostMessage } from '@/shared/bridge.types.ts'
+import type { FrameCall, FrameMessage, HostMessage } from '@/shared/bridge.types.ts'
 import { createPanelBridge } from './panel-bridge.ts'
 
 const fakeWebview = () => {
@@ -16,7 +16,7 @@ const fakeWebview = () => {
         return { dispose: () => void (listener = null) }
       },
     },
-    call: async (id: number, call: FrameMessage['call']) => {
+    call: async (id: number, call: FrameCall) => {
       await listener?.({ t: 'call', id, call })
     },
   }

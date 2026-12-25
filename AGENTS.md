@@ -180,10 +180,11 @@ The plugin's worker, panel and editor pages run in VS Code unchanged; `apps/vsco
 | The panel, the editor tabs                | `webview/panel-view.provider.ts` (activity bar view), `webview/stub-editor.provider.ts` |
 | `--orca-*` theme variables, `light` class | `frame/theme-bridge.css` maps them to `--vscode-*`; the shim sets the class             |
 
-- `build.mjs` (esbuild) bundles the extension host (CJS) and one ESM bundle per page into `apps/vscode/dist`, and swaps three plugin files: `core/worker/reveal-panel.ts` (Orca's CLI), `core/shared/host-name.ts` (`HOST_NAME`) and `core/worker/ai-text.ts` (Copilot through `vscode.lm` before the agent CLI).
+- `build.mjs` (esbuild) bundles the extension host (CJS) and one ESM bundle per page into `apps/vscode/dist`, and swaps three plugin files (`build.swaps.mjs`): `core/worker/reveal-panel.ts` (Orca's CLI), `core/shared/host-name.ts` (`HOST_NAME`) and `core/worker/ai-text.ts` (Copilot through `vscode.lm` before the agent CLI).
 - Keep the plugin host-neutral: user-facing text names the host with `HOST_NAME`, never "Orca"; a new `host.call` method needs a case in `host-calls.ts`; a new page needs an entry in `PAGES` of `build.mjs`; a new `--orca-*` variable needs a line in `theme-bridge.css`.
 - Commands, settings and editor tabs of `orca-plugin.json` are mirrored in `apps/vscode/package.json` (`gitTrace.<key>` settings); `contributes-sync.test.ts` fails when they drift.
-- `apps/vscode` is bundled, so it imports with aliases: `@/` for its own `src`, `@plugin/` for `apps/plugin/src`. Tests run with `node --test` and import only `./` values (pure modules, no `vscode`).
+- `apps/vscode` is bundled, so it imports with aliases: `@/` for its own `src`, `@plugin/` for `apps/plugin/src`. Tests run with `node --test` and import only `./` values (pure modules, no `vscode`); code that needs `vscode` is loaded through `src/host-bundle.testkit.ts`, which bundles it onto a stand-in.
+- VS Code never fires `beforeunload` in a webview: the shim asks the page's own guard instead, and the merge tab (`webview/merge-editor.provider.ts`) counts as unsaved while that guard would stop it closing.
 - Commands: `pnpm --filter git-trace build | test | typecheck | package`. Try it with `code --extensionDevelopmentPath="$PWD/apps/vscode" <repo>`; add `--user-data-dir` and `--extensions-dir` in a scratch folder to keep your own profile out of it.
 
 ## Commits
