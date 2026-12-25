@@ -75,6 +75,16 @@ export const renderTree = (): void => {
 
 // Loading ----------------------------------------------------------------------------------------
 
+/**
+ * Draws the branches wherever they are listed: the picker above the log, the tree and the chip. With
+ * none read yet, as after a move to another repository, those of the previous one are gone.
+ */
+export const drawBranches = (): void => {
+  fillBranchPicker()
+  renderTree()
+  renderBranchHeader()
+}
+
 export const loadBranches = async (): Promise<void> => {
   const requestedFor = state.repo
   const fresh = await git('git.branches')
@@ -86,11 +96,9 @@ export const loadBranches = async (): Promise<void> => {
   if (signature === state.sig.branches) return
   state.sig.branches = signature
 
-  fillBranchPicker()
   const keepScroll = treeEl().scrollTop
-  renderTree()
+  drawBranches()
   treeEl().scrollTop = keepScroll
-  renderBranchHeader()
 }
 
 // Interaction ------------------------------------------------------------------------------------

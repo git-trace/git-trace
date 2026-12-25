@@ -16,14 +16,18 @@ export const rowAt = (index: string | undefined): ChangeRow | null => drawn[Numb
 export const findRowByKey = (key: string): ChangeRow | null =>
   drawn.find((row) => rowKey(row) === key) ?? null
 
+/** Nothing is said about a working tree that was not read yet: it may well have changes. */
+const emptyListHtml = (): string =>
+  state.status
+    ? emptyNotice('Working tree clean', 'Edits to tracked files and new files show up here.')
+    : ''
+
 export const renderChanges = (): void => {
   const view = buildSections(changeGroups(), state.changeSel)
   drawn = view.rows
   const host = listEl()
   const scrollTop = host.scrollTop
-  const body =
-    view.html ||
-    emptyNotice('Working tree clean', 'Edits to tracked files and new files show up here.')
+  const body = view.html || emptyListHtml()
   host.innerHTML = body + stashSectionHtml(view.rows.length > 0)
   host.scrollTop = scrollTop
   paintCommitButtons()

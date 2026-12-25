@@ -27,7 +27,10 @@ const BRANCHES_DELAY_MS = 400
 let loadSeq = 0
 let branchesTimer = 0
 
+/** Empties the pane. A commit still being read is not shown when it arrives. */
 export const resetDetails = (): void => {
+  loadSeq += 1
+  clearTimeout(branchesTimer)
   Object.assign(state, { selected: null, details: null })
   detailsPane().innerHTML = EMPTY_DETAILS_HTML
   $('#logView').classList.add('is-no-details')

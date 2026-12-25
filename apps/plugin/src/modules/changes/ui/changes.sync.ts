@@ -50,6 +50,18 @@ const syncOpenDiff = (): void => {
   )
 }
 
+const paintCount = (files: number): void => {
+  $('#changesCount').textContent = files > 0 ? String(files) : ''
+}
+
+/** Empties the tab for another repository, whose status is not known yet. */
+export const resetChanges = (): void => {
+  paintCount(0)
+  renderBanner()
+  renderChanges()
+  clearChangesDiff()
+}
+
 /** Reads the status and brings everything that shows it up to date. */
 export const loadStatus = async (): Promise<void> => {
   const askedFor = state.repo
@@ -62,7 +74,7 @@ export const loadStatus = async (): Promise<void> => {
   state.sig.status = signature
 
   if (panelBehindRepo(state.branches, fresh)) setTimeout(() => void refreshAll(), CATCH_UP_DELAY_MS)
-  $('#changesCount').textContent = fresh.files.length > 0 ? String(fresh.files.length) : ''
+  paintCount(fresh.files.length)
 
   const conflicts = fresh.files.filter((f) => f.kind === 'conflict').length
   const conflictsBefore = swapConflictCount(conflicts)
