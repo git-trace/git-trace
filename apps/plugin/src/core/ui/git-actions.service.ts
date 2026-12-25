@@ -10,7 +10,6 @@ type ActOptions = {
   success?: string
   quiet?: boolean
   timeoutMs?: number
-  /** False when a next step refreshes. A failure always does: that step will not come. */
   refresh?: boolean
   /** The repository to act on, for a step that follows something the panel may have moved on from. */
   repo?: string | null
@@ -62,15 +61,13 @@ export const act = async <O extends GitActionOp>(
   setActing(true)
   state.lastOp = op
   const action = { op, ...args, repo: o.repo ?? state.repo }
-  let done = false
   try {
     const reply = await git('git.action', action as never, o.timeoutMs ?? ACT_TIMEOUT_MS)
-    done = true
     if (!o.quiet) toast(o.success ?? `${opLabel(op)} done`, lastLines(reply.output))
     return true
   } finally {
     setActing(false)
-    if (!done || o.refresh !== false) void refreshAll()
+    if (o.refresh !== false) void refreshAll()
   }
 }
 
