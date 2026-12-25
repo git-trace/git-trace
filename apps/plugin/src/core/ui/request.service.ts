@@ -51,6 +51,3 @@ export const request = async <K extends keyof PluginRequests>(
 
 /** A readable message from anything a request rejects with. */
 export const errorText = (err: unknown): string => String((err as Error)?.message ?? err)
-
-/** The stable code a worker handler threw with, if any. */
-export const errorCode = (err: unknown): string => String((err as { code?: string })?.code ?? '')

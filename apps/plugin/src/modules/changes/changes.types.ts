@@ -31,4 +31,4 @@ export type ChangesAction =
   | { op: 'continue' | 'skip'; what: Operation }
   | { op: 'stage' | 'unstage'; paths: string[] }
   | { op: 'discard'; paths?: string[]; untracked?: string[] }
-  | { op: 'commit'; message: string; amend?: boolean; all?: boolean; push?: boolean }
+  | { op: 'commit'; message: string; amend?: boolean; all?: boolean }

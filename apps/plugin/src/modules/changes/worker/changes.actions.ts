@@ -4,7 +4,6 @@ import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { ChangesAction } from '#src/modules/changes/changes.types.ts'
 import { OPERATIONS, assertPaths } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
-import { push } from '../../branches/worker/branches.push.ts'
 import { cleanMessage, commitArgv } from './commit.args.ts'
 
 // Operations that can be resumed with --continue or --skip (a merge is finished by committing).
@@ -41,29 +40,16 @@ const discard = async (repo: string, trackedIn: unknown, untrackedIn: unknown): 
   return ''
 }
 
-/** Pushes after a commit; a push failure is reported as such because the commit already exists. */
-const pushAfterCommit = async (repo: string): Promise<void> => {
-  try {
-    await push(repo)
-  } catch (err) {
-    // Saying "commit failed" here would make the user commit the same change again.
-    const reason = (err as Error)?.message ?? err
-    throw new GitError(`Committed, but the push failed: ${reason}`, { code: 'push_failed' })
-  }
-}
-
 const commit = async (
   repo: string,
   req: Extract<ChangesAction, { op: 'commit' }>,
 ): Promise<string> => {
   const text = cleanMessage(req.message)
   if (text === '' && !req.amend) throw new GitError('Enter a commit message')
-  const output = await runGit(repo, commitArgv(req, text !== ''), {
+  return runGit(repo, commitArgv(req, text !== ''), {
     ...WITH_HOOKS,
     ...(text ? { input: text } : {}),
   })
-  if (req.push) await pushAfterCommit(repo)
-  return output
 }
 
 const checkOperation = (what: unknown, allowed: readonly string[], verb: string): string => {

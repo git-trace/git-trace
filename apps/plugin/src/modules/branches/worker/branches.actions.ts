@@ -3,16 +3,16 @@
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
 import { assertRefName, assertRev } from '../../../core/worker/git-guards.ts'
-import { GitError, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
+import { GitError, NETWORK, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
 import { splitRemoteName } from './branches.parse.ts'
 import { remoteNames } from './branches.read.ts'
 import { push } from './branches.push.ts'
-import { NETWORK, pullArgs, pullSource, trackedUpstream } from './branches.sync.ts'
+import { pullArgs, pullSource, trackedUpstream } from './branches.sync.ts'
 
 /** Runs git with the arguments given as plain parameters. */
 const git = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args)
 
-/** Same, for commands that reach the network and get the longer timeout. */
+/** Same, for commands that reach a remote and get the longer timeout. */
 const gitOnline = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args, NETWORK)
 
 /** True when a local branch called `name` exists. */

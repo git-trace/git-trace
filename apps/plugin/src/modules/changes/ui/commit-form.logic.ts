@@ -55,13 +55,4 @@ export const planCommit = (form: {
 }
 
 /** The toast shown when the commit goes through. */
-export const successCaption = (push: boolean, amend: boolean): string => {
-  if (push) return 'Committed and pushed'
-  return amend ? 'Commit amended' : 'Committed'
-}
-
-const PUSH_FAILURE_PREFIX = /^Committed, but the push failed/
-
-/** True when the error says the commit was made and only the push after it was rejected. */
-export const isPushRejection = (code: string, text: string): boolean =>
-  code === 'push_failed' || PUSH_FAILURE_PREFIX.test(text)
+export const successCaption = (amend: boolean): string => (amend ? 'Commit amended' : 'Committed')

@@ -3,9 +3,8 @@
 // a remote branch of another name never lands there by accident: the person, or their config, decides.
 import type { PushPlan, PushTarget } from '#src/modules/branches/branches.types.ts'
 import { assertRefName } from '../../../core/worker/git-guards.ts'
-import { GitError, runGit } from '../../../core/worker/git-runner.ts'
+import { GitError, NETWORK, runGit } from '../../../core/worker/git-runner.ts'
 import { explainOldGit, forceFlags } from './branches.force.ts'
-import { NETWORK } from './branches.sync.ts'
 import {
   type Destination,
   HEADS,

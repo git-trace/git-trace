@@ -1,11 +1,13 @@
-// Commands that make commits run the project's hooks, which may lint or test for a minute or more.
-// The clock that gives up on a command runs faster here, so nobody waits for real minutes.
+// How long the worker lets a git write run. Commands that make commits run the project's hooks, which
+// may lint or test for a minute or more; fetch, pull and push depend on the network. All of them must end
+// before the panel stops waiting. The clock runs faster here, so nobody waits for real minutes.
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
 import type { GitAction } from '#src/core/shared/action.types.ts'
+import { withRemote } from '../../modules/branches/worker/remote-sandbox.testkit.ts'
 import { runAction } from './action-dispatch.ts'
 
 const SPEED = 40
@@ -79,7 +81,7 @@ test('a commit whose hook takes 80 seconds is not given up on', async () => {
     writeFileSync(path.join(hooks, 'pre-commit'), `#!/bin/sh\nsleep ${80 / SPEED}\n`)
     chmodSync(path.join(hooks, 'pre-commit'), 0o755)
     await withFastClock(() =>
-      run(repo, { op: 'commit', message: 'slow hook', amend: false, all: false, push: false }),
+      run(repo, { op: 'commit', message: 'slow hook', amend: false, all: false }),
     )
     assert.equal(git(repo, 'log', '-1', '--format=%s').trim(), 'slow hook')
   } finally {
@@ -87,10 +89,14 @@ test('a commit whose hook takes 80 seconds is not given up on', async () => {
   }
 })
 
+/** The commands that get much less time than the panel waits, or more. */
+const outOfRange = (waits: Record<string, number>): [string, number][] =>
+  Object.entries(waits).filter(([, ms]) => ms < 100_000 || ms >= PANEL_WAIT_MS)
+
 const topicTip = (repo: string): string => git(repo, 'rev-parse', 'topic').trim()
 
 const WRITES: [string, () => string, (repo: string) => GitAction][] = [
-  ['commit', staged, () => ({ op: 'commit', message: 'x', amend: false, all: false, push: false })],
+  ['commit', staged, () => ({ op: 'commit', message: 'x', amend: false, all: false })],
   ['commit of a merge', () => stopped('merge', 'topic'), () => ({ op: 'commitMerge' })],
   [
     'continue',
@@ -114,6 +120,22 @@ test('every command that makes commits gets nearly as long as the panel waits', 
       rmSync(repo, { recursive: true, force: true })
     }
   }
-  const wrong = Object.entries(waits).filter(([, ms]) => ms < 100_000 || ms >= PANEL_WAIT_MS)
-  assert.deepEqual(wrong, [])
+  assert.deepEqual(outOfRange(waits), [])
+})
+
+test('fetch, pull and push end before the panel stops waiting, so git says how they went', async () => {
+  const waits: Record<string, number> = {}
+  await withRemote(async ({ repo }) => {
+    git(repo, 'branch', 'other', '--track', 'origin/main')
+    git(repo, 'push', '-q', 'origin', 'main:refs/heads/old')
+    const actions: GitAction[] = [
+      { op: 'fetch' },
+      { op: 'pull' },
+      { op: 'push' },
+      { op: 'updateBranch', branch: 'other' },
+      { op: 'deleteBranch', name: 'origin/old', remote: true },
+    ]
+    for (const action of actions) waits[action.op] = await withFastClock(() => run(repo, action))
+  })
+  assert.deepEqual(outOfRange(waits), [])
 })
