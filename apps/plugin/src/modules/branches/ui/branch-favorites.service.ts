@@ -11,7 +11,10 @@ export const isFavorite = (name: string): boolean => {
   return saved ? saved.includes(name) : DEFAULT_PINNED.includes(name)
 }
 
-/** Flips the pin of `name` and saves the list; storage failures only cost persistence. */
+/**
+ * Flips the pin of `name` and saves the list; storage failures only cost persistence. Every window has
+ * a panel of its own on the same storage, so only this repository's list replaces what is there now.
+ */
 export const toggleFavorite = async (name: string): Promise<void> => {
   const key = repoKey()
   // First edit of a repository: start from the defaults that actually exist as local branches.
@@ -21,5 +24,7 @@ export const toggleFavorite = async (name: string): Promise<void> => {
   state.favorites[key] = current.includes(name)
     ? current.filter((entry) => entry !== name)
     : [...current, name]
+  const stored = (await orca.storage.get('favorites').catch(() => null)) as typeof state.favorites
+  state.favorites = { ...state.favorites, ...stored, [key]: state.favorites[key] }
   await orca.storage.set('favorites', state.favorites).catch(() => undefined)
 }
