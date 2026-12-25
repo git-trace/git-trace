@@ -13,7 +13,7 @@ import { LANE_W, LOG_ROW_H, MAX_LANES } from '../../../core/ui/ui.constants.ts'
 import { createVirtualList, type VirtualList } from '../../../core/ui/virtual-list.ts'
 import { git, state } from '../../../shell/panel.store.ts'
 import { loadDetails, resetDetails } from './details.view.ts'
-import { createGraph } from './graph-layout.ts'
+import { createDots, createGraph } from './graph-layout.ts'
 import { bindLogFilters, fillBranchPicker, logQuery, setSearch } from './log-filters.view.ts'
 import { showCommitMenu } from './log-menu.ts'
 import { LOADING_ROW, logRowHtml } from './log-render.ts'
@@ -58,13 +58,17 @@ const paintRow = (index: number): string => {
   })
 }
 
+/** True when the filters leave out commits. A branch does not: its log has every ancestor. */
+const hidesCommits = ({ text, author, since }: Filters): boolean => Boolean(text || author || since)
+
 /**
  * Lays out `commits` below the rows already held (or from the top after `restart`), widens the graph
  * column to the widest lane seen and tells the list how many rows it now has.
  */
 const appendCommits = (commits: Commit[], restart: boolean): void => {
   if (restart) {
-    Object.assign(state, { graph: createGraph(), commits: [], rows: [] })
+    const graph = hidesCommits(state.filters) ? createDots() : createGraph()
+    Object.assign(state, { graph, commits: [], rows: [] })
     widestLane = 1
   }
   const laidOut = state.graph.add(commits)
@@ -83,8 +87,7 @@ const setNotice = (html: string | null): void => {
 }
 
 const noticeForNoCommits = (): string => {
-  const { text, author, since, ref } = state.filters
-  const filtered = Boolean(text || author || since) || ref !== 'all'
+  const filtered = hidesCommits(state.filters) || state.filters.ref !== 'all'
   return filtered
     ? emptyNotice(
         'No matching commits',
