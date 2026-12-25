@@ -1,5 +1,5 @@
 // The commit box above the changes list (the host's toasts take the bottom corner): message, the AI
-// writer, amend checkbox, Commit and Commit and push.
+// writer, amend checkbox, Commit and Commit and push. Each repository has its own unfinished message.
 import { $ } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import { act } from '../../../core/ui/git-actions.service.ts'
@@ -17,6 +17,11 @@ import {
 
 /** The worker gives an agent 90 seconds; the request waits a little longer than that. */
 const AI_TIMEOUT_MS = 110_000
+
+/** Messages not committed yet of the repositories not on show, by path; kept while the panel lives. */
+const drafts = new Map<string, string>()
+/** The message Amend put in the box: as long as it was not edited, nobody wrote it. */
+let filledIn = ''
 
 const messageField = (): HTMLTextAreaElement => $('#commitMessage')
 const amendToggle = (): HTMLInputElement => $('#amend')
@@ -41,6 +46,23 @@ export const paintCommitButtons = (): void => {
   $('#commitPushBtn').textContent = view.pushLabel
 }
 
+/**
+ * Puts away the message of the repository the panel leaves and brings back the one of the repository
+ * it shows. Amend is always off after that: what it would change is another commit now.
+ */
+export const switchCommitBox = (from: string | null, to: string | null): void => {
+  if (from === to) return
+  const field = messageField()
+  const written = !(amendToggle().checked && field.value === filledIn)
+  if (from && written && field.value.trim()) drafts.set(from, field.value)
+  else if (from) drafts.delete(from)
+  filledIn = ''
+  field.value = drafts.get(to ?? '') ?? ''
+  amendToggle().checked = false
+  paintSubjectHint()
+  paintCommitButtons()
+}
+
 const askToCommitAll = async (trackedCount: number): Promise<boolean> => {
   const heading = 'Nothing is staged'
   const files = plural(trackedCount, 'changed tracked file')
@@ -55,9 +77,9 @@ const askToCommitAll = async (trackedCount: number): Promise<boolean> => {
 type CommitRequest = { message: string; amend: boolean; all: boolean; push: boolean }
 
 /** Sends the commit; resolves true when the commit exists (even if the push after it failed). */
-const sendCommit = async (req: CommitRequest): Promise<boolean> => {
+const sendCommit = async (req: CommitRequest, repo: string | null): Promise<boolean> => {
   try {
-    return await act('commit', req, { success: successCaption(req.push, req.amend) })
+    return await act('commit', req, { success: successCaption(req.push, req.amend), repo })
   } catch (err) {
     // The commit is already in the history when only the push failed, so the form is done with.
     const committed = isPushRejection(errorCode(err), errorText(err))
@@ -75,6 +97,7 @@ const resetForm = (): void => {
 }
 
 const submit = async (push: boolean): Promise<void> => {
+  const { repo } = state
   const amend = amendToggle().checked
   const message = messageField().value.trim()
   const { staged, unstaged } = changeGroups()
@@ -92,16 +115,24 @@ const submit = async (push: boolean): Promise<void> => {
   }
   const all = plan === 'confirm-commit-all'
   if (all && !(await askToCommitAll(unstaged.length))) return
-  if (await sendCommit({ message, amend, all, push })) resetForm()
+  if (!(await sendCommit({ message, amend, all, push }, repo))) return
+  // The panel may show another repository by now, whose message has nothing to do with this commit.
+  if (repo === state.repo) resetForm()
+  else if (repo && drafts.get(repo)?.trim() === message) drafts.delete(repo)
 }
 
 /** Ticking amend with an empty box fills in the message of the last commit. */
 const onAmendChange = async (): Promise<void> => {
   const field = messageField()
+  const { repo } = state
   if (amendToggle().checked && !field.value.trim() && state.branches?.head.sha) {
     const last = await git('git.details', { hash: 'HEAD' }).catch(() => null)
+    if (repo !== state.repo) return
     // The user may have typed while the request was out; do not overwrite that.
-    if (last && !field.value.trim()) field.value = last.message
+    if (last && !field.value.trim()) {
+      filledIn = last.message
+      field.value = filledIn
+    }
     paintSubjectHint()
   }
   paintCommitButtons()

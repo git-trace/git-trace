@@ -2,6 +2,7 @@
 import type { RepoContext, WorkspaceEntry } from '#src/modules/workspaces/workspaces.types.ts'
 import { loadBoard, resetBoard } from '../../worktrees/ui/board.view.ts'
 import { clearChangesDiff } from '../../changes/ui/changes.view.ts'
+import { switchCommitBox } from '../../changes/ui/commit-box.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
 import { resetDetails } from '../../log/ui/details.view.ts'
 import { resetLogFilters } from '../../log/ui/log-filters.view.ts'
@@ -33,6 +34,7 @@ const noStashFlags = { stashKept: false, stashConflict: false }
 
 /** Shows another repository (or none): everything tied to the previous one is dropped first. */
 export const setRepo = async (path: string | null): Promise<void> => {
+  const previous = state.repo
   const fresh = {
     repo: path,
     filters: emptyFilters(),
@@ -54,6 +56,7 @@ export const setRepo = async (path: string | null): Promise<void> => {
   cancelDialog()
   closeRebase()
   conflictsDialog.close()
+  switchCommitBox(previous, path)
   resetLogFilters()
   renderSwitcher()
   resetDetails()
