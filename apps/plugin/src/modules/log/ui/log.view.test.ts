@@ -6,7 +6,7 @@ import type { LogPage, LogQuery } from '#src/modules/log/log.types.ts'
 import { LOG_ROW_H } from '../../../core/ui/ui.constants.ts'
 import { installFakePanel } from '../../../core/ui/fake-dom.testkit.ts'
 import { emptyFilters, type Filters, state } from '../../../shell/panel.store.ts'
-import { gotoCommit, initLog, loadLog, refreshLog } from './log.view.ts'
+import { gotoCommit, initLog, loadLog, refreshLog, selectRow } from './log.view.ts'
 
 const PAGE = 100
 
@@ -204,15 +204,60 @@ test('a refresh that takes over from a filter change shows the list as the filte
   assert.equal(panel.find('#rows').scrollTop, 0)
 })
 
-test('going to a commit never selects one of the list that is being replaced', async () => {
+/** Goes to a commit that is not loaded, and a refresh starts before the log has found it. */
+const gotoCrossedByRefresh = async (): Promise<void> => {
   await show()
   hold = true
+  log = [commit(9000)]
   void gotoCommit('c9000')
-  void refreshLog()
+  void refreshLog().catch(() => undefined)
   await panel.settle()
+}
+
+test('a commit is selected also when a refresh starts while it is looked up', async () => {
+  await gotoCrossedByRefresh()
+  // Not a row of the list that is still on show: that one is about to be replaced.
   waiting[0].answer()
   await panel.settle()
   assert.equal(state.selected, null)
+  waiting[1].answer()
+  await panel.settle()
+  assert.deepEqual(state.commits, log)
+  assert.equal(state.selected, 'c9000')
+  assert.deepEqual(panel.requests.filter((r) => r.name === 'git.details').at(-1)?.input, {
+    repo: '/work/app',
+    hash: 'c9000',
+  })
+})
+
+test('a commit that was looked up in vain is selected when a later refresh finds it', async () => {
+  await gotoCrossedByRefresh()
+  for (const read of waiting) read.fail('the worker is busy')
+  await panel.settle()
+  assert.equal(state.selected, null)
+  hold = false
+  await refreshLog()
+  assert.equal(state.selected, 'c9000')
+})
+
+test('a commit nobody waits for any more is not selected', async () => {
+  await gotoCrossedByRefresh()
+  // The person picks a filter instead; its log has nothing to do with that commit.
+  hold = false
+  log = null
+  state.filters = { ...emptyFilters(), author: 'Dev' }
+  await loadLog()
+  assert.equal(state.selected, null)
+  // Nor when the same search is made by hand later on.
+  state.filters = { ...emptyFilters(), text: 'c9000' }
+  await loadLog()
+  assert.equal(state.selected, null)
+  // A refresh after the commit was opened leaves another selection alone.
+  await gotoCommit('c9000')
+  assert.equal(state.selected, 'c0')
+  selectRow(3)
+  await refreshLog()
+  assert.equal(state.selected, 'c3')
 })
 
 const history = (from: number, to: number): Commit[] =>

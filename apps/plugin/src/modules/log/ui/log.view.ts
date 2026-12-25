@@ -29,6 +29,8 @@ let rowList: VirtualList
 let widestLane = 1
 // The question the rows on show answer: which repository, which filters. Null while there is no answer.
 let shownQuery: string | null = null
+// The search for a commit to go to, until its answer is on show: a refresh may be the one to bring it.
+let goingTo: string | null = null
 
 const wantedQuery = (): string => JSON.stringify([state.repo, logQuery(state.filters)])
 
@@ -161,22 +163,21 @@ const clearRows = (): void => {
 
 /**
  * Reads the log from the top, for a new repository or a changed filter. The selected commit stays
- * selected when it is still in the new list. A newer request makes an older answer void; false when
- * that happened to this one, or when the log could not be read.
+ * selected when it is still in the new list. A newer request makes an older answer void.
  */
-export const loadLog = async (keepSelection = true): Promise<boolean> => {
+export const loadLog = async (keepSelection = true): Promise<void> => {
   const { isCurrent, end } = startReading()
   const answer = await readCommits([], state.pageSize, isCurrent).then(
     (page) => ({ page }),
     (failure: unknown) => ({ failure }),
   )
   end()
-  if (!isCurrent()) return false
+  if (!isCurrent()) return
 
   if ('failure' in answer) {
     clearRows()
     setNotice(esc(errorText(answer.failure)))
-    return false
+    return
   }
   const { page } = answer
   shownQuery = wantedQuery()
@@ -185,13 +186,13 @@ export const loadLog = async (keepSelection = true): Promise<boolean> => {
   $('#rows').scrollTop = 0
   setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
 
+  const found = goingTo === shownQuery && page.commits.length > 0
+  goingTo = null
+  if (found) return selectRow(0)
   const kept = keepSelection ? indexOfHash(state.selected) : -1
-  if (kept < 0) resetDetails()
-  else {
-    rowList.scrollTo(kept, 'center')
-    if (state.details?.hash !== state.selected) void loadDetails(state.selected as string)
-  }
-  return true
+  if (kept < 0) return resetDetails()
+  rowList.scrollTo(kept, 'center')
+  if (state.details?.hash !== state.selected) void loadDetails(state.selected as string)
 }
 
 /** Empties the log for another repository. Whatever is still being read is for the one before. */
@@ -256,7 +257,7 @@ const redrawIfChanged = async (isCurrent: () => boolean): Promise<void> => {
  * list, or say why there is none, because the rows on show belong to the filters before.
  */
 export const refreshLog = async (): Promise<void> => {
-  if (shownQuery !== wantedQuery()) return void (await loadLog())
+  if (shownQuery !== wantedQuery()) return loadLog()
   const { isCurrent, end } = startReading()
   try {
     await redrawIfChanged(isCurrent)
@@ -287,8 +288,8 @@ export const gotoCommit = async (hash: string): Promise<void> => {
   const loaded = indexOfHash(hash)
   if (loaded >= 0) return selectRow(loaded)
   setSearch(hash, 'message')
-  const shown = await loadLog(false)
-  if (shown) selectRow(0)
+  goingTo = wantedQuery()
+  await loadLog(false)
 }
 
 export const setRefFilter = (ref: string): void => {
