@@ -52,6 +52,22 @@ export const registerMergeEditor = (
   )
   void drafts.sweep()
 
+  const warnUnreadable = (document: MergeDocument, err: unknown): void =>
+    void vscode.window.showWarningMessage(
+      `A merge draft of ${fileOf(document.text)} could not be read, so the tab opened without it. The draft was left as it is: ${String((err as Error)?.message ?? err)}`,
+    )
+
+  /** The unsaved work of a window that was closed. */
+  const restore = async (document: MergeDocument, backupId: string): Promise<void> => {
+    try {
+      const draft = await readDraftFile(vscode.Uri.parse(backupId).fsPath)
+      if (draft !== null) stampOf(draft)
+      document.draft = draft
+    } catch (err) {
+      warnUnreadable(document, err)
+    }
+  }
+
   const forget = (document: MergeDocument): Promise<void> => {
     const { stored } = document
     document.stored = null
@@ -91,7 +107,8 @@ export const registerMergeEditor = (
       document.stored = null
       if (unsaved) void vscode.workspace.save(document.uri)
     }
-    const { own, aside } = await drafts.find(document.text, stamp)
+    const { own, aside, failure } = await drafts.find(document.text, stamp)
+    if (failure !== null) warnUnreadable(document, failure)
     if (document.draft === null) {
       document.stored = own
       document.draft = own?.draft ?? null
@@ -112,11 +129,10 @@ export const registerMergeEditor = (
     onDidChangeCustomDocument: changed.event,
     openCustomDocument: async (uri, { backupId }) => {
       const text = (await vscode.workspace.openTextDocument(uri)).getText()
-      const backup = backupId ? await readDraftFile(vscode.Uri.parse(backupId).fsPath) : null
       const document: MergeDocument = {
         uri,
         text,
-        draft: backup,
+        draft: null,
         stored: null,
         aside: null,
         forgetting: Promise.resolve(),
@@ -124,6 +140,7 @@ export const registerMergeEditor = (
         reloading: false,
         dispose: () => remind(document),
       }
+      if (backupId) await restore(document, backupId)
       return document
     },
     resolveCustomEditor: async (document, panel) => {

@@ -1,7 +1,7 @@
 // Git Trace's editor tabs as VS Code sees them: a merge tab with work in it counts as unsaved, and
 // saving it keeps the work as a draft that the tab finds again.
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -34,6 +34,7 @@ const startVscode = async (t: TestContext) => {
   const providers = new Map<string, Provider>()
   const saves: unknown[] = []
   const notes: string[] = []
+  const warnings: string[] = []
   const tabs: Tab[] = []
   const fake = {
     EventEmitter: FakeEmitter,
@@ -47,6 +48,7 @@ const startVscode = async (t: TestContext) => {
         providers.set(type, provider)
         return { dispose: () => undefined }
       },
+      showWarningMessage: async (text: string) => void warnings.push(text),
       showInformationMessage: async (text: string) => void notes.push(text),
     },
     workspace: {
@@ -112,7 +114,7 @@ const startVscode = async (t: TestContext) => {
     }
   }
   const kept = () => readdir(path.join(storage, 'merge-drafts')).catch(() => [])
-  return { provider, changes, saves, notes, storage, open, kept }
+  return { provider, changes, saves, notes, warnings, storage, open, kept }
 }
 
 test('saving a merge tab keeps its work, and the tab opened again has it', async (t) => {
@@ -163,6 +165,34 @@ test('a page that VS Code loads again goes on with work that was not saved', asy
   await tab.load()
   tab.tell(work(1))
   assert.equal(await tab.load(), work(1))
+})
+
+test('a draft that cannot be read is left alone, and the tab opens with a warning', async (t) => {
+  const { provider, warnings, storage, open, kept } = await startVscode(t)
+  const first = await open()
+  await first.load()
+  first.tell(work(1))
+  await provider.saveCustomDocument(first.document, token)
+  const file = path.join(storage, 'merge-drafts', (await kept())[0])
+  await writeFile(file, 'half a dra')
+
+  const tab = await open()
+  assert.equal(await tab.load(), null)
+  assert.match(warnings.join(), /f\.txt could not be read/)
+  tab.tell(work(2))
+  await provider.saveCustomDocument(tab.document, token)
+  assert.equal(await readFile(file, 'utf8'), 'half a dra')
+  assert.equal(await (await open()).load(), work(2))
+})
+
+test('storage or a backup that cannot be read does not keep the tab from opening', async (t) => {
+  const { warnings, storage, open } = await startVscode(t)
+  await writeFile(path.join(storage, 'merge-drafts'), 'not a folder')
+  await mkdir(path.join(storage, 'backup'))
+  const tab = await open(path.join(storage, 'backup'))
+  assert.equal(warnings.length, 1)
+  assert.equal(await tab.load(), null)
+  assert.equal(warnings.length, 2)
 })
 
 test('a rebase that stops again leaves the draft of the step before alone', async (t) => {
