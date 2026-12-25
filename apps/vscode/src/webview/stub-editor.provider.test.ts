@@ -36,6 +36,8 @@ const startVscode = async (t: TestContext) => {
   const notes: string[] = []
   const warnings: string[] = []
   const tabs: Tab[] = []
+  /** The conflict f.txt has now; undefined: git cannot tell. */
+  const repo = { stamp: '1' as string | null | undefined }
   const fake = {
     EventEmitter: FakeEmitter,
     Disposable: { from: () => ({ dispose: () => undefined }) },
@@ -69,6 +71,11 @@ const startVscode = async (t: TestContext) => {
       attach: (_channel: object, _surface: string, _id: string, tab: Tab) => {
         tabs.push(tab)
         return { dispose: () => undefined }
+      },
+      request: async (name: string, input: unknown) => {
+        assert.deepEqual([name, input], ['git.conflictStamp', { repo: '/r', path: 'f.txt' }])
+        if (repo.stamp === undefined) throw new Error('git failed')
+        return repo
       },
     },
   )
@@ -107,14 +114,15 @@ const startVscode = async (t: TestContext) => {
       /** The page shows a conflict: it asks for the draft to go on with. */
       load: async (stamp: string | null = '1') => (await drafts.find(stamp)).own,
       drafts,
-      close: () => {
+      close: async () => {
         closed.fire()
         document.dispose()
+        await pause(0)
       },
     }
   }
   const kept = () => readdir(path.join(storage, 'merge-drafts')).catch(() => [])
-  return { provider, changes, saves, notes, warnings, storage, open, kept }
+  return { provider, repo, changes, saves, notes, warnings, storage, open, kept }
 }
 
 test('saving a merge tab keeps its work, and the tab opened again has it', async (t) => {
@@ -129,7 +137,7 @@ test('saving a merge tab keeps its work, and the tab opened again has it', async
     ['draft.saved'],
   )
   assert.equal((await kept()).length, 1)
-  tab.close()
+  await tab.close()
   assert.match(notes.join(), /f\.txt is not resolved yet/)
   assert.equal(await (await open()).load(), work(1))
 })
@@ -141,7 +149,7 @@ test('work told while a draft is being written is saved too', async (t) => {
   const saving = provider.saveCustomDocument(tab.document, token)
   tab.tell(work(2))
   await saving
-  tab.close()
+  await tab.close()
   assert.equal(await (await open()).load(), work(2))
 })
 
@@ -155,7 +163,7 @@ test('the draft goes once the merge is applied or discarded, in a tab that is cl
   for (let i = 0; i < 100 && (await kept()).length; i++) await pause(10)
   assert.deepEqual(await kept(), [])
   await provider.saveCustomDocument(tab.document, token)
-  tab.close()
+  await tab.close()
   assert.deepEqual([notes, await kept()], [[], []])
 })
 
@@ -195,13 +203,30 @@ test('storage or a backup that cannot be read does not keep the tab from opening
   assert.equal(warnings.length, 2)
 })
 
+for (const [now, stamp, note] of [
+  ['resolved in a terminal', null, /^f\.txt was resolved or changed/],
+  ['in another conflict', '2', /^f\.txt was resolved or changed/],
+  ['in a repository git cannot read', undefined, /^Your merge of f\.txt is kept as a draft\.$/],
+] as const)
+  test(`closing the tab of a file ${now} does not ask for Apply`, async (t) => {
+    const { provider, repo, notes, open } = await startVscode(t)
+    const tab = await open()
+    await tab.load()
+    tab.tell(work(1))
+    await provider.saveCustomDocument(tab.document, token)
+    repo.stamp = stamp
+    await tab.close()
+    assert.equal(notes.length, 1)
+    assert.match(notes[0], note)
+  })
+
 test('a rebase that stops again leaves the draft of the step before alone', async (t) => {
   const { provider, changes, open, kept } = await startVscode(t)
   const first = await open()
   await first.load('1')
   first.tell(work(1, '1'))
   await provider.saveCustomDocument(first.document, token)
-  first.close()
+  await first.close()
   changes.length = 0
 
   const later = await open()
@@ -210,7 +235,7 @@ test('a rebase that stops again leaves the draft of the step before alone', asyn
   later.tell(work(1, '2'))
   await provider.saveCustomDocument(later.document, token)
   assert.equal((await kept()).length, 2)
-  later.close()
+  await later.close()
   assert.equal(await (await open()).load('1'), work(1, '1'))
   assert.equal(await (await open()).load('2'), work(1, '2'))
 })

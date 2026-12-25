@@ -117,12 +117,19 @@ export const registerMergeEditor = (
     return { own: document.draft, aside: document.aside?.draft ?? null }
   }
 
-  /** A closed tab with a draft looks like a finished merge; the file still has its conflict. */
-  const remind = (document: MergeDocument): void => {
+  /** A closed tab with a draft looks like a finished merge: says what is still to do, if anything. */
+  const remind = async (document: MergeDocument): Promise<void> => {
     if (!document.stored) return
-    void vscode.window.showInformationMessage(
-      `${fileOf(document.text)} is not resolved yet. Your merge is kept as a draft: open the file's merge tab again and press Apply.`,
-    )
+    const { repo, path } = JSON.parse(document.text) as { repo: string; path: string }
+    const now = await bridge.request('git.conflictStamp', { repo, path }).catch(() => null)
+    const stamp = (now as { stamp: string | null } | null)?.stamp
+    const next =
+      stamp === undefined
+        ? `Your merge of ${path} is kept as a draft.`
+        : stamp === stampOf(document.stored.draft)
+          ? `${path} is not resolved yet. Your merge is kept as a draft: open the file's merge tab again and press Apply.`
+          : `${path} was resolved or changed since you merged it. That merge is kept as a draft for 30 days, in case the same conflict comes back.`
+    void vscode.window.showInformationMessage(next)
   }
 
   const provider: vscode.CustomEditorProvider<MergeDocument> = {
@@ -138,7 +145,7 @@ export const registerMergeEditor = (
         forgetting: Promise.resolve(),
         webview: null,
         reloading: false,
-        dispose: () => remind(document),
+        dispose: () => void remind(document),
       }
       if (backupId) await restore(document, backupId)
       return document

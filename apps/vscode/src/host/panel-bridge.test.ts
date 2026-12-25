@@ -129,6 +129,13 @@ test('an editor tab reads its stub; the panel has no document', async () => {
   assert.deepEqual(panel.sent[0], { t: 'reply', id: 6, ok: true, value: null })
 })
 
+test('the extension host can ask the worker too', async () => {
+  const bridge = makeBridge()
+  bridge.handle('git.echo', (input) => ({ input }))
+  assert.deepEqual(await bridge.request('git.echo', 1), { input: 1 })
+  await assert.rejects(bridge.request('git.none', 1), /no request named/)
+})
+
 test('storage and settings answer from the shared services', async () => {
   const bridge = makeBridge()
   const view = fakeWebview()

@@ -53,6 +53,9 @@ type Frame = {
   closed: AbortController
 }
 
+/** Who sends a request; the extension host itself has no webview that closes. */
+type Asker = Pick<Frame, 'id' | 'surface' | 'contributionId'> & Partial<Pick<Frame, 'closed'>>
+
 /** Orca's defaults: a minute unless the panel asks for more, never past two. */
 const DEFAULT_TIMEOUT_MS = 60_000
 const MAX_TIMEOUT_MS = 120_000
@@ -97,7 +100,7 @@ export const createPanelBridge = (services: FrameServices) => {
   const postFrame = (name: string, payload: unknown): void =>
     send({ t: 'event', scope: 'frame', name, payload: payload ?? null })
 
-  const runRequest = async (frame: Frame, name: string, input: unknown, timeoutMs?: number) => {
+  const runRequest = async (frame: Asker, name: string, input: unknown, timeoutMs?: number) => {
     const handler = handlers.get(name)
     if (!handler) throw codedError(`Git Trace has no request named ${name}`, 'not_found')
     const controller = new AbortController()
@@ -109,7 +112,9 @@ export const createPanelBridge = (services: FrameServices) => {
         reject(codedError('The request took too long', 'timeout'))
       }, limit)
     })
-    const signal = AbortSignal.any([controller.signal, frame.closed.signal])
+    const signal = AbortSignal.any(
+      [controller.signal, frame.closed?.signal].filter((s) => s !== undefined),
+    )
     const panel = { id: frame.id, surface: frame.surface, contributionId: frame.contributionId }
     try {
       const work = Promise.resolve(handler(input ?? undefined, { panel, signal }))
@@ -118,6 +123,10 @@ export const createPanelBridge = (services: FrameServices) => {
       clearTimeout(timer)
     }
   }
+
+  /** A request of the extension host itself. */
+  const request = (name: string, input: unknown): Promise<unknown> =>
+    runRequest({ id: 'host', surface: 'editor', contributionId: 'host' }, name, input)
 
   const answer = async (frame: Frame, call: FrameCall): Promise<unknown> => {
     switch (call.method) {
@@ -179,7 +188,7 @@ export const createPanelBridge = (services: FrameServices) => {
     }
   }
 
-  return { handle, post, postFrame, onPost, attach }
+  return { handle, post, postFrame, onPost, request, attach }
 }
 
 export type PanelBridge = ReturnType<typeof createPanelBridge>
