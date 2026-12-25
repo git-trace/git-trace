@@ -120,6 +120,12 @@ export type RunOptions = {
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000
+
+/**
+ * For commands that make commits: the project's hooks run inside them and may lint or test for a while.
+ * A little under the two minutes a panel waits, so that it is git's own outcome that is reported.
+ */
+export const WITH_HOOKS = { timeoutMs: 110_000 }
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 
 /** Runs git and resolves with raw stdout. Output past `maxBytes` is cut off and still resolves. */

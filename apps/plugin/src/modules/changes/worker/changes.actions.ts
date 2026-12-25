@@ -3,7 +3,7 @@
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { ChangesAction } from '#src/modules/changes/changes.types.ts'
 import { OPERATIONS, assertPaths } from '../../../core/worker/git-guards.ts'
-import { GitError, runGit } from '../../../core/worker/git-runner.ts'
+import { GitError, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
 import { push } from '../../branches/worker/branches.push.ts'
 import { cleanMessage, commitArgv } from './commit.args.ts'
 
@@ -58,7 +58,10 @@ const commit = async (
 ): Promise<string> => {
   const text = cleanMessage(req.message)
   if (text === '' && !req.amend) throw new GitError('Enter a commit message')
-  const output = await runGit(repo, commitArgv(req, text !== ''), text ? { input: text } : {})
+  const output = await runGit(repo, commitArgv(req, text !== ''), {
+    ...WITH_HOOKS,
+    ...(text ? { input: text } : {}),
+  })
   if (req.push) await pushAfterCommit(repo)
   return output
 }
@@ -75,7 +78,7 @@ const resume = (
   const what = checkOperation(req.what, RESUMABLE, req.op)
   // Git would open an editor for the commit message; "true" as the editor keeps the prepared one.
   const step = [what, `--${req.op}`]
-  return runGit(repo, ['-c', 'core.editor=true', ...step])
+  return runGit(repo, ['-c', 'core.editor=true', ...step], WITH_HOOKS)
 }
 
 const abortOperation = (repo: string, what: unknown): Promise<string> =>
@@ -88,7 +91,7 @@ export const changesActions: ActionHandlers<ChangesAction> = {
   unstageAll: (repo) => resetQuietly(repo, []),
   discard: (repo, req) => discard(repo, req.paths, req.untracked),
   commit,
-  commitMerge: (repo) => runGit(repo, ['commit', '--no-edit']),
+  commitMerge: (repo) => runGit(repo, ['commit', '--no-edit'], WITH_HOOKS),
   abort: (repo, req) => abortOperation(repo, req.what),
   continue: resume,
   skip: resume,

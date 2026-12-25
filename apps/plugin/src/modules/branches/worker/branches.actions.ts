@@ -3,7 +3,7 @@
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
 import { assertRefName, assertRev } from '../../../core/worker/git-guards.ts'
-import { GitError, runGit } from '../../../core/worker/git-runner.ts'
+import { GitError, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
 import { splitRemoteName } from './branches.parse.ts'
 import { remoteNames } from './branches.read.ts'
 import { push } from './branches.push.ts'
@@ -104,8 +104,8 @@ export const branchActions: ActionHandlers<BranchAction> = {
     return git(repo, 'branch', '-m', from, assertRefName(a.to, 'new name'))
   },
   deleteBranch: (repo, a) => deleteBranch(repo, a),
-  merge: (repo, a) => git(repo, 'merge', '--no-edit', assertRev(a.ref)),
-  rebase: (repo, a) => git(repo, 'rebase', assertRev(a.ref)),
+  merge: (repo, a) => runGit(repo, ['merge', '--no-edit', assertRev(a.ref)], WITH_HOOKS),
+  rebase: (repo, a) => runGit(repo, ['rebase', assertRev(a.ref)], WITH_HOOKS),
   createTag: (repo, a) => createTag(repo, a),
   deleteTag: (repo, a) => git(repo, 'tag', '-d', assertRefName(a.name, 'tag')),
 }
