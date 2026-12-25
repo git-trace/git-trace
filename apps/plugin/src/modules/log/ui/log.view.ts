@@ -18,6 +18,7 @@ import { bindLogFilters, fillBranchPicker, logQuery, setSearch } from './log-fil
 import { showCommitMenu } from './log-menu.ts'
 import { LOADING_ROW, logRowHtml } from './log-render.ts'
 
+// A quiet refresh compares this many rows; a new commit or a moved ref nearly always shows there.
 const MAX_REFRESH_ROWS = 5000
 // A search by changed text can walk the whole history; the worker gives up a little before this.
 const LOG_TIMEOUT_MS = 120_000
@@ -67,8 +68,8 @@ const appendCommits = (commits: Commit[], restart: boolean): void => {
     widestLane = 1
   }
   const laidOut = state.graph.add(commits)
-  state.commits.push(...commits)
-  state.rows.push(...laidOut)
+  state.commits = state.commits.concat(commits)
+  state.rows = state.rows.concat(laidOut)
   widestLane = laidOut.reduce((widest, row) => Math.max(widest, row.width), widestLane)
   const columnPx = Math.min(widestLane, MAX_LANES) * LANE_W + 12
   document.documentElement.style.setProperty('--graph-w', `${columnPx}px`)
@@ -93,20 +94,46 @@ const noticeForNoCommits = (): string => {
     : emptyNotice('No commits yet', 'Make the first commit from the Changes tab.', false)
 }
 
-const pageQuery = (skip: number, limit: number) => ({ ...logQuery(state.filters), skip, limit })
+/**
+ * Reads `wanted` commits after the first `skip`. The worker ends an answer early when more would not
+ * fit in it, so this asks on until it has them all, or until `isCurrent` says nobody waits for them.
+ */
+const readCommits = async (
+  skip: number,
+  wanted: number,
+  isCurrent: () => boolean,
+): Promise<LogPage> => {
+  const query = logQuery(state.filters)
+  let commits: Commit[] = []
+  let hasMore = true
+  while (hasMore && commits.length < wanted && isCurrent()) {
+    const rest = { skip: skip + commits.length, limit: wanted - commits.length }
+    const page = await git('git.log', { ...query, ...rest }, LOG_TIMEOUT_MS)
+    commits = commits.concat(page.commits)
+    hasMore = page.hasMore && page.commits.length > 0
+  }
+  return { commits, hasMore }
+}
+
+/** Starts a read of the log, which voids the ones before it. The answer tells if it still counts. */
+const startReading = (): (() => boolean) => {
+  const ticket = ++state.logToken
+  const { repo } = state
+  return () => ticket === state.logToken && repo === state.repo
+}
 
 /**
  * Reads the log from the top, for a new repository or a changed filter. The selected commit stays
  * selected when it is still in the new list. A newer request makes an older answer void.
  */
 export const loadLog = async (keepSelection = true): Promise<void> => {
-  const ticket = ++state.logToken
+  const isCurrent = startReading()
   setBusy(true)
-  const answer = await git('git.log', pageQuery(0, state.pageSize), LOG_TIMEOUT_MS).then(
+  const answer = await readCommits(0, state.pageSize, isCurrent).then(
     (page) => ({ page }),
     (failure: unknown) => ({ failure }),
   )
-  if (ticket !== state.logToken) return
+  if (!isCurrent()) return
   setBusy(false)
 
   if ('failure' in answer) {
@@ -117,7 +144,6 @@ export const loadLog = async (keepSelection = true): Promise<void> => {
   }
   const { page } = answer
   state.hasMore = page.hasMore
-  state.sig.log = fingerprint(page)
   appendCommits(page.commits, true)
   $('#rows').scrollTop = 0
   setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
@@ -131,18 +157,14 @@ export const loadLog = async (keepSelection = true): Promise<void> => {
 /** The next page, requested when the list scrolls near its end. Only a restart voids it. */
 const loadNextPage = async (): Promise<void> => {
   if (!state.hasMore || state.loadingLog) return
-  const ticket = state.logToken
+  const { logToken: ticket, repo } = state
+  const isCurrent = (): boolean => ticket === state.logToken && repo === state.repo
   setBusy(true)
   try {
-    const page = await git(
-      'git.log',
-      pageQuery(state.commits.length, state.pageSize),
-      LOG_TIMEOUT_MS,
-    )
-    if (ticket !== state.logToken) return
+    const page = await readCommits(state.commits.length, state.pageSize, isCurrent)
+    if (!isCurrent()) return
     state.hasMore = page.hasMore
     appendCommits(page.commits, false)
-    state.sig.log = fingerprint({ commits: state.commits, hasMore: state.hasMore })
   } catch (failure) {
     toastError('Could not load more commits', failure)
   } finally {
@@ -150,16 +172,26 @@ const loadNextPage = async (): Promise<void> => {
   }
 }
 
+/** The first `count` rows on show, as the page that would bring them. */
+const shownPage = (count: number): LogPage => ({
+  commits: state.commits.slice(0, count),
+  hasMore: state.commits.length > count || state.hasMore,
+})
+
 /** Re-reads what is loaded in the background and redraws only if a commit or a ref changed. */
 export const refreshLog = async (): Promise<void> => {
-  const repoAtStart = state.repo
-  const ticket = ++state.logToken
-  const rowsWanted = Math.min(Math.max(state.pageSize, state.commits.length), MAX_REFRESH_ROWS)
-  const page = await git('git.log', pageQuery(0, rowsWanted), LOG_TIMEOUT_MS)
-  if (ticket !== state.logToken || repoAtStart !== state.repo) return
-  const latest = fingerprint(page)
-  if (latest === state.sig.log) return
-  state.sig.log = latest
+  const isCurrent = startReading()
+  const loaded = state.commits.length
+  const compared = Math.max(state.pageSize, Math.min(loaded, MAX_REFRESH_ROWS))
+  const page = await readCommits(0, compared, isCurrent)
+  if (!isCurrent() || fingerprint(page) === fingerprint(shownPage(page.commits.length))) return
+  // The rows further down are read again too, so that the list does not shrink under the reader.
+  if (page.hasMore && loaded > compared) {
+    const further = await readCommits(compared, loaded - compared, isCurrent)
+    if (!isCurrent()) return
+    page.commits = page.commits.concat(further.commits)
+    page.hasMore = further.hasMore
+  }
   state.hasMore = page.hasMore
   appendCommits(page.commits, true)
   setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
