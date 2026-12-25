@@ -47,6 +47,8 @@ const activeFile = (): string | null => {
 export const createWorkspaceDirectory = () => {
   let listing: { at: number; rows: Promise<WorkspaceRow[]> } | null = null
   let focusedId: string | null = null
+  /** Where the last active file was: what stays in focus while no file is (Settings, a terminal). */
+  let lastFileRowId: string | null = null
   const focusMoved = new vscode.EventEmitter<FocusContext>()
 
   const list = (): Promise<WorkspaceRow[]> => {
@@ -66,7 +68,9 @@ export const createWorkspaceDirectory = () => {
     const rows = await list()
     const file = activeFile()
     const byFile = file ? rowOfFile(rows, file) : null
-    if (byFile) return byFile
+    if (byFile) lastFileRowId = byFile.id
+    const kept = byFile ?? rows.find((r) => r.id === lastFileRowId)
+    if (kept) return kept
     const first = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
     return first ? rowOfFile(rows, first) : null
   }
