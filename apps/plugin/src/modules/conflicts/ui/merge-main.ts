@@ -37,7 +37,7 @@ const parseStub = (text: string): MergeStub | null => {
 
 const unsavedWork = (): MergeWork | null =>
   shown && !finished && editor?.dirty()
-    ? { stamp: shown.stamp, merge: editor.merge(), text: editor.text() }
+    ? { v: 1, stamp: shown.stamp, merge: editor.merge(), text: editor.text() }
     : null
 
 /** Replaces the editor with a message card; actions are [data-s] buttons. */
@@ -57,7 +57,7 @@ const button = (s: string, label: string, primary = false): string =>
 /** After the file is resolved: say so, and offer the next conflicted file. */
 const showDone = async (how: string): Promise<void> => {
   finished = true
-  draft.dropAside()
+  draft.hideAside()
   const info = await request('git.conflicts', { repo: stub.repo }).catch(() => null)
   const left = info?.files.length ?? 0
   showState(
@@ -128,11 +128,13 @@ const WHY = {
   structural: 'was deleted on one side',
 }
 
+const byLines = (data: ConflictData): boolean => !data.whole && data.deleted !== 'both'
+
 const open = (info: ConflictInfo, data: ConflictData): void => {
   shown = data
   finished = false
-  const byLines = !data.whole && data.deleted !== 'both'
-  const resumed = draft.resume(byLines ? data.stamp : null)
+  const resumed = draft.resume()
+  draft.paint()
   $('.js-ours').textContent = info.oursLabel
   $('.js-theirs').textContent = info.theirsLabel
   if (data.deleted === 'both')
@@ -168,16 +170,19 @@ const load = async (ticket: number, replaceWork: boolean): Promise<void> => {
   if (ticket !== loads) return
   if (!replaceWork && editor?.dirty()) return followConflict()
   // Only the list tells that the conflict is gone; any other failure to read it is shown as it is.
-  if (!info.files.some((f) => f.path === stub.path)) {
-    shown = null
-    draft.resume(null)
-    return showState(
-      `${stub.path} is not in conflict`,
-      'It was resolved, or the operation was finished or aborted. You can close this tab.',
-    )
-  }
-  if ('error' in read) throw read.error
-  open(info, read.data)
+  const listed = info.files.some((f) => f.path === stub.path)
+  if (listed && 'error' in read) throw read.error
+  const data = listed && 'data' in read ? read.data : null
+  await draft.find(data && byLines(data) ? data.stamp : null, replaceWork)
+  if (ticket !== loads) return
+  if (!replaceWork && editor?.dirty()) return followConflict()
+  if (data) return open(info, data)
+  shown = null
+  showState(
+    `${stub.path} is not in conflict`,
+    'It was resolved, or the operation was finished or aborted. You can close this tab.',
+  )
+  draft.paint()
 }
 
 const UNREADABLE = 'Could not read the conflict'
@@ -236,7 +241,7 @@ const reload = async (): Promise<void> => {
   if (agreed) await loadOrExplain()
 }
 
-/** Throws away the draft of an earlier conflict, or what is merged in this one so far. */
+/** Throws away the other draft of the file, or what is merged in this one so far. */
 const discardDraft = async (): Promise<void> => {
   const agreed = await ask({
     title: 'Discard the draft?',
@@ -297,7 +302,6 @@ const init = async (): Promise<void> => {
   $('.js-path').title = `${stub.repo}/${stub.path}`
   document.title = `Merge ${stub.path}`
   draft = createMergeDraft(stub.path, unsavedWork)
-  await draft.load()
   watchRepo()
   watchJobs()
   await loadOrExplain()

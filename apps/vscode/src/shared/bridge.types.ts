@@ -8,12 +8,16 @@ export type FrameCall =
   | { method: 'storage.set'; key: string; value: unknown }
   | { method: 'settings.get'; key: string }
   | { method: 'document.get' }
-  | { method: 'draft.get' }
+  | { method: 'draft.find'; stamp: string | null }
+  | { method: 'draft.dropAside' }
 
 export type FrameMessage =
   | { t: 'call'; id: number; call: FrameCall }
   /** The page's unfinished work as JSON, null when there is none; sent when it changes. */
   | { t: 'draft'; draft: string | null }
+
+/** Drafts of a merge tab's file, as JSON: that of the conflict on screen, and the newest other one. */
+export type FoundDrafts = { own: string | null; aside: string | null }
 
 /** A failed call: Orca's error shape, a readable message and a stable code. */
 export type HostError = { message: string; code: string }

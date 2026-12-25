@@ -3,9 +3,15 @@
 // the tab finds it again. Only the page's own Apply writes the Result: it checks for open conflicts
 // and that the file is still the one that was read, which a plain Save cannot.
 import * as vscode from 'vscode'
-import { createMergeDrafts, readDraftFile, writeDraftFile } from '@/host/merge-drafts.ts'
+import {
+  createMergeDrafts,
+  readDraftFile,
+  stampOf,
+  writeDraftFile,
+  type StoredDraft,
+} from '@/host/merge-drafts.ts'
 import type { PanelBridge } from '@/host/panel-bridge.ts'
-import type { FrameMessage, HostMessage } from '@/shared/bridge.types.ts'
+import type { FoundDrafts, FrameMessage, HostMessage } from '@/shared/bridge.types.ts'
 import { showPage } from './webview-page.ts'
 
 type MergeDocument = vscode.CustomDocument & {
@@ -13,8 +19,12 @@ type MergeDocument = vscode.CustomDocument & {
   text: string
   /** The page's unfinished work, as it last told; null when there is none. */
   draft: string | null
-  /** The draft that is in storage. */
-  stored: string | null
+  /** What storage has of that work. */
+  stored: StoredDraft | null
+  /** Another draft of the file, there to be copied. */
+  aside: StoredDraft | null
+  /** The removal of the last draft, which a search must not overtake. */
+  forgetting: Promise<void>
   webview: vscode.Webview | null
   /** The page is being loaded again: what the one before still says no longer counts. */
   reloading: boolean
@@ -42,25 +52,20 @@ export const registerMergeEditor = (
   )
   void drafts.sweep()
 
-  const forget = async (document: MergeDocument): Promise<void> => {
+  const forget = (document: MergeDocument): Promise<void> => {
     const { stored } = document
-    if (stored === null) return
     document.stored = null
-    await drafts.remove(document.text, stored)
+    if (stored) document.forgetting = drafts.remove(stored)
+    return document.forgetting
   }
 
   /** Stores the newest draft: the person may go on merging while one is being written. */
   const save = async (document: MergeDocument): Promise<void> => {
-    while (document.draft !== document.stored) {
-      const { draft } = document
-      if (draft === null) {
-        await forget(document)
-        continue
-      }
-      await drafts.write(document.text, draft)
-      document.stored = draft
+    while (document.draft !== (document.stored?.draft ?? null)) {
+      if (document.draft === null) await forget(document)
+      else document.stored = await drafts.write(document.text, document.draft)
     }
-    if (document.stored !== null) void document.webview?.postMessage(SAVED)
+    if (document.stored) void document.webview?.postMessage(SAVED)
   }
 
   const onDraft = (document: MergeDocument, draft: string | null): void => {
@@ -73,9 +78,31 @@ export const registerMergeEditor = (
     void vscode.workspace.save(document.uri)
   }
 
+  /** The page shows the conflict `stamp`: gives it that conflict's draft, unsaved work first. */
+  const find = async (document: MergeDocument, stamp: string | null): Promise<FoundDrafts> => {
+    document.reloading = false
+    await document.forgetting.catch(() => undefined)
+    const { draft } = document
+    if (draft !== null && stampOf(draft) !== stamp) {
+      const unsaved = draft !== document.stored?.draft
+      // Work for another conflict keeps a draft of its own.
+      if (unsaved) await save(document)
+      document.draft = null
+      document.stored = null
+      if (unsaved) void vscode.workspace.save(document.uri)
+    }
+    const { own, aside } = await drafts.find(document.text, stamp)
+    if (document.draft === null) {
+      document.stored = own
+      document.draft = own?.draft ?? null
+      document.aside = aside
+    } else document.aside = own && own.file !== document.stored?.file ? own : aside
+    return { own: document.draft, aside: document.aside?.draft ?? null }
+  }
+
   /** A closed tab with a draft looks like a finished merge; the file still has its conflict. */
   const remind = (document: MergeDocument): void => {
-    if (document.stored === null) return
+    if (!document.stored) return
     void vscode.window.showInformationMessage(
       `${fileOf(document.text)} is not resolved yet. Your merge is kept as a draft: open the file's merge tab again and press Apply.`,
     )
@@ -85,13 +112,14 @@ export const registerMergeEditor = (
     onDidChangeCustomDocument: changed.event,
     openCustomDocument: async (uri, { backupId }) => {
       const text = (await vscode.workspace.openTextDocument(uri)).getText()
-      const stored = await drafts.read(text)
       const backup = backupId ? await readDraftFile(vscode.Uri.parse(backupId).fsPath) : null
       const document: MergeDocument = {
         uri,
         text,
-        draft: backup ?? stored,
-        stored,
+        draft: backup,
+        stored: null,
+        aside: null,
+        forgetting: Promise.resolve(),
         webview: null,
         reloading: false,
         dispose: () => remind(document),
@@ -102,9 +130,11 @@ export const registerMergeEditor = (
       document.webview = panel.webview
       const link = bridge.attach(panel.webview, 'editor', 'merge', {
         text: () => document.text,
-        draft: () => {
-          document.reloading = false
-          return document.draft
+        drafts: {
+          find: (stamp) => find(document, stamp),
+          dropAside: async () => {
+            if (document.aside) await drafts.remove(document.aside)
+          },
         },
       })
       const listening = panel.webview.onDidReceiveMessage((message: FrameMessage) => {
@@ -121,7 +151,7 @@ export const registerMergeEditor = (
     saveCustomDocumentAs: () => Promise.reject(new Error(USE_APPLY)),
     // Back to what was saved last: the page starts over, reading the conflict and that draft.
     revertCustomDocument: async (document) => {
-      document.draft = document.stored
+      document.draft = document.stored?.draft ?? null
       if (!document.webview) return
       document.reloading = true
       await showPage(context, document.webview, 'merge', 'editor').catch((err) => {

@@ -3,6 +3,7 @@
 // keeps the `light`/`dark` class Orca puts on <html> in step with VS Code's theme.
 import type {
   EventScope,
+  FoundDrafts,
   FrameCall,
   FrameMessage,
   HostError,
@@ -91,11 +92,14 @@ const editorDocument = {
 
 /** What the merge tab asks of a host that can keep its unfinished work. */
 const mergeDraft = {
-  read: async (): Promise<unknown> => {
-    const draft = (await call({ method: 'draft.get' })) as string | null
-    draftWatch.known(draft)
-    return draft === null ? null : JSON.parse(draft)
+  find: async (stamp: string | null) => {
+    // The host must know what is on screen before it puts another draft in its place.
+    draftWatch.compare()
+    const { own, aside } = (await call({ method: 'draft.find', stamp })) as FoundDrafts
+    draftWatch.known(own)
+    return { own: JSON.parse(own ?? 'null'), aside: JSON.parse(aside ?? 'null') }
   },
+  dropAside: () => call({ method: 'draft.dropAside' }),
   keep: draftWatch.keep,
   onSaved: (listener: () => void) => void listen('frame', 'draft.saved', listener),
 }
