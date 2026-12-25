@@ -32,10 +32,16 @@ const fileUri = (fsPath: string) => ({ scheme: 'file', fsPath })
 const openWindow = async (...folders: string[]) => {
   const editorMoved = new FakeEmitter<unknown>()
   const foldersMoved = new FakeEmitter<unknown>()
+  const tabsChanged = new FakeEmitter<unknown>()
+  const groupsChanged = new FakeEmitter<unknown>()
   const window = {
     activeTextEditor: undefined as object | undefined,
     onDidChangeActiveTextEditor: editorMoved.event,
-    tabGroups: { activeTabGroup: {}, onDidChangeTabs: new FakeEmitter<unknown>().event },
+    tabGroups: {
+      activeTabGroup: {} as object,
+      onDidChangeTabs: tabsChanged.event,
+      onDidChangeTabGroups: groupsChanged.event,
+    },
   }
   const workspace = {
     workspaceFolders: folders.map((f) => ({ uri: fileUri(f) })),
@@ -68,7 +74,18 @@ const openWindow = async (...folders: string[]) => {
     foldersMoved.fire(undefined)
     return focused()
   }
-  return { hostCall, opened, show, setFolders }
+  /** The repositories announced as focused, in turn. */
+  const announced: (string | undefined)[] = []
+  directory.onDidChangeFocus((focus) => void announced.push(focus?.workspaceId))
+  /** Puts a tab on a file in front, which VS Code reports by one of its two events. */
+  const goToTab = async (file: string, by: 'tabs' | 'groups') => {
+    window.tabGroups.activeTabGroup = { activeTab: { input: { uri: fileUri(file) } } }
+    const event = by === 'tabs' ? tabsChanged : groupsChanged
+    event.fire(undefined)
+    await focused()
+    await new Promise((done) => setImmediate(done))
+  }
+  return { hostCall, opened, show, setFolders, announced, goToTab }
 }
 
 test('the focus stays on the last file while no file is active', async () => {
@@ -99,4 +116,22 @@ test('a worktree nested in another is not mistaken for it when a window has only
   assert.deepEqual(opened, [], 'already in this window')
   await hostCall('workspace.open', { workspaceId: `local::${main}` })
   assert.deepEqual(opened, [main])
+})
+
+test('the focus follows the tab in front, in the same group or in another', async () => {
+  const [a, b] = [makeRepo('tabs-a'), makeRepo('tabs-b')]
+  const { announced, goToTab } = await openWindow(a, b)
+  await goToTab(path.join(a, 'src/f.txt'), 'tabs')
+  await goToTab(path.join(b, 'src/f.txt'), 'tabs')
+  await goToTab(path.join(a, 'src/f.txt'), 'groups')
+  assert.deepEqual(announced, [`local::${a}`, `local::${b}`, `local::${a}`])
+})
+
+test('a repository opened through a symbolic link is open here', async () => {
+  const real = makeRepo('opened-real')
+  const link = path.join(root, 'opened-link')
+  symlinkSync(real, link)
+  const { hostCall, opened } = await openWindow(link)
+  await hostCall('workspace.open', { workspaceId: `local::${real}` })
+  assert.deepEqual(opened, [])
 })
