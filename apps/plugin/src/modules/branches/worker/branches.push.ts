@@ -4,6 +4,7 @@ import type { PushTarget, PushTargets } from '#src/modules/branches/branches.typ
 import { assertRefName } from '../../../core/worker/git-guards.ts'
 import { GitError, gitConfig, runGit } from '../../../core/worker/git-runner.ts'
 import { status } from '../../changes/worker/status.read.ts'
+import { FORCE_SAME_NAME, explainOldGit, forceToUpstream } from './branches.force.ts'
 import { NETWORK, assertRemote, defaultRemote, trackedUpstream } from './branches.sync.ts'
 
 const DETACHED_PUSH = 'HEAD is detached; check out a branch to push'
@@ -97,8 +98,7 @@ const pushOtherBranch = async (repo: string, branch: string): Promise<string[]> 
 }
 
 /** Destination arguments of a branch that tracks another name; refuses to guess between the two. */
-const pushMismatch = (branch: string, found: Mismatch, to?: PushTarget): string[] => {
-  const target = to ?? found.decided
+const pushMismatch = (branch: string, found: Mismatch, target: PushTarget | null): string[] => {
   if (target === 'upstream') {
     return [found.tracked.remote, `${HEADS}${branch}:${found.tracked.merge}`]
   }
@@ -119,18 +119,28 @@ const pushMismatch = (branch: string, found: Mismatch, to?: PushTarget): string[
 export const push = async (repo: string, req: PushRequest = {}): Promise<string> => {
   const current = await status(repo)
   const branch = req.branch ? assertRefName(req.branch, 'branch') : current.branch
-  const args = req.force ? ['push', '--force-with-lease'] : ['push']
+  const args: string[] = []
+  let force = FORCE_SAME_NAME
 
   const mismatch = branch && req.remote === undefined ? await mismatchOf(repo, branch) : null
   if (req.remote !== undefined) {
     args.push(...(await pushToRemote(repo, req.remote, branch)))
   } else if (branch && mismatch) {
-    args.push(...pushMismatch(branch, mismatch, req.to))
+    const target = req.to ?? mismatch.decided
+    args.push(...pushMismatch(branch, mismatch, target))
+    if (req.force && target === 'upstream') {
+      const upstream = { name: mismatch.upstream, ref: mismatch.tracked.merge }
+      force = await forceToUpstream(repo, branch, upstream)
+    }
   } else if (branch && branch !== current.branch) {
     args.push(...(await pushOtherBranch(repo, branch)))
   } else if (!current.upstream) {
     if (!branch) throw new GitError(DETACHED_PUSH)
     args.push('-u', await defaultRemote(repo), 'HEAD')
   }
-  return runGit(repo, args, NETWORK)
+  try {
+    return await runGit(repo, ['push', ...(req.force ? force : []), ...args], NETWORK)
+  } catch (err) {
+    throw explainOldGit(err)
+  }
 }
