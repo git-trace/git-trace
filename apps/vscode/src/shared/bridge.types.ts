@@ -9,7 +9,10 @@ export type FrameCall =
   | { method: 'settings.get'; key: string }
   | { method: 'document.get' }
 
-export type FrameMessage = { t: 'call'; id: number; call: FrameCall }
+export type FrameMessage =
+  | { t: 'call'; id: number; call: FrameCall }
+  /** Whether the page would lose work if its tab closed now; sent when that changes. */
+  | { t: 'unsaved'; unsaved: boolean }
 
 /** A failed call: Orca's error shape, a readable message and a stable code. */
 export type HostError = { message: string; code: string }
