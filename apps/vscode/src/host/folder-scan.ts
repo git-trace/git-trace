@@ -7,8 +7,8 @@ import { parseWorktreeList } from '@plugin/modules/worktrees/worker/worktrees.pa
 import type { FolderScan } from './workspace-rows.utils.ts'
 
 const WORKTREES = ['worktree', 'list', '--porcelain']
-/** Two lines: the worktree's root, then the folder's path inside it (empty at the root). */
-const PLACE = ['rev-parse', '--show-toplevel', '--show-prefix']
+/** The worktree's root, the folder's path inside it (empty at the root), the repository's data. */
+const PLACE = ['rev-parse', '--show-toplevel', '--show-prefix', '--git-common-dir']
 
 /** Builds the scan from git's answers; null stands for a command that failed. */
 export const folderScan = (
@@ -20,12 +20,20 @@ export const folderScan = (
   const paths = platform === 'win32' ? path.win32 : path.posix
   const toHost = (printed: string): string =>
     paths.normalize(hostPath(folder, printed.trim(), platform))
-  const [top = '', prefix = ''] = (place ?? '').split('\n')
+  const [top = '', prefix = '', data = ''] = (place ?? '').split('\n')
   const toplevel = top ? toHost(top) : null
+  // For a submodule git lists its data folder as the main worktree. Its files are at the top level
+  // when the folder is not in another worktree of the submodule, and unknown otherwise.
+  const dataFolder = data ? toHost(data) : null
+  const listed = parseWorktreeList(list ?? '').map((w) => ({ ...w, path: toHost(w.path) }))
+  const isData = (w: { path: string; bare: boolean }) => !w.bare && w.path === dataFolder
+  const elsewhere = listed.some((w) => w.path === toplevel)
+  const worktrees = listed
+    .filter((w) => !isData(w) || !elsewhere)
+    .map((w) => (isData(w) && toplevel ? { ...w, path: toplevel } : w))
   return {
     folder,
-    worktrees:
-      list === null ? null : parseWorktreeList(list).map((w) => ({ ...w, path: toHost(w.path) })),
+    worktrees: list === null ? null : worktrees,
     toplevel,
     resolved: toplevel && paths.join(toplevel, prefix),
   }
