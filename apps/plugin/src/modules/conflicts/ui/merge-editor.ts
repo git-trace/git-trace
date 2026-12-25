@@ -67,8 +67,14 @@ const paintCell = (m: Merge, column: Column, i: number, tint: Tint): string => {
   }
 }
 
-export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: MergeEditorHost) => {
-  const session = createMergeSession(data)
+/** `resumed`: a merge of this conflict to go on with, from a draft. */
+export const mountMergeEditor = (
+  root: HTMLElement,
+  data: ConflictData,
+  host: MergeEditorHost,
+  resumed?: Merge,
+) => {
+  const session = createMergeSession(data, resumed)
   const lang = mergeLanguage(data.path)
   // Yours and Theirs keep their text for the whole session; the Result is coloured again whenever a
   // decision rebuilds a cell, never while the person types in it.
@@ -306,6 +312,8 @@ export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: Me
   return {
     /** True when the person changed something since the editor opened. */
     dirty: (): boolean => session.isDirty(),
+    /** The merge as it stands, for a draft. */
+    merge: (): Merge => session.current(),
     /** The Result as it stands, unresolved parts included as base text. */
     text: (): string => mergedText(session.current()),
     resolvedAll: (): boolean => session.allSettled(),

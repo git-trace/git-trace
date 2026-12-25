@@ -1,5 +1,5 @@
-// The frame shim in a page: what the page's `beforeunload` guard answers reaches the extension host,
-// since VS Code itself never fires that event for a webview.
+// The frame shim in a page: the merge tab's unfinished work reaches the extension host after each
+// step that changes it.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -7,7 +7,7 @@ import type { FrameMessage } from '@/shared/bridge.types.ts'
 
 const SETTLED_MS = 150
 
-test('the host hears when the page starts and stops having work to lose', async () => {
+test('the host hears of each new draft, and that there is none any more', async () => {
   const sent: FrameMessage[] = []
   const page = new EventTarget()
   const classList = { contains: () => true, toggle: () => true }
@@ -21,29 +21,36 @@ test('the host hears when the page starts and stops having work to lose', async 
     acquireVsCodeApi: () => ({ postMessage: (m: FrameMessage) => void sent.push(m) }),
   })
   await import('./orca-frame.shim.ts')
-  const unsaved = () => sent.flatMap((m) => (m.t === 'unsaved' ? [m.unsaved] : []))
+  type Draft = { read(): Promise<unknown>; keep(read: () => unknown): void }
+  const { orca } = page as unknown as {
+    orca: { document: { get(): Promise<unknown> }; mergeDraft: Draft }
+  }
+  const told = () => sent.flatMap((m) => (m.t === 'draft' ? [m.draft] : []))
+  const answer = (value: unknown): void => {
+    const id = sent.flatMap((m) => (m.t === 'call' ? [m.id] : [])).at(-1)
+    const reply = { t: 'reply', id, ok: true, value }
+    page.dispatchEvent(Object.assign(new Event('message'), { data: reply }))
+  }
 
-  let dirty = false
-  page.addEventListener('beforeunload', (e) => {
-    if (dirty) e.preventDefault()
-  })
+  let draft: unknown = { text: 'kept' }
+  const read = orca.mergeDraft.read()
+  answer('{"text":"kept"}')
+  assert.deepEqual(await read, draft)
+  orca.mergeDraft.keep(() => draft)
   page.dispatchEvent(new Event('click'))
   await pause(SETTLED_MS)
-  assert.deepEqual(unsaved(), [], 'nothing to lose yet')
+  assert.deepEqual(told(), [], 'the host has this one')
 
-  dirty = true
+  draft = { text: 'more' }
   page.dispatchEvent(new Event('input'))
   page.dispatchEvent(new Event('input'))
   await pause(SETTLED_MS)
-  assert.deepEqual(unsaved(), [true], 'told once')
+  assert.deepEqual(told(), ['{"text":"more"}'], 'told once')
 
-  // The Result was saved: the page learns it from the reply to its request.
-  const { orca } = page as unknown as { orca: { document: { get(): Promise<unknown> } } }
-  const saved = orca.document.get().then(() => (dirty = false))
-  const id = sent.flatMap((m) => (m.t === 'call' ? [m.id] : [])).at(-1)
-  const reply = { t: 'reply', id, ok: true, value: null }
-  page.dispatchEvent(Object.assign(new Event('message'), { data: reply }))
-  await saved
+  // The Result was written: the page learns it from the reply to its request.
+  const applied = orca.document.get().then(() => (draft = null))
+  answer(null)
+  await applied
   await pause(SETTLED_MS)
-  assert.deepEqual(unsaved(), [true, false])
+  assert.deepEqual(told(), ['{"text":"more"}', null])
 })

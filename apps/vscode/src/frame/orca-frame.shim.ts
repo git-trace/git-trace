@@ -8,7 +8,7 @@ import type {
   HostError,
   HostMessage,
 } from '@/shared/bridge.types.ts'
-import { watchLeaveGuard } from './leave-guard.ts'
+import { watchDraft } from './draft-watch.ts'
 
 type Handler = (payload: unknown) => unknown
 
@@ -22,9 +22,7 @@ const listeners: Record<EventScope, Map<string, Set<Handler>>> = {
 }
 let lastId = 0
 
-const leaveGuard = watchLeaveGuard(window, (unsaved) =>
-  channel.postMessage({ t: 'unsaved', unsaved }),
-)
+const draftWatch = watchDraft(window, (draft) => channel.postMessage({ t: 'draft', draft }))
 
 const call = (request: FrameCall): Promise<unknown> =>
   new Promise((resolve, reject) => {
@@ -58,8 +56,8 @@ window.addEventListener('message', ({ data }: MessageEvent<HostMessage>) => {
   const pending = waiting.get(data.id)
   if (!pending) return
   waiting.delete(data.id)
-  // A saved merge has nothing left to lose; the page knows once it has handled the reply.
-  leaveGuard.check()
+  // An applied merge leaves no draft; the page knows once it has handled the reply.
+  draftWatch.check()
   if (data.ok) pending.resolve(data.value)
   else pending.reject(toError(data.error))
 })
@@ -90,6 +88,17 @@ const editorDocument = {
   },
 }
 
+/** What the merge tab asks of a host that can keep its unfinished work. */
+const mergeDraft = {
+  read: async (): Promise<unknown> => {
+    const draft = (await call({ method: 'draft.get' })) as string | null
+    draftWatch.known(draft)
+    return draft === null ? null : JSON.parse(draft)
+  },
+  keep: draftWatch.keep,
+  onSaved: (listener: () => void) => void listen('frame', 'draft.saved', listener),
+}
+
 Object.assign(window, {
   orca: {
     api: { major: 1, minor: 8 },
@@ -112,5 +121,6 @@ Object.assign(window, {
     },
     settings: { get: (key: string) => call({ method: 'settings.get', key }) },
     document: isEditor ? editorDocument : undefined,
+    mergeDraft: isEditor ? mergeDraft : undefined,
   },
 })

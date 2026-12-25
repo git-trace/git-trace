@@ -10,6 +10,7 @@ import { $, applyIcons, closest } from '../../../core/ui/dom.utils.ts'
 import { initTooltips } from '../../../core/ui/tooltip.ts'
 import { esc, plural } from '../../../core/ui/format.utils.ts'
 import type { MergeSide } from '#src/modules/conflicts/ui/merge-model.ts'
+import { createMergeDraft, type MergeWork } from './merge-draft.ts'
 import { mountMergeEditor } from './merge-editor.ts'
 import { sendWrite, watchJobs } from '../../../core/ui/jobs.service.ts'
 import { ask, copyText, toast, toastError } from '../../../core/ui/overlay.ts'
@@ -20,6 +21,7 @@ let stub: MergeStub
 let editor: ReturnType<typeof mountMergeEditor> | null = null
 /** The conflict on screen; every write names it, so that no other one is overwritten. */
 let shown: ConflictData | null = null
+let draft: ReturnType<typeof createMergeDraft>
 let loads = 0
 let finished = false
 let writing = false
@@ -32,6 +34,11 @@ const parseStub = (text: string): MergeStub | null => {
     return null
   }
 }
+
+const unsavedWork = (): MergeWork | null =>
+  shown && !finished && editor?.dirty()
+    ? { stamp: shown.stamp, merge: editor.merge(), text: editor.text() }
+    : null
 
 /** Replaces the editor with a message card; actions are [data-s] buttons. */
 const showState = (title: string, body: string, actions = ''): void => {
@@ -50,6 +57,7 @@ const button = (s: string, label: string, primary = false): string =>
 /** After the file is resolved: say so, and offer the next conflicted file. */
 const showDone = async (how: string): Promise<void> => {
   finished = true
+  draft.dropAside()
   const info = await request('git.conflicts', { repo: stub.repo }).catch(() => null)
   const left = info?.files.length ?? 0
   showState(
@@ -123,6 +131,8 @@ const WHY = {
 const open = (info: ConflictInfo, data: ConflictData): void => {
   shown = data
   finished = false
+  const byLines = !data.whole && data.deleted !== 'both'
+  const resumed = draft.resume(byLines ? data.stamp : null)
   $('.js-ours').textContent = info.oursLabel
   $('.js-theirs').textContent = info.theirsLabel
   if (data.deleted === 'both')
@@ -142,7 +152,8 @@ const open = (info: ConflictInfo, data: ConflictData): void => {
   $('.js-stale').hidden = true
   $('.p-merge').classList.remove('is-state')
   editor?.destroy()
-  editor = mountMergeEditor($('.p-merge'), data, host)
+  editor = mountMergeEditor($('.p-merge'), data, host, resumed)
+  draft.paint()
 }
 
 /** Reads the conflict and shows it; void as soon as `ticket` is not the newest load any more. */
@@ -159,6 +170,7 @@ const load = async (ticket: number, replaceWork: boolean): Promise<void> => {
   // Only the list tells that the conflict is gone; any other failure to read it is shown as it is.
   if (!info.files.some((f) => f.path === stub.path)) {
     shown = null
+    draft.resume(null)
     return showState(
       `${stub.path} is not in conflict`,
       'It was resolved, or the operation was finished or aborted. You can close this tab.',
@@ -224,7 +236,20 @@ const reload = async (): Promise<void> => {
   if (agreed) await loadOrExplain()
 }
 
-/** The buttons of the message card and of the notice above the editor. */
+/** Throws away the draft of an earlier conflict, or what is merged in this one so far. */
+const discardDraft = async (): Promise<void> => {
+  const agreed = await ask({
+    title: 'Discard the draft?',
+    message: 'What you merged is dropped. The file itself stays as it is.',
+    ok: 'Discard',
+    danger: true,
+  })
+  if (!agreed) return
+  if (draft.aside()) draft.dropAside()
+  else await loadOrExplain()
+}
+
+/** The buttons of the message card and of the notices above the editor. */
 const onButton = async (e: MouseEvent): Promise<void> => {
   const b = closest(e, '[data-s]')
   if (!b) return
@@ -232,6 +257,8 @@ const onButton = async (e: MouseEvent): Promise<void> => {
   if (s === 'ours' || s === 'theirs') return void acceptSide(s)
   if (s === 'copy') return void (editor && copyText(editor.text()))
   if (s === 'reload') return reload()
+  if (s === 'copyDraft') return void copyText(draft.aside()?.text ?? '')
+  if (s === 'discardDraft') return discardDraft()
   if (s === 'next') {
     const info = await request('git.conflicts', { repo: stub.repo }).catch(() => null)
     const next = info?.files[0]
@@ -256,7 +283,7 @@ const watchRepo = (): void => {
 const init = async (): Promise<void> => {
   applyIcons()
   initTooltips()
-  for (const place of ['#state', '.js-stale'])
+  for (const place of ['#state', '.js-stale', '.js-draft'])
     $(place).addEventListener('click', (e) => void onButton(e))
   const doc = await orca.document?.get()
   const parsed = doc?.content.kind === 'text' ? parseStub(doc.content.text) : null
@@ -269,6 +296,8 @@ const init = async (): Promise<void> => {
   $('.js-path').textContent = stub.path
   $('.js-path').title = `${stub.repo}/${stub.path}`
   document.title = `Merge ${stub.path}`
+  draft = createMergeDraft(stub.path, unsavedWork)
+  await draft.load()
   watchRepo()
   watchJobs()
   await loadOrExplain()

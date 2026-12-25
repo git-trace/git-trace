@@ -34,11 +34,12 @@ export type MergeSession = {
   allSettled: () => boolean
 }
 
-export const createMergeSession = (data: ConflictData): MergeSession => {
+/** `resumed` is a merge of the same conflict to go on with; it counts as work from the start. */
+export const createMergeSession = (data: ConflictData, resumed?: Merge): MergeSession => {
   const orEmpty = (text: string | null): string => text ?? ''
   const fresh = (): Merge =>
     mergeTexts(orEmpty(data.base), orEmpty(data.ours), orEmpty(data.theirs))
-  let merge = fresh()
+  let merge = resumed ?? fresh()
   const initialText = mergedText(merge)
   const history: Merge[] = []
   let typingAt = -1
@@ -77,7 +78,7 @@ export const createMergeSession = (data: ConflictData): MergeSession => {
       remember()
       merge = startMerge([{ shape: 'stable', lines: splitLines(data.current ?? '') }])
     },
-    isDirty: () => history.length > 0 || mergedText(merge) !== initialText,
+    isDirty: () => resumed !== undefined || history.length > 0 || mergedText(merge) !== initialText,
     allSettled: () => merge.segments.every((_, i) => isSettled(merge, i)),
   }
 }

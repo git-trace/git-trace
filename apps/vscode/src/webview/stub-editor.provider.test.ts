@@ -1,77 +1,173 @@
-// Git Trace's editor tabs as VS Code sees them: a merge tab with work in it counts as unsaved.
+// Git Trace's editor tabs as VS Code sees them: a merge tab with work in it counts as unsaved, and
+// saving it keeps the work as a draft that the tab finds again.
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
 import type * as vscode from 'vscode'
 import { FakeEmitter, loadOnVscode } from '../host-bundle.testkit.ts'
 
 type Provider = vscode.CustomEditorProvider<vscode.CustomDocument>
-type Message = { t: string; unsaved?: boolean }
+type Tab = { text(): string; draft(): string | null }
 
 const uri = { scheme: 'git-trace', query: '', path: '/f.txt (merge).gittrace' } as vscode.Uri
-
-const openMergeTab = async () => {
-  const providers = new Map<string, Provider>()
-  const saves: unknown[] = []
-  const messages = new FakeEmitter<Message>()
-  const closed = new FakeEmitter<void>()
-  const fake = {
-    EventEmitter: FakeEmitter,
-    Disposable: { from: () => ({ dispose: () => undefined }) },
-    Uri: { joinPath: (base: object) => base },
-    window: {
-      registerCustomEditorProvider: (type: string, provider: Provider) => {
-        providers.set(type, provider)
-        return { dispose: () => undefined }
-      },
-    },
-    workspace: {
-      openTextDocument: async () => ({ getText: () => '{}' }),
-      save: async (saved: unknown) => void saves.push(saved),
-      fs: { readFile: async () => new TextEncoder().encode(PAGE) },
-    },
-  }
-  const { registerStubEditors } = await loadOnVscode<{
-    registerStubEditors: (context: object, bridge: object) => unknown
-  }>('webview/stub-editor.provider.ts', fake)
-  registerStubEditors({ extensionUri: uri }, { attach: () => ({ dispose: () => undefined }) })
-
-  const provider = providers.get('gitTrace.merge')
-  assert.ok(provider?.onDidChangeCustomDocument, 'the merge tab can be marked as unsaved')
-  const token = {} as vscode.CancellationToken
-  const document = await provider.openCustomDocument(uri, {} as never, token)
-  const changes: unknown[] = []
-  provider.onDidChangeCustomDocument((e: { document: unknown }) => void changes.push(e.document))
-  const webview = {
-    onDidReceiveMessage: messages.event,
-    asWebviewUri: () => 'https://w/dist',
-    cspSource: 'https://w',
-  }
-  const panel = { webview, onDidDispose: closed.event } as unknown as vscode.WebviewPanel
-  await provider.resolveCustomEditor(document, panel, token)
-  return { provider, document, changes, saves, messages, token }
-}
+const token = {} as vscode.CancellationToken
+const fileUri = (fsPath: string) => ({ fsPath, toString: () => fsPath }) as vscode.Uri
 
 const PAGE =
   '<link href="./assets/styles/merge.css" rel="stylesheet" />' +
   '<script src="./modules/conflicts/ui/merge-main.ts" type="module"></script>'
 
-test('merged work marks the tab as unsaved, and a plain save does not pass for Apply', async () => {
-  const { provider, document, changes, messages, token } = await openMergeTab()
-  await provider.saveCustomDocument(document, token)
-  messages.fire({ t: 'unsaved', unsaved: true })
-  messages.fire({ t: 'unsaved', unsaved: true })
-  assert.deepEqual(changes, [document])
-  await assert.rejects(async () => provider.saveCustomDocument(document, token), /Use Apply/)
-  await assert.rejects(
-    async () => provider.backupCustomDocument(document, {} as never, token),
-    /Use Apply/,
+/** Git Trace in a VS Code with storage of its own; `open` opens the merge tab of f.txt. */
+const startVscode = async (t: TestContext) => {
+  const storage = await mkdtemp(path.join(tmpdir(), 'git-trace-drafts-'))
+  t.after(() => rm(storage, { recursive: true, force: true }))
+  const providers = new Map<string, Provider>()
+  const saves: unknown[] = []
+  const notes: string[] = []
+  const tabs: Tab[] = []
+  const fake = {
+    EventEmitter: FakeEmitter,
+    Disposable: { from: () => ({ dispose: () => undefined }) },
+    Uri: {
+      joinPath: (base: vscode.Uri, ...parts: string[]) => fileUri(path.join(base.fsPath, ...parts)),
+      parse: fileUri,
+    },
+    window: {
+      registerCustomEditorProvider: (type: string, provider: Provider) => {
+        providers.set(type, provider)
+        return { dispose: () => undefined }
+      },
+      showInformationMessage: async (text: string) => void notes.push(text),
+    },
+    workspace: {
+      openTextDocument: async () => ({ getText: () => '{"v":1,"repo":"/r","path":"f.txt"}' }),
+      save: async (saved: unknown) => void saves.push(saved),
+      fs: {
+        readFile: async () => new TextEncoder().encode(PAGE),
+        delete: (file: vscode.Uri) => rm(file.fsPath),
+      },
+    },
+  }
+  const { registerStubEditors } = await loadOnVscode<{
+    registerStubEditors: (context: object, bridge: object) => unknown
+  }>('webview/stub-editor.provider.ts', fake)
+  registerStubEditors(
+    { extensionUri: fileUri('/ext'), globalStorageUri: fileUri(storage) },
+    {
+      attach: (_channel: object, _surface: string, _id: string, tab: Tab) => {
+        tabs.push(tab)
+        return { dispose: () => undefined }
+      },
+    },
   )
+  const provider = providers.get('gitTrace.merge')
+  assert.ok(provider?.onDidChangeCustomDocument, 'the merge tab can be marked as unsaved')
+  const changes: unknown[] = []
+  provider.onDidChangeCustomDocument((e: { document: unknown }) => void changes.push(e.document))
+
+  const open = async (backupId?: string) => {
+    const messages = new FakeEmitter<object>()
+    const closed = new FakeEmitter<void>()
+    const posted: { name?: string }[] = []
+    const pages: string[] = []
+    const webview = {
+      onDidReceiveMessage: messages.event,
+      postMessage: async (m: object) => void posted.push(m),
+      asWebviewUri: () => 'https://w/dist',
+      cspSource: 'https://w',
+      set html(page: string) {
+        pages.push(page)
+      },
+    }
+    const document = await provider.openCustomDocument(
+      uri,
+      { backupId, untitledDocumentData: undefined },
+      token,
+    )
+    const panel = { webview, onDidDispose: closed.event } as unknown as vscode.WebviewPanel
+    await provider.resolveCustomEditor(document, panel, token)
+    return {
+      document,
+      posted,
+      pages,
+      tell: (draft: string | null) => messages.fire({ t: 'draft', draft }),
+      /** The page starts: it asks for the draft it goes on with. */
+      load: () => tabs.at(-1)?.draft(),
+      close: () => {
+        closed.fire()
+        document.dispose()
+      },
+    }
+  }
+  const kept = () => readdir(path.join(storage, 'merge-drafts')).catch(() => [])
+  return { provider, changes, saves, notes, storage, open, kept }
+}
+
+test('saving a merge tab keeps its work, and the tab opened again has it', async (t) => {
+  const { provider, changes, notes, open, kept } = await startVscode(t)
+  const tab = await open()
+  assert.equal(tab.load(), null)
+  tab.tell('{"a":1}')
+  assert.deepEqual(changes, [tab.document])
+  await provider.saveCustomDocument(tab.document, token)
+  assert.deepEqual(
+    tab.posted.map((m) => m.name),
+    ['draft.saved'],
+  )
+  assert.equal((await kept()).length, 1)
+  tab.close()
+  assert.match(notes.join(), /f\.txt is not resolved yet/)
+  assert.equal((await open()).load(), '{"a":1}')
 })
 
-test('the tab is clean again once the page has nothing left to lose', async () => {
-  const { provider, document, saves, messages, token } = await openMergeTab()
-  messages.fire({ t: 'unsaved', unsaved: true })
-  messages.fire({ t: 'unsaved', unsaved: false })
-  assert.deepEqual(saves, [uri])
-  await provider.saveCustomDocument(document, token)
+test('work told while a draft is being written is saved too', async (t) => {
+  const { provider, open } = await startVscode(t)
+  const tab = await open()
+  tab.tell('{"a":1}')
+  const saving = provider.saveCustomDocument(tab.document, token)
+  tab.tell('{"a":2}')
+  await saving
+  tab.close()
+  assert.equal((await open()).load(), '{"a":2}')
+})
+
+test('the draft goes once the merge is applied or discarded, in a tab that is clean too', async (t) => {
+  const { provider, saves, notes, open, kept } = await startVscode(t)
+  const tab = await open()
+  tab.tell('{"a":1}')
+  await provider.saveCustomDocument(tab.document, token)
+  tab.tell(null)
+  assert.deepEqual(saves, [uri], 'a save turns the tab clean')
+  for (let i = 0; i < 100 && (await kept()).length; i++) await pause(10)
+  assert.deepEqual(await kept(), [])
+  await provider.saveCustomDocument(tab.document, token)
+  tab.close()
+  assert.deepEqual([notes, await kept()], [[], []])
+})
+
+test('a page that VS Code loads again goes on with work that was not saved', async (t) => {
+  const { open } = await startVscode(t)
+  const tab = await open()
+  tab.load()
+  tab.tell('{"a":1}')
+  assert.equal(tab.load(), '{"a":1}')
+})
+
+test('unsaved work comes back from the backup of a window that was closed', async (t) => {
+  const { provider, storage, open, kept } = await startVscode(t)
+  const tab = await open()
+  tab.tell('{"a":1}')
+  const destination = fileUri(path.join(storage, 'backups', 'one'))
+  const backup = await provider.backupCustomDocument(tab.document, { destination }, token)
+  assert.deepEqual(await kept(), [])
+  assert.equal((await open(backup.id)).load(), '{"a":1}')
+})
+
+test('Save As does not pass for Apply', async (t) => {
+  const { provider, open } = await startVscode(t)
+  const { document } = await open()
+  await assert.rejects(async () => provider.saveCustomDocumentAs(document, uri, token), /Use Apply/)
 })

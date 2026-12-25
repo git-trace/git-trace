@@ -17,7 +17,9 @@ export const registerStubEditors = (
           viewType,
           {
             resolveCustomTextEditor: async (document, panel) => {
-              const link = bridge.attach(panel.webview, 'editor', page, () => document.getText())
+              const link = bridge.attach(panel.webview, 'editor', page, {
+                text: () => document.getText(),
+              })
               panel.onDidDispose(() => link.dispose())
               await showPage(context, panel.webview, page, 'editor')
             },
