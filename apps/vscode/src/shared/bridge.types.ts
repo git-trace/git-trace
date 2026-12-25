@@ -1,6 +1,9 @@
 // Messages between a webview (the panel or an editor tab) and the extension host. The webview side
 // rebuilds Orca's `window.orca` from them; the host answers with the plugin's own handlers.
 
+/** A commit about to be made: of every tracked change (`all`), or of what is staged. */
+export type PlannedCommit = { repo: string; all: boolean }
+
 /** What a webview asks the extension host for. */
 export type FrameCall =
   | { method: 'request'; name: string; input: unknown; timeoutMs?: number }
@@ -10,6 +13,7 @@ export type FrameCall =
   | { method: 'document.get' }
   | { method: 'draft.find'; stamp: string | null }
   | { method: 'draft.dropAside' }
+  | { method: 'commit.before'; commit: PlannedCommit }
 
 export type FrameMessage =
   /** A page has started; any page the webview had before is gone, with what it waited for. */

@@ -1,5 +1,6 @@
 // The commit box above the changes list (the host's toasts take the bottom corner): message, the AI
 // writer, amend checkbox, Commit and Commit and push. Each repository has its own unfinished message.
+import { mayCommit } from '../../../core/ui/before-commit.service.ts'
 import { $ } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import { act } from '../../../core/ui/git-actions.service.ts'
@@ -152,6 +153,7 @@ const submit = async (push: boolean): Promise<void> => {
   }
   const all = plan === 'confirm-commit-all'
   if (all && !(await askToCommitAll(unstaged.length))) return
+  if (!(await mayCommit(repo, all))) return
   const { made, late } = await sendCommit({ message, amend, all }, repo, push)
   if (!made) return
   // The panel may show another repository by now, whose message has nothing to do with this commit.

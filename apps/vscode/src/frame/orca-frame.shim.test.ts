@@ -1,5 +1,5 @@
 // The frame shim in a page: the merge tab's unfinished work reaches the extension host after each
-// step that changes it.
+// step that changes it, and the question before a commit goes to it.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -23,7 +23,11 @@ test('the host hears of each new draft, and that there is none any more', async 
   await import('./orca-frame.shim.ts')
   type Draft = { find(stamp: string): Promise<unknown>; keep(read: () => unknown): void }
   const { orca } = page as unknown as {
-    orca: { document: { get(): Promise<unknown> }; mergeDraft: Draft }
+    orca: {
+      document: { get(): Promise<unknown> }
+      mergeDraft: Draft
+      beforeCommit(commit: object): Promise<unknown>
+    }
   }
   const told = () => sent.flatMap((m) => (m.t === 'draft' ? [m.draft] : []))
   const answer = (value: unknown): void => {
@@ -65,4 +69,13 @@ test('the host hears of each new draft, and that there is none any more', async 
     sent.slice(-2).map((m) => (m.t === 'draft' ? m.draft : m.t === 'call' && m.call.method)),
     [null, 'draft.find'],
   )
+
+  const allowed = orca.beforeCommit({ repo: '/r', all: true })
+  const asked = sent.at(-1)
+  assert.deepEqual(asked?.t === 'call' && asked.call, {
+    method: 'commit.before',
+    commit: { repo: '/r', all: true },
+  })
+  answer(false)
+  assert.equal(await allowed, false)
 })
