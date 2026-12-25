@@ -7,7 +7,7 @@ import { logActions } from '../../modules/log/worker/log.actions.ts'
 import { rebaseActions } from '../../modules/rebase/worker/rebase.actions.ts'
 import { stashActions } from '../../modules/stash/worker/stash.actions.ts'
 import type { ActionContext } from './action.types.ts'
-import { GitError, TIMED_OUT } from './git-runner.ts'
+import { GitError } from './git-runner.ts'
 
 export type { ActionContext, PullMode } from './action.types.ts'
 
@@ -23,16 +23,6 @@ const handlers: Readonly<Record<string, AnyHandler>> = {
   ...(rebaseActions as unknown as Record<string, AnyHandler>),
 }
 
-/** A write that was stopped half way may have changed the repository, or the remote, already. */
-const withWarning = (err: unknown): unknown =>
-  err instanceof GitError && err.code === TIMED_OUT
-    ? new GitError(
-        `${err.message} and was stopped. Part of its work may be done already: ` +
-          'look at the log and the changes before you try again.',
-        err,
-      )
-    : err
-
 export const runAction = async (
   repo: string,
   a: GitAction,
@@ -41,9 +31,5 @@ export const runAction = async (
   // The op comes from the panel: only the handlers' own keys count ("constructor" is not an action).
   if (!Object.prototype.hasOwnProperty.call(handlers, a.op))
     throw new GitError(`Unknown action: ${(a as { op?: string }).op}`)
-  try {
-    return await handlers[a.op](repo, a, ctx)
-  } catch (err) {
-    throw withWarning(err)
-  }
+  return handlers[a.op](repo, a, ctx)
 }

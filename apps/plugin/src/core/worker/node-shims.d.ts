@@ -3,8 +3,6 @@ declare const process: {
   platform: string
   env: Record<string, string | undefined>
   resourcesPath?: string
-  /** Signals a process (0 only asks for it), or with -pid its group; throws when there is none. */
-  kill(pid: number, signal?: 'SIGTERM' | 'SIGKILL' | 0): void
 }
 
 interface Buffer extends Uint8Array {
@@ -29,9 +27,6 @@ declare module 'node:child_process' {
     stdout: Stream | null
     stderr: Stream | null
     stdin: Stream | null
-    pid?: number
-    /** Set once the process itself has ended, also while something it started holds its output. */
-    exitCode: number | null
     kill(): void
     on(event: 'error', cb: (err: Error) => void): void
     on(event: 'close', cb: (code: number | null) => void): void
@@ -43,7 +38,6 @@ declare module 'node:child_process' {
       cwd?: string
       env?: Record<string, string | undefined>
       windowsHide?: boolean
-      detached?: boolean
       stdio?: string[]
       shell?: boolean
     },

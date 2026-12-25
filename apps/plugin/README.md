@@ -28,7 +28,7 @@ A fast Git panel for [Orca](https://github.com/stablyai/orca): commit log with g
 ## Requirements
 
 - Orca 1.4.291 or newer.
-- `git` on the `PATH` of the Orca host (inside the distro for WSL workspaces). Force push needs git 2.30 or newer, which can tell whether the remote has commits you have not seen. A commit, fetch, pull or push started in the panel is stopped after 110 seconds, together with its hooks; run a longer one in a terminal. git 2.38 or newer gives exact conflict predictions on the Worktrees tab.
+- `git` on the `PATH` of the Orca host (inside the distro for WSL workspaces). Force push needs git 2.30 or newer, which can tell whether the remote has commits you have not seen. A commit, fetch, pull or push started in the panel is stopped after 110 seconds; run a longer one in a terminal. git 2.38 or newer gives exact conflict predictions on the Worktrees tab.
 
 ## Install
 
