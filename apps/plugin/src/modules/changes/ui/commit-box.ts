@@ -67,25 +67,39 @@ const askToCommitAll = async (trackedCount: number): Promise<boolean> => {
   return Boolean(answer)
 }
 
+const NOT_PUSHED = {
+  coming: 'This commit will not be pushed',
+  title: 'Committed, not pushed',
+  hint: 'It takes too long for that. Push it yourself once the commit is made.',
+}
+
 type CommitRequest = { message: string; amend: boolean; all: boolean }
 
 /**
- * Makes the commit; true when it exists. When a push follows, the toast and the refresh wait for it: a
- * refresh still running as the push ends would leave its commits shown as not pushed.
+ * Makes the commit. When a push follows, the toast and the refresh wait for it: a refresh still running
+ * as the push ends would leave its commits shown as not pushed.
+ *
+ * After a commit that took longer than a request may (`late`) nothing is pushed: minutes have passed, and
+ * the push would come or not depending on whether this panel stayed open.
  */
 const sendCommit = async (
   req: CommitRequest,
   repo: string | null,
   pushFollows: boolean,
-): Promise<boolean> => {
+): Promise<{ made: boolean; late: boolean }> => {
+  let late = false
+  const onLate = (): void => {
+    late = true
+    if (pushFollows) toast(NOT_PUSHED.coming, NOT_PUSHED.hint, { kind: 'warn', timeout: 10_000 })
+  }
   const report = pushFollows
     ? { quiet: true, refresh: false }
     : { success: successCaption(req.amend) }
   try {
-    return await act('commit', req, { ...report, repo })
+    return { made: await act('commit', req, { ...report, repo, onLate }), late }
   } catch (err) {
     toastError('Commit failed', err)
-    return false
+    return { made: false, late }
   }
 }
 
@@ -110,6 +124,11 @@ const resetForm = (): void => {
   clearChangesDiff()
 }
 
+const untickAmend = (): void => {
+  amendToggle().checked = false
+  paintCommitButtons()
+}
+
 const submit = async (push: boolean): Promise<void> => {
   const { repo } = state
   const branch = (state.status ?? state.branches?.head)?.branch ?? ''
@@ -130,11 +149,17 @@ const submit = async (push: boolean): Promise<void> => {
   }
   const all = plan === 'confirm-commit-all'
   if (all && !(await askToCommitAll(unstaged.length))) return
-  if (!(await sendCommit({ message, amend, all }, repo, push))) return
+  const { made, late } = await sendCommit({ message, amend, all }, repo, push)
+  if (!made) return
   // The panel may show another repository by now, whose message has nothing to do with this commit.
-  if (repo === state.repo) resetForm()
-  else if (repo && drafts.get(repo)?.trim() === message) drafts.delete(repo)
-  if (push) await pushCommitted(repo, branch)
+  const onShow = repo === state.repo
+  if (!onShow && repo && drafts.get(repo)?.trim() === message) drafts.delete(repo)
+  if (onShow && messageField().value.trim() === message) resetForm()
+  // The next message was begun meanwhile; Amend was for the commit that is made.
+  else if (onShow) untickAmend()
+  if (!push) return
+  if (late) toast(NOT_PUSHED.title, branch ? `Push ${branch} when you are ready.` : '')
+  else await pushCommitted(repo, branch)
 }
 
 /** Ticking amend with an empty box fills in the message of the last commit. */

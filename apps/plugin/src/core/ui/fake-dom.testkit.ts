@@ -99,8 +99,9 @@ export class FakeElement {
 export type PanelRequest = { name: keyof PluginRequests; input: Record<string, unknown> }
 
 /**
- * Installs the document and an `orca` whose requests go to `answer`. Returns the element finder and
- * the log of requests. Each test file runs in its own process, so nothing has to be taken down.
+ * Installs the document and an `orca` whose requests go to `answer`. Returns the element finder, the log
+ * of requests and `emit`, which delivers an event of the worker. Each test file runs in its own process,
+ * so nothing has to be taken down.
  */
 export const installFakePanel = (answer: (request: PanelRequest) => unknown) => {
   const requests: PanelRequest[] = []
@@ -114,6 +115,14 @@ export const installFakePanel = (answer: (request: PanelRequest) => unknown) => 
   const request = async (name: keyof PluginRequests, input: Record<string, unknown>) => {
     requests.push({ name, input })
     return answer({ name, input })
+  }
+  const heard = new Map<string, Listener[]>()
+  const on = (event: string, listener: Listener) => {
+    heard.set(event, [...(heard.get(event) ?? []), listener])
+    return { dispose: () => {} }
+  }
+  const emit = (event: string, payload: object): void => {
+    for (const listener of heard.get(event) ?? []) void listener(payload)
   }
   // A toast waits up to 15 seconds to fade, and the board polls for as long as the panel lives; neither
   // may keep the test process alive.
@@ -140,12 +149,12 @@ export const installFakePanel = (answer: (request: PanelRequest) => unknown) => 
     removeEventListener: () => {},
     innerWidth: 900,
     innerHeight: 600,
-    orca: { plugin: { request, on: () => {} } },
+    orca: { plugin: { request, on } },
   })
   const find = (selector: string): FakeElement => page.querySelector(selector) as FakeElement
   /** Lets every answered request and what follows from it run. */
   const settle = async (): Promise<void> => {
     for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done, 0))
   }
-  return { find, requests, settle }
+  return { find, requests, settle, emit }
 }

@@ -3,17 +3,15 @@
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
 import { assertRefName, assertRev } from '../../../core/worker/git-guards.ts'
-import { GitError, NETWORK, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
+import { GitError, runGit } from '../../../core/worker/git-runner.ts'
+import { writeGit } from '../../../core/worker/git-write.ts'
 import { splitRemoteName } from './branches.parse.ts'
 import { remoteNames } from './branches.read.ts'
 import { push } from './branches.push.ts'
 import { pullArgs, pullSource, trackedUpstream } from './branches.sync.ts'
 
-/** Runs git with the arguments given as plain parameters. */
-const git = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args)
-
-/** Same, for commands that reach a remote and get the longer timeout. */
-const gitOnline = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args, NETWORK)
+/** Runs a write with the arguments given as plain parameters. */
+const git = (repo: string, ...args: string[]): Promise<string> => writeGit(repo, args)
 
 /** True when a local branch called `name` exists. */
 const hasLocalBranch = async (repo: string, name: string): Promise<boolean> => {
@@ -45,7 +43,7 @@ const updateBranch = async (repo: string, branchInput: string): Promise<string> 
   const branch = assertRefName(branchInput, 'branch')
   const tracked = await trackedUpstream(repo, branch)
   if (!tracked) throw new GitError(`${branch} has no upstream branch`)
-  return gitOnline(repo, 'fetch', tracked.remote, `${tracked.merge}:refs/heads/${branch}`)
+  return git(repo, 'fetch', tracked.remote, `${tracked.merge}:refs/heads/${branch}`)
 }
 
 /** True when `start` is the branch called `name` on one of the remotes. */
@@ -77,7 +75,7 @@ const deleteBranch = async (
   const target = assertRefName(a.name, 'branch')
   if (!a.remote) return git(repo, 'branch', a.force ? '-D' : '-d', target)
   const parts = splitRemoteName(target, await remoteNames(repo))
-  return gitOnline(repo, 'push', parts.remote, '--delete', parts.branch)
+  return git(repo, 'push', parts.remote, '--delete', parts.branch)
 }
 
 const createTag = (repo: string, a: { name: string; hash: string; message?: string }) => {
@@ -85,15 +83,15 @@ const createTag = (repo: string, a: { name: string; hash: string; message?: stri
   const commit = assertRev(a.hash)
   if (!a.message) return git(repo, 'tag', tagName, commit)
   // An annotated tag reads its message from stdin, which keeps it out of the argument list.
-  return runGit(repo, ['tag', '-a', '-F', '-', tagName, commit], { input: String(a.message) })
+  return writeGit(repo, ['tag', '-a', '-F', '-', tagName, commit], { input: String(a.message) })
 }
 
 export const branchActions: ActionHandlers<BranchAction> = {
-  fetch: (repo) => gitOnline(repo, 'fetch', '--all', '--prune', '--tags'),
+  fetch: (repo) => git(repo, 'fetch', '--all', '--prune', '--tags'),
   pull: async (repo, a, ctx) => {
     const mode = a.rebase ? 'rebase' : await ctx.pullMode()
     const source = await pullSource(repo, a)
-    return runGit(repo, [...pullArgs(mode), ...source], NETWORK)
+    return git(repo, ...pullArgs(mode), ...source)
   },
   push: (repo, a) => push(repo, a),
   updateBranch: (repo, a) => updateBranch(repo, a.branch),
@@ -104,8 +102,8 @@ export const branchActions: ActionHandlers<BranchAction> = {
     return git(repo, 'branch', '-m', from, assertRefName(a.to, 'new name'))
   },
   deleteBranch: (repo, a) => deleteBranch(repo, a),
-  merge: (repo, a) => runGit(repo, ['merge', '--no-edit', assertRev(a.ref)], WITH_HOOKS),
-  rebase: (repo, a) => runGit(repo, ['rebase', assertRev(a.ref)], WITH_HOOKS),
+  merge: (repo, a) => git(repo, 'merge', '--no-edit', assertRev(a.ref)),
+  rebase: (repo, a) => git(repo, 'rebase', assertRev(a.ref)),
   createTag: (repo, a) => createTag(repo, a),
   deleteTag: (repo, a) => git(repo, 'tag', '-d', assertRefName(a.name, 'tag')),
 }

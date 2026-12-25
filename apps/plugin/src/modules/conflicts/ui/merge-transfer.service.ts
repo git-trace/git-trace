@@ -1,6 +1,7 @@
 // Moves a conflicted file between the merge tab and the worker. A message between the two is limited
 // in size, so a large version comes, and a large Result goes, in parts. Small files take one message.
 import type { ConflictData, VersionHead } from '#src/modules/conflicts/conflicts.types.ts'
+import { sendWrite } from '../../../core/ui/jobs.service.ts'
 import { request } from '../../../core/ui/request.service.ts'
 import { splitText } from '../../../core/shared/text-parts.ts'
 
@@ -26,21 +27,22 @@ export const loadConflict = async (repo: string, path: string): Promise<Conflict
 
 /**
  * Writes the Result of `conflict` and marks the file resolved. The worker writes only once it has all
- * of it, and only while the file still has that conflict.
+ * of it, and only while the file still has that conflict. `onLate`: see sendWrite.
  */
 export const saveResult = async (
   repo: string,
   { path, stamp }: Pick<ConflictData, 'path' | 'stamp'>,
   content: string,
+  onLate: (stopHint: string) => void = () => {},
 ): Promise<void> => {
   const parts = splitText(content, SEND_BYTES)
   if (parts.length === 1) {
-    await request('git.action', { repo, op: 'writeResolved', path, stamp, content })
+    await sendWrite({ repo, op: 'writeResolved', path, stamp, content }, onLate)
     return
   }
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
   for (const [index, text] of parts.entries())
     await request('merge.resultPart', { repo, path, id, index, text })
   const upload = { id, parts: parts.length }
-  await request('git.action', { repo, op: 'writeResolved', path, stamp, upload })
+  await sendWrite({ repo, op: 'writeResolved', path, stamp, upload }, onLate)
 }

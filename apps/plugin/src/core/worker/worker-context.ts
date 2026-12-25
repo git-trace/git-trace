@@ -4,7 +4,11 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { ViewRequest } from '#src/core/shared/view.types.ts'
 import type { StatusTracker } from '#src/modules/status-bar/worker/status-tracker.ts'
 import type { WorkerContext } from '#src/core/worker/worker.types.ts'
+import { countConflicts } from '../../modules/conflicts/worker/conflicts.ts'
+import { CONFLICT_PRONE } from '../shared/action-names.constants.ts'
 import { runAction, type PullMode } from './action-dispatch.ts'
+import { stopHint } from './git-write.ts'
+import { createJobs } from './jobs.ts'
 import { revealPanel } from './reveal-panel.ts'
 
 /** A view requested while no panel was loaded stays available this long. */
@@ -19,14 +23,23 @@ export const createWorkerContext = (orca: OrcaWorkerApi, tracker: StatusTracker)
   const announceChange = (repo: string, reason: string, from: string | null): void =>
     orca.panels.post('repo.changed', { repo, reason, from })
 
-  const act: WorkerContext['act'] = async (repo, action, from = null) => {
-    try {
-      return await runAction(repo, action, { pullMode })
-    } finally {
-      // Even a failed action can leave changes behind (a pull that stopped on conflicts).
-      if (tracker.repo() === repo) void tracker.refresh()
-      announceChange(repo, action.op, from)
+  const jobs = createJobs({
+    announce: (list) => orca.panels.post('jobs.changed', { jobs: list }),
+    stopHint,
+    conflictsAfter: async (repo, op) => (CONFLICT_PRONE.has(op) ? countConflicts(repo) : 0),
+  })
+
+  const act: WorkerContext['act'] = (repo, action, { panel = null, ...waiting }) => {
+    const work = async (): Promise<string> => {
+      try {
+        return await runAction(repo, action, { pullMode })
+      } finally {
+        // Even a failed action can leave changes behind (a pull that stopped on conflicts).
+        if (tracker.repo() === repo) void tracker.refresh()
+        announceChange(repo, action.op, panel)
+      }
     }
+    return jobs.run(repo, action.op, work, waiting)
   }
 
   // The last requested view, kept for a panel that is not loaded yet (it asks with ui.pending).
@@ -51,5 +64,5 @@ export const createWorkerContext = (orca: OrcaWorkerApi, tracker: StatusTracker)
     return Date.now() - taken.since < PENDING_VIEW_TTL_MS ? taken.view : null
   }
 
-  return { tracker, act, show, showFromCommand, takePending }
+  return { tracker, act, jobs, show, showFromCommand, takePending }
 }

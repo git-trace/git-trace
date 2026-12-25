@@ -28,11 +28,14 @@ export const onBusy = (fn: (busy: boolean) => void): void => {
 /** Orca caps a request at two minutes. */
 const MAX_TIMEOUT = 120_000
 
+/** A write gets all the time there is: the worker answers a little before the end of it. */
+const defaultTimeout = (name: string): number => (name === 'git.action' ? MAX_TIMEOUT : 60_000)
+
 /** `quiet` keeps a background read off the busy spinner. */
 export const request = async <K extends keyof PluginRequests>(
   name: K,
   input?: PluginRequestInput<K>,
-  timeoutMs = 60_000,
+  timeoutMs = defaultTimeout(name),
   quiet = false,
 ): Promise<PluginRequestOutput<K>> => {
   if (!quiet) setBusy(1)

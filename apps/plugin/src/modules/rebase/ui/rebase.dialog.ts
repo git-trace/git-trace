@@ -18,9 +18,6 @@ import {
   toRequest,
 } from './rebase-steps.ts'
 
-// Reworded commits run the commit hooks; the worker gives up a little before this.
-const REBASE_TIMEOUT_MS = 120_000
-
 const MOVED_TITLE = 'Interactive rebase closed'
 const MOVED_HINT = 'The panel moved to another repository or worktree. Nothing was rebased.'
 
@@ -85,11 +82,7 @@ const start = async (): Promise<void> => {
   const steps = toRequest(dialog.steps)
   const kept = steps.filter((s) => s.action !== 'drop').length
   close()
-  const done = await tryAct(
-    'rebaseSteps',
-    { from: dialog.from, steps },
-    { quiet: true, timeoutMs: REBASE_TIMEOUT_MS, repo },
-  )
+  const done = await tryAct('rebaseSteps', { from: dialog.from, steps }, { quiet: true, repo })
   if (!done) return
   // An edit step stops the rebase on purpose, without conflicts: say how to go on.
   const status = await request('git.status', { repo }).catch(() => null)

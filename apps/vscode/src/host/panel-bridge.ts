@@ -32,6 +32,8 @@ type Frame = {
   channel: FrameChannel
   /** Editor tabs: the text of the stub file the tab was opened on. */
   documentText?: () => string
+  /** Aborts when the webview is gone: nobody hears the answers it was waiting for. */
+  closed: AbortController
 }
 
 /** Orca's defaults: a minute unless the panel asks for more, never past two. */
@@ -90,11 +92,10 @@ export const createPanelBridge = (services: FrameServices) => {
         reject(codedError('The request took too long', 'timeout'))
       }, limit)
     })
+    const signal = AbortSignal.any([controller.signal, frame.closed.signal])
     const panel = { id: frame.id, surface: frame.surface, contributionId: frame.contributionId }
     try {
-      const work = Promise.resolve(
-        handler(input ?? undefined, { panel, signal: controller.signal }),
-      )
+      const work = Promise.resolve(handler(input ?? undefined, { panel, signal }))
       return await Promise.race([work, timeout])
     } finally {
       clearTimeout(timer)
@@ -135,6 +136,7 @@ export const createPanelBridge = (services: FrameServices) => {
       contributionId,
       channel,
       documentText,
+      closed: new AbortController(),
     }
     frames.set(frame.id, frame)
     const listening = channel.onDidReceiveMessage(async (message) => {
@@ -151,6 +153,7 @@ export const createPanelBridge = (services: FrameServices) => {
       dispose: () => {
         listening.dispose()
         frames.delete(frame.id)
+        frame.closed.abort()
       },
     }
   }

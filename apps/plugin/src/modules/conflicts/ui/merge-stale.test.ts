@@ -37,6 +37,8 @@ const openTab = async (whole: false | 'binary' = false) => {
   const repo = {
     stamp: 'step 1' as string | null,
     write: (): unknown => ({ output: '' }),
+    /** The writes still at work, when one takes longer than a request may. */
+    jobs: [] as object[],
     /** Reading the conflict takes until this settles. */
     slowness: Promise.resolve() as Promise<unknown>,
     /** Every read of the list of conflicts, or of the conflict itself, fails. */
@@ -65,21 +67,19 @@ const openTab = async (whole: false | 'binary' = false) => {
         return { stamp: repo.stamp }
       case 'git.action':
         return repo.write()
+      case 'git.jobs':
+        return { jobs: repo.jobs }
       default:
         return {}
     }
   })
-  let changed: (event: object) => void = () => {}
-  const { orca } = globalThis as unknown as { orca: { plugin: object } }
+  const { orca } = globalThis as unknown as { orca: object }
   Object.assign(orca, {
     document: {
       get: async () => ({
         content: { kind: 'text', text: JSON.stringify({ v: 1, repo: REPO, path: PATH }) },
       }),
     },
-  })
-  Object.assign(orca.plugin, {
-    on: (_event: string, listener: typeof changed) => (changed = listener),
   })
   const made: ReturnType<typeof page.find>[] = []
   const doc = document as unknown as { createElement: () => (typeof made)[number] }
@@ -118,7 +118,12 @@ const openTab = async (whole: false | 'binary' = false) => {
       await page.settle()
     },
     repoChanged: async () => {
-      changed({ repo: REPO })
+      page.emit('repo.changed', { repo: REPO })
+      await page.settle()
+    },
+    jobEnds: async (state: 'done' | 'failed', text: string) => {
+      repo.jobs = repo.jobs.map((job) => ({ ...job, state, text }))
+      page.emit('jobs.changed', { jobs: repo.jobs })
       await page.settle()
     },
   }
@@ -296,4 +301,20 @@ test('taking a whole side names the conflict too, from the editor and from a car
     card.writes().map((w) => [w.op, w.side, w.stamp]),
     [['resolveSide', 'theirs', 'step 1']],
   )
+})
+
+test('an Apply that takes long keeps the Result on screen until git is done with it', async () => {
+  for (const ending of ['done', 'failed'] as const) {
+    const tab = await openTab()
+    tab.repo.jobs = [{ id: 'job', repo: REPO, op: 'writeResolved', state: 'running', text: '' }]
+    tab.repo.write = () => ({ output: 'To stop it, run in a terminal: kill -INT -7', job: 'job' })
+    await tab.takeOurs()
+    await tab.apply()
+    assert.match(tab.toasts(), /still resolving the file[^]*kill -INT -7/)
+    assert.equal(tab.editorShown(), true)
+    await tab.jobEnds(ending, ending === 'done' ? '' : 'the filter failed')
+    if (ending === 'done') assert.match(tab.card(), /is resolved/)
+    else assert.match(tab.toasts(), /Could not save the Result[^]*the filter failed/)
+    assert.equal(tab.editorShown(), ending === 'failed')
+  }
 })

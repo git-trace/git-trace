@@ -1,5 +1,6 @@
 // Starting git for the worker: where a repository lives (plain folder or inside WSL), the command line
-// and environment used there, and the helpers that run it and collect its output.
+// and environment used there, and the helpers that read from it. Commands that change something go
+// through writeGit (git-write.ts), which never ends them.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { isAbsolute, join, posix } from 'node:path'
 
@@ -109,6 +110,18 @@ class GitError extends Error {
 
 export { GitError }
 
+/** The error of a git command that failed: what it printed, or else how it ended. */
+export const gitFailure = (
+  args: string[],
+  out: { stdout: string; stderr: string },
+  code: number | null,
+): GitError => {
+  const verb = args.find((arg, i) => !arg.startsWith('-') && args[i - 1] !== '-c')
+  const stderr = out.stderr.trim()
+  const message = stderr || out.stdout.trim() || `git ${verb} exited with code ${code}`
+  return new GitError(message, { stderr, exitCode: code })
+}
+
 export type RunOptions = {
   input?: string
   timeoutMs?: number
@@ -121,21 +134,12 @@ export type RunOptions = {
 
 const DEFAULT_TIMEOUT_MS = 60_000
 
-/**
- * For writes that may run long. A little under the two minutes a panel waits at most, so that it is
- * git's own outcome that is reported and nothing goes on behind a "failed".
- */
-const LONG_WRITE = { timeoutMs: 110_000 }
-
-/** Commands that make commits: the project's hooks run inside them and may lint or test for a while. */
-export const WITH_HOOKS = LONG_WRITE
-
-/** Commands that reach a remote. */
-export const NETWORK = LONG_WRITE
-
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 
-/** Runs git and resolves with raw stdout. Output past `maxBytes` is cut off and still resolves. */
+/**
+ * Runs git and resolves with raw stdout. Output past `maxBytes` is cut off and still resolves. A command
+ * that takes longer than `timeoutMs` is ended, so this is for commands that only read.
+ */
 export const runGitBuffer = (
   repo: string,
   args: string[],
@@ -145,7 +149,6 @@ export const runGitBuffer = (
   const accepted = opts.okExitCodes ?? [0]
   const cap = opts.maxBytes ?? DEFAULT_MAX_BYTES
   const launch = buildCommand(repo, args, process.platform, opts.literalPathspecs ?? true, opts.env)
-  const verb = args[0]
 
   return new Promise<Buffer>((resolve, reject) => {
     let settled = false
@@ -177,7 +180,7 @@ export const runGitBuffer = (
     const clock = setTimeout(() => {
       proc.kill()
       const seconds = Math.round(timeoutMs / 1000)
-      finish(() => reject(new GitError(`git ${verb} timed out after ${seconds} s`)))
+      finish(() => reject(new GitError(`git ${args[0]} timed out after ${seconds} s`)))
     }, timeoutMs)
 
     proc.stdout?.on('data', (chunk: Buffer) => {
@@ -205,10 +208,9 @@ export const runGitBuffer = (
         finish(() => resolve(stdout))
         return
       }
-      const errText = Buffer.concat(stderrChunks).toString('utf8').trim()
-      const message =
-        errText || stdout.toString('utf8').trim() || `git ${verb} exited with code ${code}`
-      finish(() => reject(new GitError(message, { stderr: errText, exitCode: code })))
+      const stderr = Buffer.concat(stderrChunks).toString('utf8')
+      const failure = gitFailure(args, { stdout: stdout.toString('utf8'), stderr }, code)
+      finish(() => reject(failure))
     })
 
     // git can exit before it has read all of its input; that EPIPE is not an error here.

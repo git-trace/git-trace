@@ -3,6 +3,8 @@ declare const process: {
   platform: string
   env: Record<string, string | undefined>
   resourcesPath?: string
+  execPath: string
+  execArgv: string[]
 }
 
 interface Buffer extends Uint8Array {
@@ -11,6 +13,7 @@ interface Buffer extends Uint8Array {
   equals(other: Uint8Array): boolean
 }
 declare const Buffer: {
+  alloc(size: number): Buffer
   concat(list: readonly Uint8Array[]): Buffer
   from(data: string, encoding?: 'utf8'): Buffer
   from(bytes: number[]): Buffer
@@ -27,9 +30,10 @@ declare module 'node:child_process' {
     stdout: Stream | null
     stderr: Stream | null
     stdin: Stream | null
-    kill(): void
+    pid?: number
+    kill(signal?: 'SIGKILL'): void
     on(event: 'error', cb: (err: Error) => void): void
-    on(event: 'close', cb: (code: number | null) => void): void
+    on(event: 'close', cb: (code: number | null, signal: string | null) => void): void
   }
   export function spawn(
     file: string,
@@ -38,7 +42,9 @@ declare module 'node:child_process' {
       cwd?: string
       env?: Record<string, string | undefined>
       windowsHide?: boolean
-      stdio?: string[]
+      detached?: boolean
+      /** 'pipe', 'ignore', or an open file. */
+      stdio?: (string | number)[]
       shell?: boolean
     },
   ): ChildProcess
@@ -57,6 +63,7 @@ declare module 'node:child_process' {
 
 declare module 'node:fs' {
   export function existsSync(path: string): boolean
+  export function readdirSync(path: string): string[]
   export function readFileSync(path: string, encoding: 'utf8'): string
   export function mkdtempSync(prefix: string): string
   export function writeFileSync(path: string, data: string | Uint8Array): void
@@ -75,6 +82,20 @@ declare module 'node:fs/promises' {
   export function mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>
   export function readdir(path: string): Promise<string[]>
   export function unlink(path: string): Promise<void>
+  export function mkdtemp(prefix: string): Promise<string>
+  export function rm(path: string, options: { recursive?: boolean; force?: boolean }): Promise<void>
+  export type FileHandle = {
+    readonly fd: number
+    stat(): Promise<Stats>
+    read(
+      buffer: Buffer,
+      offset: number,
+      length: number,
+      position: number,
+    ): Promise<{ bytesRead: number; buffer: Buffer }>
+    close(): Promise<void>
+  }
+  export function open(path: string, flags: 'r' | 'a+'): Promise<FileHandle>
 }
 
 declare module 'node:crypto' {

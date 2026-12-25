@@ -11,7 +11,8 @@ import { initTooltips } from '../../../core/ui/tooltip.ts'
 import { esc, plural } from '../../../core/ui/format.utils.ts'
 import type { MergeSide } from '#src/modules/conflicts/ui/merge-model.ts'
 import { mountMergeEditor } from './merge-editor.ts'
-import { ask, copyText, toastError } from '../../../core/ui/overlay.ts'
+import { sendWrite, watchJobs } from '../../../core/ui/jobs.service.ts'
+import { ask, copyText, toast, toastError } from '../../../core/ui/overlay.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
 import { loadConflict, saveResult } from './merge-transfer.service.ts'
 
@@ -60,6 +61,12 @@ const showDone = async (how: string): Promise<void> => {
   )
 }
 
+/** Git takes longer than a request may, such as a filter that is slow on this file. */
+const sayLate = (stopHint: string): void => {
+  const detail = ['This tab says when it is done.', stopHint].filter(Boolean).join('\n')
+  toast('Git is still resolving the file', detail, { kind: 'warn', timeout: 10_000 })
+}
+
 /** Runs a write once at a time. The tab keeps its content until the write has succeeded. */
 const settle = async (
   write: (conflict: ConflictData) => Promise<unknown>,
@@ -84,13 +91,7 @@ const settle = async (
 const acceptSide = (side: MergeSide): Promise<boolean> =>
   settle(
     ({ stamp }) =>
-      request('git.action', {
-        repo: stub.repo,
-        op: 'resolveSide',
-        paths: [stub.path],
-        side,
-        stamp,
-      }),
+      sendWrite({ repo: stub.repo, op: 'resolveSide', paths: [stub.path], side, stamp }, sayLate),
     `Accepted ${side === 'ours' ? 'yours' : 'theirs'}.`,
     'Could not resolve the file',
   )
@@ -98,7 +99,7 @@ const acceptSide = (side: MergeSide): Promise<boolean> =>
 const host = {
   apply: (content: string): Promise<boolean> =>
     settle(
-      (conflict) => saveResult(stub.repo, conflict, content),
+      (conflict) => saveResult(stub.repo, conflict, content, sayLate),
       'Saved the Result and marked it resolved.',
       'Could not save the Result',
     ),
@@ -263,6 +264,7 @@ const init = async (): Promise<void> => {
   $('.js-path').title = `${stub.repo}/${stub.path}`
   document.title = `Merge ${stub.path}`
   watchRepo()
+  watchJobs()
   await loadOrExplain()
   addEventListener('beforeunload', (e) => {
     if (editor?.dirty() && !finished) e.preventDefault()
