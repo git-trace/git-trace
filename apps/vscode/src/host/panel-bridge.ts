@@ -7,6 +7,7 @@ import type {
   FrameMessage,
   HostError,
   HostMessage,
+  PlannedCommit,
 } from '@/shared/bridge.types.ts'
 
 type Surface = 'panel' | 'editor'
@@ -24,11 +25,12 @@ export type FrameChannel = {
   onDidReceiveMessage(listener: (message: FrameMessage) => unknown): Disposable
 }
 
-/** Storage and settings, shared with the worker. */
+/** Storage and settings, shared with the worker, and what is asked before a commit. */
 export type FrameServices = {
   storageGet(key: string): unknown
   storageSet(key: string, value: unknown): PromiseLike<unknown>
   settingsGet(key: string): unknown
+  beforeCommit(commit: PlannedCommit): Promise<boolean>
 }
 
 /** What an editor tab was opened on. */
@@ -150,6 +152,9 @@ export const createPanelBridge = (services: FrameServices) => {
         return frame.document?.drafts?.find(call.stamp)
       case 'draft.dropAside':
         return frame.document?.drafts?.dropAside()
+      // Not a request: those end after two minutes, and a person may take longer to answer.
+      case 'commit.before':
+        return services.beforeCommit(call.commit)
     }
   }
 

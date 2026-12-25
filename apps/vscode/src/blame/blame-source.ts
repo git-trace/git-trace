@@ -13,7 +13,7 @@ type Place = { repo: string; prefix: string }
  * Where a folder is, or null outside Git (and inside its own data folder). Git names the path inside
  * the worktree: a folder opened through a symbolic link does not start with the root git prints.
  */
-const findRepo = (dir: string): Promise<Place | null> =>
+export const findRepo = (dir: string): Promise<Place | null> =>
   runGit(dir, ['rev-parse', '--show-toplevel', '--show-prefix']).then(
     (out) => {
       const [top, prefix = ''] = out.split('\n')

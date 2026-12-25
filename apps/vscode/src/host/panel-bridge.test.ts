@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { FrameCall, FrameMessage, HostMessage } from '@/shared/bridge.types.ts'
-import { createPanelBridge } from './panel-bridge.ts'
+import { createPanelBridge, type FrameServices } from './panel-bridge.ts'
 
 const fakeWebview = () => {
   const sent: HostMessage[] = []
@@ -25,11 +25,12 @@ const fakeWebview = () => {
 }
 
 const store = new Map<string, unknown>()
-const makeBridge = () =>
+const makeBridge = (beforeCommit: FrameServices['beforeCommit'] = async () => true) =>
   createPanelBridge({
     storageGet: (key) => store.get(key) ?? null,
     storageSet: async (key, value) => void store.set(key, value),
     settingsGet: (key) => (key === 'pullMode' ? 'rebase' : null),
+    beforeCommit,
   })
 
 test('a request reaches its handler with the input and the asking panel', async () => {
@@ -181,4 +182,23 @@ test('the extension host hears the worker posts until it stops listening', () =>
   listening.dispose()
   bridge.post('repo.changed', { repo: '/s' })
   assert.deepEqual(heard, [['repo.changed', { repo: '/r' }]])
+})
+
+test('the question before a commit waits for the person, however long that takes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let answer: (may: boolean) => void = () => undefined
+  const asked: unknown[] = []
+  const bridge = makeBridge((commit) => {
+    asked.push(commit)
+    return new Promise((resolve) => (answer = resolve))
+  })
+  const view = fakeWebview()
+  bridge.attach(view.channel, 'panel', 'git')
+  const commit = { repo: '/r', all: false }
+  const waiting = view.call(1, { method: 'commit.before', commit })
+  t.mock.timers.tick(10 * 60_000)
+  assert.deepEqual([asked, view.sent], [[commit], []])
+  answer(false)
+  await waiting
+  assert.deepEqual(view.sent, [{ t: 'reply', id: 1, ok: true, value: false }])
 })

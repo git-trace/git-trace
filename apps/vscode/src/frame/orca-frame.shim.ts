@@ -8,6 +8,7 @@ import type {
   FrameMessage,
   HostError,
   HostMessage,
+  PlannedCommit,
 } from '@/shared/bridge.types.ts'
 import { watchDraft } from './draft-watch.ts'
 
@@ -128,5 +129,6 @@ Object.assign(window, {
     settings: { get: (key: string) => call({ method: 'settings.get', key }) },
     document: isEditor ? editorDocument : undefined,
     mergeDraft: isEditor ? mergeDraft : undefined,
+    beforeCommit: (commit: PlannedCommit) => call({ method: 'commit.before', commit }),
   },
 })

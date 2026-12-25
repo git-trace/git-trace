@@ -2,6 +2,7 @@
 // Theirs, opens the three-way merge editor tab for one file, and finishes the stopped operation.
 import type { ConflictInfo } from '#src/modules/conflicts/conflicts.types.ts'
 import type { Operation } from '#src/core/shared/git.types.ts'
+import { mayCommit } from '../../../core/ui/before-commit.service.ts'
 import { $, closest } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import { act, tryAct } from '../../../core/ui/git-actions.service.ts'
@@ -203,7 +204,8 @@ const finish = async (
 ): Promise<void> => {
   const { repo } = state
   if (step === 'commitMerge') {
-    const done = await tryAct('commitMerge', {}, { success: 'Merge committed' })
+    if (!(await mayCommit(repo, false))) return
+    const done = await tryAct('commitMerge', {}, { success: 'Merge committed', repo })
     if (done && repo === state.repo) close()
     return
   }

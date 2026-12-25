@@ -9,6 +9,7 @@ import { createOrcaWorkerApi, settingOf } from '@/host/orca-worker.host.ts'
 import { createPanelBridge } from '@/host/panel-bridge.ts'
 import { createStatusBar } from '@/host/status-bar.host.ts'
 import { registerStubDocuments } from '@/host/stub-documents.ts'
+import { createBeforeCommit } from '@/host/unsaved-files.ts'
 import { createWorkspaceDirectory } from '@/host/workspace-directory.ts'
 import { registerPanelView } from '@/webview/panel-view.provider.ts'
 import { registerStubEditors } from '@/webview/stub-editor.provider.ts'
@@ -23,6 +24,9 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
     storageGet: (key) => context.globalState.get(key) ?? null,
     storageSet: (key, value) => context.globalState.update(key, value),
     settingsGet: settingOf,
+    beforeCommit: createBeforeCommit((repo, paths) =>
+      bridge.request('git.action', { repo, op: 'stage', paths }),
+    ),
   })
   const workspaces = createWorkspaceDirectory()
   const statusBar = createStatusBar(STATUS_BAR_COMMAND)
