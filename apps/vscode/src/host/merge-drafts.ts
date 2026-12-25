@@ -74,8 +74,16 @@ export const createMergeDrafts = (folder: string) => {
       }
       return found
     },
-    write: async (stub: string, draft: string): Promise<StoredDraft> => {
-      const file = path.join(folder, `${nameOf(stub, stampOf(draft))}.json`)
+    /**
+     * Writes `draft` in the place of `known`, what the tab stored last. A draft there that the tab does
+     * not know is another window's merge of the same conflict: it stays, and this one gets its own file.
+     */
+    write: async (stub: string, draft: string, known: StoredDraft | null): Promise<StoredDraft> => {
+      const name = path.join(folder, nameOf(stub, stampOf(draft)))
+      const usual = known?.file.startsWith(name) ? known.file : `${name}.json`
+      const there = await readDraftFile(usual)
+      const free = there === null || (usual === known?.file && there === known.draft)
+      const file = free ? usual : `${name}-${randomUUID()}.json`
       await writeDraftFile(file, draft)
       return { file, draft }
     },
