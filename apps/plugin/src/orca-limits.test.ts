@@ -15,6 +15,8 @@ import * as entry from './worker.ts'
 /** What the panel's requests go through while a test runs. */
 const wire: { send: Send } = { send: async () => null }
 const { find } = installFakePanel(({ name, input }) => wire.send(name, input))
+// Author pictures come from the network, which a test must not reach.
+state.authorAvatars = false
 initLog()
 
 const git = (cwd: string, ...args: string[]): string =>
