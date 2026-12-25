@@ -97,6 +97,28 @@ test('a draft of a conflict resolved elsewhere can still be copied', async () =>
   assert.ok(tab.canCopyDraft())
 })
 
+test('the draft of another conflict leaves the screen with Apply, but the host keeps it', async () => {
+  const host = hostWith(await draftOfOurs('step 0'))
+  const tab = await openTab(false, host.api)
+  await tab.takeOurs()
+  await tab.apply()
+  assert.match(tab.card(), /is resolved/)
+  assert.equal(tab.draftStrip(), '')
+  assert.equal(host.dropped(), 0)
+})
+
+test('work on the next conflict of a tab that was done is a draft again', async () => {
+  const host = hostWith()
+  const tab = await openTab(false, host.api)
+  await tab.takeOurs()
+  await tab.apply()
+  assert.equal(host.now(), null)
+  tab.repo.stamp = 'step 2'
+  await tab.repoChanged()
+  await tab.takeOurs()
+  assert.equal(host.now()?.stamp, 'step 2')
+})
+
 test('a saved merge says that the file is not written, and can be discarded', async () => {
   const host = hostWith()
   const tab = await openTab(false, host.api)

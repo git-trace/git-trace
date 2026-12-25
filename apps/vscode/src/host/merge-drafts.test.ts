@@ -1,6 +1,6 @@
 // Merge drafts on disk: which ones are removed, and which are not.
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -27,6 +27,16 @@ test('each conflict of a file has its own draft; the newest other one is found b
   assert.deepEqual(await drafts.find('stub', '3'), { own: null, aside: two, failure: null })
   assert.deepEqual(await drafts.find('stub', null), { own: null, aside: two, failure: null })
 })
+
+test(
+  'only the person can read a draft, which holds source code',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { drafts } = await start(t)
+    const { file } = await drafts.write('stub', draftOf('1'), null)
+    assert.equal((await stat(file)).mode & 0o777, 0o600)
+  },
+)
 
 test('two windows that merge one conflict keep a draft each', async (t) => {
   const { drafts } = await start(t)
