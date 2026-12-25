@@ -27,6 +27,10 @@ const PAGE_AHEAD_ROWS = 40
 
 let rowList: VirtualList
 let widestLane = 1
+// The question the rows on show answer: which repository, which filters. Null while there is no answer.
+let shownQuery: string | null = null
+
+const wantedQuery = (): string => JSON.stringify([state.repo, logQuery(state.filters)])
 
 /** A cheap fingerprint of a page: commit hashes with their refs, so a refresh can tell "unchanged". */
 const fingerprint = (page: LogPage): string => {
@@ -134,43 +138,52 @@ const startReading = () => {
   }
 }
 
+const clearRows = (): void => {
+  shownQuery = null
+  state.hasMore = false
+  appendCommits([], true)
+}
+
 /**
  * Reads the log from the top, for a new repository or a changed filter. The selected commit stays
- * selected when it is still in the new list. A newer request makes an older answer void.
+ * selected when it is still in the new list. A newer request makes an older answer void; false when
+ * that happened to this one, or when the log could not be read.
  */
-export const loadLog = async (keepSelection = true): Promise<void> => {
+export const loadLog = async (keepSelection = true): Promise<boolean> => {
   const { isCurrent, end } = startReading()
   const answer = await readCommits(0, state.pageSize, isCurrent).then(
     (page) => ({ page }),
     (failure: unknown) => ({ failure }),
   )
   end()
-  if (!isCurrent()) return
+  if (!isCurrent()) return false
 
   if ('failure' in answer) {
-    state.hasMore = false
-    appendCommits([], true)
+    clearRows()
     setNotice(esc(errorText(answer.failure)))
-    return
+    return false
   }
   const { page } = answer
+  shownQuery = wantedQuery()
   state.hasMore = page.hasMore
   appendCommits(page.commits, true)
   $('#rows').scrollTop = 0
   setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
 
   const kept = keepSelection ? indexOfHash(state.selected) : -1
-  if (kept < 0) return resetDetails()
-  rowList.scrollTo(kept, 'center')
-  if (state.details?.hash !== state.selected) void loadDetails(state.selected as string)
+  if (kept < 0) resetDetails()
+  else {
+    rowList.scrollTo(kept, 'center')
+    if (state.details?.hash !== state.selected) void loadDetails(state.selected as string)
+  }
+  return true
 }
 
 /** Empties the log for another repository. Whatever is still being read is for the one before. */
 export const resetLog = (): void => {
   state.logToken += 1
-  state.hasMore = false
   setBusy(false)
-  appendCommits([], true)
+  clearRows()
   setNotice(null)
 }
 
@@ -217,8 +230,13 @@ const redrawIfChanged = async (isCurrent: () => boolean): Promise<void> => {
   if (state.selected && indexOfHash(state.selected) < 0) resetDetails()
 }
 
-/** Re-reads what is loaded in the background and redraws only if a commit or a ref changed. */
+/**
+ * Re-reads what is loaded in the background and redraws only if a commit or a ref changed. While the
+ * log of other filters is still being read, this read replaces that one: it then has to show the new
+ * list, or say why there is none, because the rows on show belong to the filters before.
+ */
 export const refreshLog = async (): Promise<void> => {
+  if (shownQuery !== wantedQuery()) return void (await loadLog())
   const { isCurrent, end } = startReading()
   try {
     await redrawIfChanged(isCurrent)
@@ -249,8 +267,8 @@ export const gotoCommit = async (hash: string): Promise<void> => {
   const loaded = indexOfHash(hash)
   if (loaded >= 0) return selectRow(loaded)
   setSearch(hash, 'message')
-  await loadLog(false)
-  if (state.commits.length > 0) selectRow(0)
+  const shown = await loadLog(false)
+  if (shown) selectRow(0)
 }
 
 export const setRefFilter = (ref: string): void => {
