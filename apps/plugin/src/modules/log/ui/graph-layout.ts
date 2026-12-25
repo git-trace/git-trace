@@ -24,7 +24,10 @@ export type GraphRow = {
 /** A lane that is open, waiting for the commit it names. */
 type Track = { hash: string; color: number }
 
-export const createGraph = () => {
+/** Gives the rows of a list of commits, page after page. */
+export type Graph = { add: (commits: GraphCommit[]) => GraphRow[] }
+
+export const createGraph = (): Graph => {
   // Index = lane. An empty slot is a lane nobody is waiting on.
   const tracks: (Track | undefined)[] = []
   let colorCount = 0
@@ -104,5 +107,21 @@ export const createGraph = () => {
 
   return { add: (commits: GraphCommit[]): GraphRow[] => commits.map(addCommit) }
 }
+
+const DOT: GraphRow = {
+  col: 0,
+  color: 0,
+  hasTop: false,
+  passes: [],
+  merges: [],
+  parents: [],
+  width: 1,
+}
+
+/**
+ * For a list that leaves commits out: a dot for each, in one lane. The parents of a commit are mostly
+ * not in such a list, so lines to them would never end and their lanes would pile up row after row.
+ */
+export const createDots = (): Graph => ({ add: (commits) => commits.map(() => DOT) })
 
 export const layoutGraph = (commits: GraphCommit[]): GraphRow[] => createGraph().add(commits)
