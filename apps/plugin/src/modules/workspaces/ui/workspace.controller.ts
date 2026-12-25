@@ -36,7 +36,7 @@ export const setRepo = async (path: string | null): Promise<void> => {
   const fresh = {
     repo: path,
     filters: emptyFilters(),
-    sig: { branches: '', log: '', stashes: '', status: '' },
+    sig: { branches: '', stashes: '', status: '' },
     stashes: [],
     branches: null,
     status: null,

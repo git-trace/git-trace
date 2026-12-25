@@ -71,7 +71,7 @@ export const state = {
   pickSeq: 0,
   narrow: false,
   /** What each view last drew, to skip redraws when a refresh brings nothing new. */
-  sig: { log: '', branches: '', status: '', stashes: '' },
+  sig: { branches: '', status: '', stashes: '' },
 }
 
 type RepoRequest = {

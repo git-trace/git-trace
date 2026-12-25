@@ -11,6 +11,7 @@ import {
   parseNameStatus,
   parseNumstat,
 } from './log.parse.ts'
+import { fitInAnswer } from './page-fit.ts'
 
 const DEFAULT_PAGE = 300
 const MAX_PAGE = 5000
@@ -70,6 +71,10 @@ const pathspecsFor = async (repo: string, typed: string): Promise<string[]> => {
 const scopeArgs = (ref: string | undefined): string[] =>
   !ref || ref === 'all' ? ['--branches', '--remotes', '--tags', 'HEAD'] : [assertRev(ref)]
 
+/**
+ * A page of commits. It may hold fewer than asked for, when more would not fit in one answer; `hasMore`
+ * then says to go on after the last one.
+ */
 export const log = async (repo: string, q: LogQuery): Promise<LogPage> => {
   const pageSize = wholeWithin(q.limit, 1, MAX_PAGE, DEFAULT_PAGE)
   const offset = wholeWithin(q.skip, 0, Number.MAX_SAFE_INTEGER, 0)
@@ -106,7 +111,8 @@ export const log = async (repo: string, q: LogQuery): Promise<LogPage> => {
       timeoutMs: content ? CONTENT_SEARCH_TIMEOUT_MS : undefined,
     }),
   )
-  return { commits: found.slice(0, pageSize), hasMore: found.length > pageSize }
+  const commits = fitInAnswer(found.slice(0, pageSize))
+  return { commits, hasMore: found.length > commits.length }
 }
 
 /** Names of the authors of recent commits, the one with the most commits first. */

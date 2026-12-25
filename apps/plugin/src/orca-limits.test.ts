@@ -5,17 +5,23 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { installFakePanel } from './core/ui/fake-dom.testkit.ts'
 import { loadConflict, saveResult } from './modules/conflicts/ui/merge-transfer.service.ts'
+import { initLog, loadLog, refreshLog } from './modules/log/ui/log.view.ts'
 import { measure, REQUEST_BYTES, withOrcaLimits, type Send } from './orca-limits.testkit.ts'
+import { state } from './shell/panel.store.ts'
 import * as entry from './worker.ts'
+
+/** What the panel's requests go through while a test runs. */
+const wire: { send: Send } = { send: async () => null }
+const { find } = installFakePanel(({ name, input }) => wire.send(name, input))
+initLog()
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
 
-/** Runs `body` on a new repository, with the panel's `orca` connected to a worker through the limits. */
-const connected = async (
-  body: (repo: string, wire: { send: Send }) => Promise<void>,
-): Promise<void> => {
+/** Runs `body` on a new repository, with the panel connected to a worker through the limits. */
+const connected = async (body: (repo: string) => Promise<void>): Promise<void> => {
   const repo = mkdtempSync(path.join(tmpdir(), 'trace-limits-'))
   git(repo, 'init', '-q', '-b', 'main')
   git(repo, 'config', 'user.email', 'dev@example.test')
@@ -28,13 +34,9 @@ const connected = async (
     },
   })
   const worker = await mountWorker(entry, { host })
-  const wire = {
-    send: withOrcaLimits((name, input) => worker.request(name as never, input as never)),
-  }
-  const request: Send = (...args) => wire.send(...args)
-  Object.assign(globalThis, { orca: { plugin: { request } } })
+  wire.send = withOrcaLimits((name, input) => worker.request(name as never, input as never))
   try {
-    await body(repo, wire)
+    await body(repo)
   } finally {
     await worker.deactivate()
     rmSync(repo, { recursive: true, force: true })
@@ -100,7 +102,7 @@ for (const kb of [40, 100, 300, 1000])
   })
 
 test('a save that breaks off half way writes nothing, and saving again works', async () => {
-  await connected(async (repo, wire) => {
+  await connected(async (repo) => {
     stopOnLargeFile(repo, 200)
     const file = path.join(repo, FILE)
     const before = [readFileSync(file, 'utf8'), git(repo, 'ls-files', '-u')]
@@ -122,15 +124,98 @@ test('a save that breaks off half way writes nothing, and saving again works', a
 })
 
 test('a write that names parts the worker never got is refused before git runs', async () => {
-  await connected(async (repo, { send }) => {
+  await connected(async (repo) => {
     stopOnLargeFile(repo, 40)
     const file = path.join(repo, FILE)
     const before = readFileSync(file, 'utf8')
     const upload = { id: 'gone', parts: 2 }
     await assert.rejects(
-      send('git.action', { repo, op: 'writeResolved', path: FILE, upload }),
+      wire.send('git.action', { repo, op: 'writeResolved', path: FILE, upload }),
       /nothing was written/,
     )
     assert.ok(readFileSync(file, 'utf8') === before)
+  })
+})
+
+/** Adds `count` commits on main, in one go; `subject` words each of them. */
+const addCommits = (repo: string, count: number, subject: (n: number) => string): void => {
+  const known = git(repo, 'for-each-ref', 'refs/heads/main') !== ''
+  const stream = Array.from({ length: count }, (_, n) => {
+    const text = subject(n + 1)
+    const from = n === 0 && known ? 'from refs/heads/main^0\n' : ''
+    const time = 1_700_000_000 + (known ? 100_000 : 0) + n
+    return `commit refs/heads/main\ncommitter Dev <dev@example.test> ${time} +0000\ndata ${Buffer.byteLength(text)}\n${text}\n${from}\n`
+  })
+  execFileSync('git', ['fast-import', '--quiet'], { cwd: repo, input: stream.join('') })
+}
+
+const subjects = (): string[] => state.commits.map((c) => c.subject)
+
+/** `count` commits, newest first, as the log lists them. */
+const newestFirst = (count: number): string[] =>
+  Array.from({ length: count }, (_, n) => `commit ${count - n}`)
+
+const until = async (done: () => boolean, what: string): Promise<void> => {
+  for (let tries = 0; !done(); tries++) {
+    if (tries > 400) throw new Error(`Waited too long for ${what}`)
+    await new Promise((next) => setTimeout(next, 10))
+  }
+}
+
+/** Scrolls to the end of what is loaded until the log has `count` rows. */
+const scrollTo = async (count: number): Promise<void> => {
+  const rows = find('#rows')
+  while (state.commits.length < count) {
+    const before = state.commits.length
+    rows.scrollTop = before * 26
+    rows.fire('scroll')
+    await until(() => state.commits.length > before, `more than ${before} rows`)
+  }
+}
+
+const showLog = async (repo: string, pageSize: number): Promise<void> => {
+  Object.assign(state, { repo, pageSize, commits: [], rows: [], selected: null, hasMore: false })
+  find('#logEmpty').hidden = true
+  await loadLog(false)
+  assert.equal(find('#logEmpty').hidden, true, find('#logEmpty').innerHTML)
+}
+
+test('the largest page size loads a long log, whatever one answer can hold', async () => {
+  await connected(async (repo) => {
+    addCommits(repo, 3_700, (n) => `commit ${n}`)
+    await showLog(repo, 5_000)
+    assert.deepEqual(subjects(), newestFirst(3_700))
+    assert.equal(state.hasMore, false)
+  })
+})
+
+test('a log scrolled past what one answer holds still refreshes, and keeps its rows', async () => {
+  await connected(async (repo) => {
+    addCommits(repo, 6_200, (n) => `commit ${n}`)
+    await showLog(repo, 2_000)
+    await scrollTo(6_000)
+    assert.deepEqual(subjects(), newestFirst(6_200).slice(0, 6_000))
+
+    // Nothing changed: the rows on show stay, also those beyond what a refresh reads again.
+    const { rows } = state
+    await refreshLog()
+    assert.ok(state.rows === rows)
+
+    addCommits(repo, 1, () => 'commit 6201')
+    await refreshLog()
+    assert.deepEqual(subjects(), newestFirst(6_201).slice(0, 6_000))
+    assert.equal(state.hasMore, true)
+  })
+})
+
+test('commits with very long subjects come in more answers instead of failing', async () => {
+  await connected(async (repo) => {
+    const long = 'lý do dài '.repeat(150)
+    addCommits(repo, 900, (n) => `commit ${n} ${long}`)
+    await showLog(repo, 900)
+    assert.deepEqual(
+      subjects().map((s) => s.slice(0, s.indexOf(' lý'))),
+      newestFirst(900),
+    )
   })
 })
