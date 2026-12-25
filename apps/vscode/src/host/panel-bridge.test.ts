@@ -16,6 +16,8 @@ const fakeWebview = () => {
         return { dispose: () => void (listener = null) }
       },
     },
+    /** The page starts, for the first time or again. */
+    load: () => listener?.({ t: 'loaded' }),
     call: async (id: number, call: FrameCall) => {
       await listener?.({ t: 'call', id, call })
     },
@@ -93,6 +95,28 @@ test('a handler hears when the webview that asked is closed, and only that one',
     signals.map((signal) => signal?.aborted),
     [true, false],
   )
+})
+
+test('a handler hears when the page that asked was loaded again', async () => {
+  const bridge = makeBridge()
+  const view = fakeWebview()
+  const link = bridge.attach(view.channel, 'editor', 'merge')
+  const signals = [] as (AbortSignal | undefined)[]
+  bridge.handle('git.action', (_input, ctx) => {
+    signals.push(ctx.signal)
+    return new Promise(() => undefined)
+  })
+  const ask = (id: number) =>
+    void view.call(id, { method: 'request', name: 'git.action', input: null, timeoutMs: 50 })
+  const aborted = () => signals.map((signal) => signal?.aborted)
+  view.load()
+  ask(1)
+  assert.deepEqual(aborted(), [false])
+  view.load()
+  ask(2)
+  assert.deepEqual(aborted(), [true, false])
+  link.dispose()
+  assert.deepEqual(aborted(), [true, true])
 })
 
 test('posts reach every open webview, or the one named, and stop after dispose', () => {

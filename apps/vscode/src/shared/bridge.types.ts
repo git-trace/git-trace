@@ -12,6 +12,8 @@ export type FrameCall =
   | { method: 'draft.dropAside' }
 
 export type FrameMessage =
+  /** A page has started; any page the webview had before is gone, with what it waited for. */
+  | { t: 'loaded' }
   | { t: 'call'; id: number; call: FrameCall }
   /** The page's unfinished work as JSON, null when there is none; sent when it changes. */
   | { t: 'draft'; draft: string | null }

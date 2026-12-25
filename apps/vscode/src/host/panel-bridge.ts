@@ -49,7 +49,7 @@ type Frame = {
   channel: FrameChannel
   /** Editor tabs only. */
   document?: FrameDocument
-  /** Aborts when the webview is gone: nobody hears the answers it was waiting for. */
+  /** Aborts when the page is gone, with its webview or for another load: nobody hears the answers it was waiting for. */
   closed: AbortController
 }
 
@@ -170,6 +170,10 @@ export const createPanelBridge = (services: FrameServices) => {
     }
     frames.set(frame.id, frame)
     const listening = channel.onDidReceiveMessage(async (message) => {
+      if (message?.t === 'loaded') {
+        frame.closed.abort()
+        frame.closed = new AbortController()
+      }
       if (message?.t !== 'call') return
       try {
         const value = await answer(frame, message.call)
