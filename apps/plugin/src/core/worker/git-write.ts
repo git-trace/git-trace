@@ -9,27 +9,33 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GitError, type RunOptions, buildCommand, gitFailure, parseRepoPath } from './git-runner.ts'
 
+/** A fetch and a push go on beside the other writes of a repository, so each has a lane of its own. */
+export type Lane = 'fetch' | 'push' | 'local'
+
+export const laneOf = (op: string): Lane => (op === 'fetch' || op === 'push' ? op : 'local')
+
 export type WriteOptions = Pick<
   RunOptions,
   'input' | 'okExitCodes' | 'literalPathspecs' | 'env'
 > & {
-  /** Nobody asked for it (the background fetch), so it is not what `stopHint` is about. */
-  background?: boolean
+  /** 'local' when it is left out. */
+  lane?: Lane
 }
 
 /** Of what git and its hooks print, only this much of the end is read. */
 const OUTPUT_BYTES = 1024 * 1024
 
-/** The ids of the processes at work in each repository. The one the person waits for comes last. */
+/** The ids of the processes at work, by lane and repository; the newest comes last. */
 const atWork = new Map<string, number[]>()
 
-const track = (repo: string, pid: number, background: boolean): (() => void) => {
-  const others = atWork.get(repo) ?? []
-  atWork.set(repo, background ? [pid, ...others] : [...others, pid])
+const slotOf = (repo: string, lane: Lane): string => `${lane} ${repo}`
+
+const track = (slot: string, pid: number): (() => void) => {
+  atWork.set(slot, [...(atWork.get(slot) ?? []), pid])
   return () => {
-    const left = (atWork.get(repo) ?? []).filter((other) => other !== pid)
-    if (left.length > 0) atWork.set(repo, left)
-    else atWork.delete(repo)
+    const left = (atWork.get(slot) ?? []).filter((other) => other !== pid)
+    if (left.length > 0) atWork.set(slot, left)
+    else atWork.delete(slot)
   }
 }
 
@@ -42,9 +48,9 @@ export const stopText = (repo: string, pid: number, platform: string): string =>
     : `To stop it, run in a terminal: taskkill /T /F /PID ${pid}`
 }
 
-/** How to stop the write at work in `repo` from a terminal; '' when there is none. */
-export const stopHint = (repo: string): string => {
-  const pid = atWork.get(repo)?.at(-1)
+/** How to stop the write at work in a lane of `repo` from a terminal; '' when there is none. */
+export const stopHint = (repo: string, lane: Lane = 'local'): string => {
+  const pid = atWork.get(slotOf(repo, lane))?.at(-1)
   return pid === undefined ? '' : stopText(repo, pid, process.platform)
 }
 
@@ -112,7 +118,8 @@ export const writeGit = async (
       detached: process.platform !== 'win32',
       stdio: [input?.fd ?? 'ignore', stdout.fd, stderr.fd],
     })
-    const untrack = proc.pid ? track(repo, proc.pid, opts.background ?? false) : () => undefined
+    const slot = slotOf(repo, opts.lane ?? 'local')
+    const untrack = proc.pid ? track(slot, proc.pid) : () => undefined
     const { code, signal } = await ended(proc)
       .catch((err: Error) => {
         throw new GitError(`Could not run git: ${err.message}`)

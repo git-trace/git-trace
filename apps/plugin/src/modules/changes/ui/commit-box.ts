@@ -71,6 +71,7 @@ const NOT_PUSHED = {
   coming: 'This commit will not be pushed',
   title: 'Committed, not pushed',
   hint: 'It takes too long for that. Push it yourself once the commit is made.',
+  again: 'Push again when the other action has ended.',
 }
 
 type CommitRequest = { message: string; amend: boolean; all: boolean }
@@ -110,7 +111,9 @@ const sendCommit = async (
  */
 const pushCommitted = async (repo: string | null, committedOn: string): Promise<void> => {
   try {
-    await act('push', { committedOn }, { success: 'Committed and pushed', repo })
+    const pushed = await act('push', { committedOn }, { success: 'Committed and pushed', repo })
+    // Refused, most likely because an earlier push is still at work: act has said why.
+    if (!pushed && repo === state.repo) toast(NOT_PUSHED.title, NOT_PUSHED.again, { kind: 'warn' })
   } catch (err) {
     toastError('Committed, but push failed', err)
   }

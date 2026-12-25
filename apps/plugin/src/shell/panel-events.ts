@@ -55,7 +55,8 @@ const onShortcut = (e: KeyboardEvent): void => {
 export const wireEvents = (): void => {
   orca.plugin.on('repo.changed', (change) => {
     if (!change || change.repo !== state.repo || state.acting) return
-    if (change.reason) state.lastOp = change.reason
+    // A fetch may end beside another action, and conflicts are never its doing.
+    if (change.reason && change.reason !== 'fetch') state.lastOp = change.reason
     scheduleRefresh()
   })
   watchJobs()

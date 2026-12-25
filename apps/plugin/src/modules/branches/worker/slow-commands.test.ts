@@ -71,6 +71,26 @@ const ended = async () => {
   return assert.fail('a write never ended')
 }
 
+/** Stages a new file and commits it, as the panel does. */
+const commitAsUsual = async (name: string): Promise<void> => {
+  writeFileSync(path.join(slow, name), `${name}\n`)
+  const inSlow = { repo: slow }
+  await worker.request('git.action', { ...inSlow, op: 'stageAll' })
+  const commit = { op: 'commit', message: name, amend: false, all: false } as const
+  assert.equal((await worker.request('git.action', { ...inSlow, ...commit })).job, null)
+  assert.equal(git(slow, 'log', '-1', '--format=%s'), `${name}\n`)
+}
+
+const slowFetches = (): string => {
+  const started = at('started')
+  rmSync(started, { force: true })
+  git(slow, 'config', 'remote.origin.uploadpack', `touch '${started}'; sleep 1.5; git-upload-pack`)
+  return started
+}
+
+const running = async (): Promise<string[]> =>
+  (await jobs()).filter((job) => job.state === 'running').map((job) => job.op)
+
 test('a push that takes long is answered in time, and the panel learns how it ended', async () => {
   const hook = at('slow.git', 'hooks', 'pre-receive')
   writeFileSync(hook, '#!/bin/sh\nsleep 1.5\n')
@@ -80,16 +100,41 @@ test('a push that takes long is answered in time, and the panel learns how it en
     String(said),
     /^Push is still running; the Git panel says how it ends\. To stop it, /,
   )
-  assert.match(String(await worker.command('gittrace.pull')), /Push is still running in this/)
+  assert.match(String(await worker.command('gittrace.push')), /Push is still running in this/)
+  await commitAsUsual('during-push').finally(ended)
   const [job, ...more] = await ended()
   assert.deepEqual([job.op, job.repo, job.state, more.length], ['push', slow, 'done', 0])
   assert.equal(git(at('slow.git'), 'log', '-1', '--format=%s', 'main'), 'mine\n')
   rmSync(hook, { force: true })
 })
 
+test('work goes on in a repository while it is being fetched, from the palette or the panel', async () => {
+  const fetches = {
+    palette: () => worker.command('gittrace.fetch'),
+    panel: () => worker.request('git.action', { repo: slow, op: 'fetch' }),
+  }
+  for (const [from, fetch] of Object.entries(fetches)) {
+    const started = slowFetches()
+    const fetched = fetch()
+    for (let turn = 0; turn < 100 && !existsSync(started); turn++) await wait(20)
+    await commitAsUsual(`during-${from}`)
+    const branch = { op: 'createBranch', name: `from-${from}`, checkout: true } as const
+    await worker.request('git.action', { repo: slow, ...branch })
+    await worker.request('git.action', { repo: slow, op: 'push', branch: `from-${from}` })
+    assert.equal(
+      git(at('slow.git'), 'log', '-1', '--format=%s', `from-${from}`),
+      `during-${from}\n`,
+    )
+    const again = worker.request('git.action', { repo: slow, op: 'fetch' })
+    await assert.rejects(again, /Fetch is still running in this repository/)
+    assert.deepEqual(await running(), ['fetch'])
+    await fetched
+    await ended()
+  }
+})
+
 test('a fetch that takes long does not hold up one in another repository', async () => {
-  const started = at('started')
-  git(slow, 'config', 'remote.origin.uploadpack', `touch '${started}'; sleep 1.5; git-upload-pack`)
+  const started = slowFetches()
   try {
     assert.match(String(await worker.command('gittrace.fetch')), /^Fetch is still running/)
     assert.equal(existsSync(started), true)

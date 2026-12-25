@@ -1,6 +1,7 @@
 // The list of git writes at work: what the one who asked is told, and what is kept for a panel that asks
 // later. The work itself is a promise the test ends when it wants to.
 import { assert, test } from 'orca/testing'
+import type { GitActionOp } from '#src/core/shared/action.types.ts'
 import type { Job } from '#src/core/shared/job.types.ts'
 import { GitError } from './git-runner.ts'
 import { createJobs } from './jobs.ts'
@@ -24,7 +25,7 @@ const start = (conflicts = 0) => {
   const told: Job[][] = []
   const jobs = createJobs({
     announce: (list) => void told.push(list),
-    stopHint: (repo) => `stop ${repo}`,
+    stopHint: (repo, op) => `stop ${op} in ${repo}`,
     conflictsAfter: async () => conflicts,
   })
   return { jobs, told }
@@ -52,9 +53,9 @@ test('a write that takes longer is answered while it runs, and how it ended is k
   const { jobs, told } = start()
   const pull = work()
   const { output, job } = await jobs.run(A, 'pull', pull.run, SOON)
-  assert.equal(output, `stop ${A}`)
+  assert.equal(output, `stop pull in ${A}`)
   assert.equal(jobs.list()[0].id, job)
-  const running = { repo: A, op: 'pull', state: 'running', text: `stop ${A}` }
+  const running = { repo: A, op: 'pull', state: 'running', text: `stop pull in ${A}` }
   assert.deepEqual(brief(jobs.list()), [running])
   pull.done('Fast-forward\n')
   await wait(5)
@@ -114,6 +115,48 @@ test('a repository has one write at a time, and another repository is not held u
   await jobs.run(A, 'stageAll', second, PATIENT)
   assert.equal(ran, true)
   // What became of the commit is history once the next write has started.
+  assert.deepEqual(jobs.list(), [])
+})
+
+/** What the worker says to `next` while `atWork` is running. */
+const saysTo = async (next: GitActionOp, atWork: GitActionOp): Promise<string> => {
+  const { jobs } = start()
+  const running = work()
+  await jobs.run(A, atWork, running.run, SOON)
+  const answer = await jobs
+    .run(A, next, async () => 'done', PATIENT)
+    .then(
+      ({ output }) => output,
+      (err: GitError) => err.code,
+    )
+  running.done('')
+  return answer
+}
+
+test('a fetch and a push hold up only their own kind, and a push waits for the commit', async () => {
+  for (const op of ['stageAll', 'commit', 'checkout', 'pull'] as const) {
+    assert.equal(await saysTo(op, 'fetch'), 'done', `${op} during a fetch`)
+    assert.equal(await saysTo(op, 'push'), 'done', `${op} during a push`)
+    assert.equal(await saysTo('fetch', op), 'done', `a fetch during ${op}`)
+    assert.equal(await saysTo('push', op), 'conflict', `a push during ${op}`)
+    assert.equal(await saysTo('stageAll', op), 'conflict', `staging during ${op}`)
+  }
+  assert.equal(await saysTo('push', 'fetch'), 'done')
+  assert.equal(await saysTo('fetch', 'push'), 'done')
+  assert.equal(await saysTo('fetch', 'fetch'), 'conflict')
+  assert.equal(await saysTo('push', 'push'), 'conflict')
+})
+
+test('how a push ended is not cleared away by work that went on beside it', async () => {
+  const { jobs } = start()
+  const push = work()
+  await jobs.run(A, 'push', push.run, SOON)
+  push.fail(new GitError('rejected'))
+  await wait(5)
+  await jobs.run(A, 'stageAll', async () => '', PATIENT)
+  await jobs.run(A, 'fetch', async () => '', PATIENT)
+  assert.deepEqual(brief(jobs.list()), [{ repo: A, op: 'push', state: 'failed', text: 'rejected' }])
+  await jobs.run(A, 'push', async () => '', PATIENT)
   assert.deepEqual(jobs.list(), [])
 })
 

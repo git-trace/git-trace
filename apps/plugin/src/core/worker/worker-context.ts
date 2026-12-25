@@ -7,7 +7,7 @@ import type { WorkerContext } from '#src/core/worker/worker.types.ts'
 import { countConflicts } from '../../modules/conflicts/worker/conflicts.ts'
 import { CONFLICT_PRONE } from '../shared/action-names.constants.ts'
 import { runAction, type PullMode } from './action-dispatch.ts'
-import { stopHint } from './git-write.ts'
+import { laneOf, stopHint } from './git-write.ts'
 import { createJobs } from './jobs.ts'
 import { revealPanel } from './reveal-panel.ts'
 
@@ -25,7 +25,7 @@ export const createWorkerContext = (orca: OrcaWorkerApi, tracker: StatusTracker)
 
   const jobs = createJobs({
     announce: (list) => orca.panels.post('jobs.changed', { jobs: list }),
-    stopHint,
+    stopHint: (repo, op) => stopHint(repo, laneOf(op)),
     conflictsAfter: async (repo, op) => (CONFLICT_PRONE.has(op) ? countConflicts(repo) : 0),
   })
 

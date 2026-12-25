@@ -37,6 +37,21 @@ export type PushRequest = {
   committedOn?: string
 }
 
+/** The branches on their way to a remote, each with its repository. */
+const onTheWay = new Set<string>()
+const wayOf = (repo: string, branch: string): string => `${branch} ${repo}`
+
+/**
+ * A push notes the new upstream at its end, for the branch as it was called at the start. Renamed or
+ * deleted by then, the branch would be without it and leave its settings behind.
+ */
+export const assertNotPushing = (repo: string, branch: string): void => {
+  if (!onTheWay.has(wayOf(repo, branch))) return
+  throw new GitError(`${branch} is being pushed. Try again when the push has ended.`, {
+    code: 'conflict',
+  })
+}
+
 /** The checked-out branch; '' when HEAD is detached. */
 const checkedOut = async (repo: string): Promise<string> => {
   // Not --short: with a tag of the same name it says "heads/main", which is no branch.
@@ -112,9 +127,13 @@ export const push = async (repo: string, req: PushRequest = {}): Promise<string>
   // The full names keep a tag called like the branch out of it, and "--" a remote that looks like an
   // option.
   const args = ['push', ...options, '--', to.remote, `${HEADS}${branch}:${to.ref}`]
+  const way = wayOf(repo, branch)
+  onTheWay.add(way)
   try {
-    return await writeGit(repo, args)
+    return await writeGit(repo, args, { lane: 'push' })
   } catch (err) {
     throw explainOldGit(err)
+  } finally {
+    onTheWay.delete(way)
   }
 }
