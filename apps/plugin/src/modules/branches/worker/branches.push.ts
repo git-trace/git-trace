@@ -21,19 +21,26 @@ const movedAway = (branch: string): string =>
   `Nothing was pushed: ${branch} no longer goes where the dialog said, because the checked-out ` +
   'branch or the Git config changed. Choose Push again to see where it goes now.'
 
+const switched = (was: string, now: string): string =>
+  `Nothing was pushed: ${now || 'no branch'} is checked out now, ` +
+  `${was ? `not ${was}` : 'and none was when you committed'}. ` +
+  'The commit is made: see in the log which branch has it, then push that one.'
+
 export type PushRequest = {
   branch?: string
   force?: boolean
   remote?: string
   to?: PushTarget
   stamp?: string
+  committedOn?: string
 }
 
 /** The checked-out branch; '' when HEAD is detached. */
-const checkedOut = async (repo: string): Promise<string> =>
-  (
-    await runGit(repo, ['symbolic-ref', '--quiet', '--short', 'HEAD'], { okExitCodes: [0, 1] })
-  ).trim()
+const checkedOut = async (repo: string): Promise<string> => {
+  // Not --short: with a tag of the same name it says "heads/main", which is no branch.
+  const ref = await runGit(repo, ['symbolic-ref', '--quiet', 'HEAD'], { okExitCodes: [0, 1] })
+  return ref.trim().replace(HEADS, '')
+}
 
 /** Whoever set up pushes apart from the upstream tracks that branch on purpose. */
 const retracks = (route: Extract<PushRoute, { kind: 'choice' }>): boolean => route.decided !== 'own'
@@ -82,10 +89,14 @@ const settle = (
  * Pushes `branch` (default: the checked-out branch), creating its upstream when it has none. With
  * `remote`, pushes there instead; `to` answers the question of `pushPlan`. With the `stamp` of that
  * plan it goes where the plan said or nowhere: a checkout or a config change since then may have moved
- * the destination, and the person agreed to the one they saw.
+ * the destination, and the person agreed to the one they saw. After a commit, `committedOn` keeps a
+ * checkout made since then from sending another branch instead.
  */
 export const push = async (repo: string, req: PushRequest = {}): Promise<string> => {
   const head = await checkedOut(repo)
+  const { committedOn } = req
+  if (committedOn !== undefined && committedOn !== head)
+    throw new GitError(switched(committedOn, head))
   const branch = req.branch ? assertRefName(req.branch, 'branch') : head
   if (!branch) throw new GitError(DETACHED_PUSH)
   const route = await routeOf(repo, branch, branch === head, req.remote)

@@ -91,11 +91,12 @@ const sendCommit = async (
 
 /**
  * The push of Commit and push. It is a request of its own: hooks and network together may take longer
- * than one is given, and then a commit that exists would be reported as failed.
+ * than one is given, and then a commit that exists would be reported as failed. A checkout may come
+ * between the two, so it names the branch the commit was made on.
  */
-const pushCommitted = async (repo: string | null): Promise<void> => {
+const pushCommitted = async (repo: string | null, committedOn: string): Promise<void> => {
   try {
-    await act('push', {}, { success: 'Committed and pushed', repo })
+    await act('push', { committedOn }, { success: 'Committed and pushed', repo })
   } catch (err) {
     toastError('Committed, but push failed', err)
   }
@@ -111,6 +112,7 @@ const resetForm = (): void => {
 
 const submit = async (push: boolean): Promise<void> => {
   const { repo } = state
+  const branch = (state.status ?? state.branches?.head)?.branch ?? ''
   const amend = amendToggle().checked
   const message = messageField().value.trim()
   const { staged, unstaged } = changeGroups()
@@ -132,7 +134,7 @@ const submit = async (push: boolean): Promise<void> => {
   // The panel may show another repository by now, whose message has nothing to do with this commit.
   if (repo === state.repo) resetForm()
   else if (repo && drafts.get(repo)?.trim() === message) drafts.delete(repo)
-  if (push) await pushCommitted(repo)
+  if (push) await pushCommitted(repo, branch)
 }
 
 /** Ticking amend with an empty box fills in the message of the last commit. */
