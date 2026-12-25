@@ -93,6 +93,7 @@ export class FakeElement {
   remove(): void {}
   focus(): void {}
   select(): void {}
+  scrollIntoView(): void {}
 }
 
 export type PanelRequest = { name: keyof PluginRequests; input: Record<string, unknown> }
@@ -114,14 +115,19 @@ export const installFakePanel = (answer: (request: PanelRequest) => unknown) => 
     requests.push({ name, input })
     return answer({ name, input })
   }
-  // A toast waits up to 15 seconds to fade; that must not keep the test process alive.
+  // A toast waits up to 15 seconds to fade, and the board polls for as long as the panel lives; neither
+  // may keep the test process alive.
   const realTimeout = globalThis.setTimeout
+  const realInterval = globalThis.setInterval
   const patientTimeout = (fn: () => void, ms = 0) => {
     const timer = realTimeout(fn, ms) as unknown as { unref(): unknown }
     return ms < 1000 ? timer : timer.unref()
   }
+  const patientInterval = (fn: () => void, ms: number) =>
+    (realInterval(fn, ms) as unknown as { unref(): unknown }).unref()
   Object.assign(globalThis, {
     setTimeout: patientTimeout,
+    setInterval: patientInterval,
     document,
     Element: FakeElement,
     MouseEvent: class {},
