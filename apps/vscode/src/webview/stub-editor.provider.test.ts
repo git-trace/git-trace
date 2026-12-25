@@ -185,6 +185,22 @@ test('a rebase that stops again leaves the draft of the step before alone', asyn
   assert.equal(await (await open()).load('2'), work(1, '2'))
 })
 
+test('a merge saved in one window does not replace that of another', async (t) => {
+  const { provider, open } = await startVscode(t)
+  const [mine, theirs] = [await open(), await open()]
+  await mine.load()
+  await theirs.load()
+  for (const [tab, n] of [
+    [mine, 1],
+    [theirs, 2],
+  ] as const) {
+    tab.tell(work(n))
+    await provider.saveCustomDocument(tab.document, token)
+  }
+  const { own, aside } = await (await open()).drafts.find('1')
+  assert.deepEqual([own, aside].sort(), [work(1), work(2)])
+})
+
 test('unsaved work for a conflict that is no longer there gets a draft of its own', async (t) => {
   const { saves, open } = await startVscode(t)
   const tab = await open()

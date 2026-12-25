@@ -19,18 +19,37 @@ const draftOf = (stamp: string, text = '') => JSON.stringify({ stamp, text })
 test('each conflict of a file has its own draft; the newest other one is found beside it', async (t) => {
   const { drafts } = await start(t)
   const past = Date.now() / 1000 - 60
-  const one = await drafts.write('stub', draftOf('1'))
+  const one = await drafts.write('stub', draftOf('1'), null)
   await utimes(one.file, past, past)
-  const two = await drafts.write('stub', draftOf('2'))
-  await drafts.write('other stub', draftOf('3'))
+  const two = await drafts.write('stub', draftOf('2'), null)
+  await drafts.write('other stub', draftOf('3'), null)
   assert.deepEqual(await drafts.find('stub', '1'), { own: one, aside: two })
   assert.deepEqual(await drafts.find('stub', '3'), { own: null, aside: two })
   assert.deepEqual(await drafts.find('stub', null), { own: null, aside: two })
 })
 
+test('two windows that merge one conflict keep a draft each', async (t) => {
+  const { drafts } = await start(t)
+  const first = await drafts.write('stub', draftOf('1', 'first'), null)
+  const second = await drafts.write('stub', draftOf('1', 'second'), null)
+  const later = await drafts.write('stub', draftOf('1', 'second, later'), second)
+  assert.equal(later.file, second.file)
+  // Both opened the same draft: only the one that saves first may write over it.
+  await drafts.write('stub', draftOf('1', 'first, later'), first)
+  await drafts.write('stub', draftOf('1', 'first, elsewhere'), first)
+  const texts = new Set<unknown>()
+  for (let i = 0; i < 3; i++) {
+    const { own } = await drafts.find('stub', '1')
+    assert.ok(own)
+    texts.add(JSON.parse(own.draft).text)
+    await drafts.remove(own)
+  }
+  assert.deepEqual(texts, new Set(['first, later', 'first, elsewhere', 'second, later']))
+})
+
 test('a draft another window saved since is not removed', async (t) => {
   const { drafts } = await start(t)
-  const mine = await drafts.write('stub', draftOf('1', 'mine'))
+  const mine = await drafts.write('stub', draftOf('1', 'mine'), null)
   await writeFile(mine.file, draftOf('1', 'theirs'))
   await drafts.remove(mine)
   const { own } = await drafts.find('stub', '1')
@@ -42,11 +61,11 @@ test('a draft another window saved since is not removed', async (t) => {
 
 test('drafts older than thirty days are swept, with what a crash left', async (t) => {
   const { folder, drafts } = await start(t)
-  await drafts.write('stub', draftOf('old'))
+  await drafts.write('stub', draftOf('old'), null)
   await writeFile(path.join(folder, 'half.tmp'), 'x')
   const then = new Date(Date.now() - 31 * DAY_MS)
   for (const name of await readdir(folder)) await utimes(path.join(folder, name), then, then)
-  const recent = await drafts.write('stub', draftOf('new'))
+  const recent = await drafts.write('stub', draftOf('new'), null)
   await drafts.sweep()
   assert.deepEqual(await readdir(folder), [path.basename(recent.file)])
 })

@@ -63,7 +63,7 @@ export const registerMergeEditor = (
   const save = async (document: MergeDocument): Promise<void> => {
     while (document.draft !== (document.stored?.draft ?? null)) {
       if (document.draft === null) await forget(document)
-      else document.stored = await drafts.write(document.text, document.draft)
+      else document.stored = await drafts.write(document.text, document.draft, document.stored)
     }
     if (document.stored) void document.webview?.postMessage(SAVED)
   }
