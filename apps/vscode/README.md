@@ -9,7 +9,7 @@ It is the same Git Trace that runs in [Orca](https://github.com/stablyai/orca), 
 ## Where things are
 
 - **Git view**: the Git Trace icon in the activity bar. Log, Changes and Worktrees tabs, the project and worktree switcher, fetch, update and push. Drag the view to the secondary side bar or the panel if you want it wider; below 760 px the branch tree becomes a drawer.
-- **Editor tabs**: a file's diff, its blame and history, and the merge editor open as tabs. They are small files Git Trace writes inside `.git/git-trace/` (or an excluded `.git-trace/` folder in a linked worktree), opened with the Git Trace editors. A tab opens on a `git-trace:` address that names only the tab, so the Explorer never shows those files, and `.git-trace/` is added to the defaults of `files.exclude`.
+- **Editor tabs**: a file's diff, its blame and history, and the merge editor open as tabs. They are small files Git Trace writes inside `.git/git-trace/` (or an excluded `.git-trace/` folder in a linked worktree), opened with the Git Trace editors. The merge tab is marked as unsaved while it holds merged work, and only its Apply button writes the Result. A tab opens on a `git-trace:` address that names only the tab, so the Explorer never shows those files, and `.git-trace/` is added to the defaults of `files.exclude`.
 - **Inline blame**: the line the cursor is on ends with who last changed it, how long ago and the commit's subject. Hover that text for the commit and links to its diff, the file's blame and its history. Unsaved edits count as uncommitted lines. Turn it off with `gitTrace.inlineBlame`.
 - **Status bar**: the current branch with ahead and behind counts; click it to fetch.
 - **Command palette**: every command starts with "Git Trace:" (Fetch, Update (Pull), Push, Show Log, Show Changes, Show Worktrees, Resolve Conflicts, Switch Project or Worktree).
@@ -37,7 +37,7 @@ Author pictures are fetched by the extension host, never by the view. In a GitHu
 ## Requirements
 
 - VS Code 1.90 or newer.
-- `git` on the `PATH`.
+- Git: the one VS Code itself uses (its `git.path` setting included), otherwise the one on the `PATH`.
 
 ## Support
 
