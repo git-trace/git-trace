@@ -1,0 +1,143 @@
+// Where a push lands: a new branch never tracks the branch it started from, and a branch that tracks
+// one of another name is pushed there only when the person, or their git config, says so.
+import { assert, test } from 'orca/testing'
+import type { BranchAction } from '#src/modules/branches/branches.types.ts'
+import { branchActions } from './branches.actions.ts'
+import { pushTargets } from './branches.push.ts'
+import {
+  commitFile,
+  ctx,
+  remoteSubjects,
+  run,
+  upstreamOf,
+  withRemote,
+} from './remote-sandbox.testkit.ts'
+
+const push = (repo: string, fields: Omit<Extract<BranchAction, { op: 'push' }>, 'op'> = {}) =>
+  branchActions.push(repo, { op: 'push', ...fields }, ctx)
+
+const create = (repo: string, name: string, start: string, checkout = true) =>
+  branchActions.createBranch(repo, { op: 'createBranch', name, start, checkout }, ctx)
+
+/** Branch foo with one commit, tracking origin/main as older versions of the panel created it. */
+const fooTracksMain = (repo: string): void => {
+  run(repo, 'checkout', '-q', '-b', 'foo', '--track', 'origin/main')
+  commitFile(repo, 'work on foo')
+}
+
+test('a branch created from origin/main tracks nothing, and its push creates its own branch', async () => {
+  await withRemote(async ({ repo, root }) => {
+    await create(repo, 'foo', 'origin/main')
+    await create(repo, 'bar', 'refs/remotes/origin/main', false)
+    assert.deepEqual([upstreamOf(repo, 'foo'), upstreamOf(repo, 'bar')], ['', ''])
+
+    commitFile(repo, 'work on foo')
+    run(repo, 'checkout', '-q', 'main')
+    await push(repo, { branch: 'foo' })
+
+    assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
+    assert.deepEqual(remoteSubjects(root, 'foo'), ['work on foo', 'base'])
+    assert.equal(upstreamOf(repo, 'foo'), 'origin/foo')
+  })
+})
+
+test('a branch created from the remote branch of its own name still tracks it', async () => {
+  await withRemote(async ({ repo, other }) => {
+    run(other, 'push', '-q', 'origin', 'main:refs/heads/feat', 'main:refs/heads/fix')
+    run(repo, 'fetch', '-q')
+    await create(repo, 'feat', 'origin/feat')
+    await create(repo, 'fix', 'refs/remotes/origin/fix', false)
+    assert.equal(upstreamOf(repo, 'feat'), 'origin/feat')
+    assert.equal(upstreamOf(repo, 'fix'), 'origin/fix')
+  })
+})
+
+test('an old branch that tracks origin/main is not pushed there without being asked', async () => {
+  await withRemote(async ({ repo, root }) => {
+    fooTracksMain(repo)
+    // From another branch, as in the branch menu; then checked out, as in Commit and push.
+    run(repo, 'checkout', '-q', 'main')
+    await assert.rejects(push(repo, { branch: 'foo' }), /foo tracks origin\/main/)
+    run(repo, 'checkout', '-q', 'foo')
+    await assert.rejects(push(repo), /foo tracks origin\/main/)
+    assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
+
+    assert.deepEqual(await pushTargets(repo, 'foo'), {
+      upstream: 'origin/main',
+      own: 'origin/foo',
+      ownExists: false,
+      preferred: 'own',
+      retracks: true,
+    })
+    await push(repo, { branch: 'foo', to: 'own' })
+    assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
+    assert.deepEqual(remoteSubjects(root, 'foo'), ['work on foo', 'base'])
+    // From now on it is an ordinary branch: nothing is asked again.
+    assert.equal(upstreamOf(repo, 'foo'), 'origin/foo')
+    assert.equal(await pushTargets(repo, 'foo'), null)
+  })
+})
+
+test('a branch that tracks another name on purpose can be pushed to its upstream', async () => {
+  await withRemote(async ({ repo, other, root }) => {
+    run(other, 'push', '-q', 'origin', 'main:refs/heads/team/fix')
+    run(repo, 'fetch', '-q')
+    run(repo, 'checkout', '-q', '-b', 'fix', '--track', 'origin/team/fix')
+    commitFile(repo, 'the fix')
+
+    await push(repo, { branch: 'fix', to: 'upstream' })
+    assert.deepEqual(remoteSubjects(root, 'team/fix'), ['the fix', 'base'])
+    assert.equal(upstreamOf(repo, 'fix'), 'origin/team/fix')
+
+    commitFile(repo, 'more')
+    run(repo, 'checkout', '-q', 'main')
+    await push(repo, { branch: 'fix', to: 'upstream' })
+    assert.deepEqual(remoteSubjects(root, 'team/fix'), ['more', 'the fix', 'base'])
+    assert.deepEqual(remoteSubjects(root, 'fix'), [])
+  })
+})
+
+test('push.default answers the question for people who set it', async () => {
+  await withRemote(async ({ repo, root }) => {
+    fooTracksMain(repo)
+    run(repo, 'config', 'push.default', 'upstream')
+    assert.equal((await pushTargets(repo, 'foo'))?.preferred, 'upstream')
+    await push(repo)
+    assert.deepEqual(remoteSubjects(root, 'main'), ['work on foo', 'base'])
+
+    commitFile(repo, 'second')
+    run(repo, 'config', 'push.default', 'current')
+    assert.equal((await pushTargets(repo, 'foo'))?.retracks, false)
+    await push(repo)
+    assert.deepEqual(remoteSubjects(root, 'main'), ['work on foo', 'base'])
+    assert.deepEqual(remoteSubjects(root, 'foo'), ['second', 'work on foo', 'base'])
+    // They track origin/main on purpose, so the upstream stays.
+    assert.equal(upstreamOf(repo, 'foo'), 'origin/main')
+  })
+})
+
+test('a fork set up with remote.pushDefault gets the branch, and the upstream stays', async () => {
+  await withRemote(async ({ repo, root }) => {
+    run(root, 'init', '-q', '--bare', '-b', 'main', `${root}/fork.git`)
+    run(repo, 'remote', 'add', 'fork', `${root}/fork.git`)
+    run(repo, 'config', 'remote.pushDefault', 'fork')
+    fooTracksMain(repo)
+
+    assert.equal((await pushTargets(repo, 'foo'))?.own, 'fork/foo')
+    await push(repo)
+    assert.match(run(repo, 'ls-remote', 'fork'), /refs\/heads\/foo/)
+    assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
+    assert.equal(upstreamOf(repo, 'foo'), 'origin/main')
+  })
+})
+
+test('a push refspec in the config (Gerrit) keeps deciding for the checked-out branch', async () => {
+  await withRemote(async ({ repo, root }) => {
+    fooTracksMain(repo)
+    run(repo, 'config', 'remote.origin.push', 'HEAD:refs/heads/review/main')
+    assert.equal(await pushTargets(repo, 'foo'), null)
+    await push(repo, { branch: 'foo' })
+    assert.deepEqual(remoteSubjects(root, 'review/main'), ['work on foo', 'base'])
+    assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
+  })
+})

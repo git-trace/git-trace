@@ -4,7 +4,7 @@ import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { ChangesAction } from '#src/modules/changes/changes.types.ts'
 import { OPERATIONS, assertPaths } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
-import { push } from '../../branches/worker/branches.sync.ts'
+import { push } from '../../branches/worker/branches.push.ts'
 import { cleanMessage, commitArgv } from './commit.args.ts'
 
 // Operations that can be resumed with --continue or --skip (a merge is finished by committing).

@@ -1,12 +1,14 @@
 // Operations started from menus, the toolbar and the log: branches, tags, syncing and commit-level
 // history edits. Anything that can lose work asks for confirmation first.
 import type { Commit } from '#src/core/shared/git.types.ts'
+import type { PushTarget } from '#src/modules/branches/branches.types.ts'
 import type { ResetMode } from '#src/modules/log/log.types.ts'
 import { plural, shortRev } from '../../../core/ui/format.utils.ts'
 import { act, tryAct } from '../../../core/ui/git-actions.service.ts'
 import { type AskOptions, ask, toast, toastError } from '../../../core/ui/overlay.ts'
 import { errorText } from '../../../core/ui/request.service.ts'
-import { splitRemote, state } from '../../../shell/panel.store.ts'
+import { git, splitRemote, state } from '../../../shell/panel.store.ts'
+import { type TargetQuestion, targetQuestion, tracksOtherName } from './push-dialog.utils.ts'
 
 /** The branch that is checked out, or "HEAD" when detached or not loaded yet. */
 const headLabel = (): string => state.branches?.head.branch || 'HEAD'
@@ -64,6 +66,15 @@ const pushSummary = (name: string, remote?: string): string => {
   return `${plural(local.ahead, 'commit')} to ${local.upstream}${unpulled}`
 }
 
+/** The choice to offer when the branch tracks one of another name; null when there is none. */
+const askedTargets = async (name: string, remote?: string): Promise<TargetQuestion | null> => {
+  const data = state.branches
+  const local = data?.locals.find((l) => l.name === name)
+  if (remote || !local || !tracksOtherName(local, data?.remotesList ?? [])) return null
+  const targets = await git('git.pushTargets', { branch: name })
+  return targets && targetQuestion(local, targets)
+}
+
 /** Pushes `branch` (default: the checked-out one) to its upstream, or to `remote` when given. */
 export const push = async (branch?: string, remote?: string): Promise<void> => {
   const name = branch ?? state.branches?.head.branch
@@ -71,14 +82,21 @@ export const push = async (branch?: string, remote?: string): Promise<void> => {
     toast(DETACHED_TITLE, DETACHED_HINT, { kind: 'error' })
     return
   }
+  let question: TargetQuestion | null
+  try {
+    question = await askedTargets(name, remote)
+  } catch (err) {
+    return toastError('Push failed', err)
+  }
   const answer = await ask({
     ok: 'Push',
     title: remote ? `Push ${name} to ${remote}` : 'Push ' + name,
-    message: pushSummary(name, remote),
+    ...(question ?? { message: pushSummary(name, remote) }),
     checkbox: { label: FORCE_PUSH_LABEL, checked: false },
   })
   if (!answer) return
-  const args = { branch: name, force: answer.checked, ...(remote ? { remote } : {}) }
+  const to = question ? { to: answer.choice as PushTarget } : {}
+  const args = { branch: name, force: answer.checked, ...(remote ? { remote } : {}), ...to }
   const success = remote ? `Pushed ${name} to ${remote}` : `Pushed ${name}`
   await tryAct('push', args, { success })
 }
