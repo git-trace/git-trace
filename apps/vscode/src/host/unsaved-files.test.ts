@@ -1,10 +1,20 @@
 // The question before a commit, on real repositories: which unsaved files it is asked about, and what
 // each answer puts in the commit.
 import assert from 'node:assert/strict'
-import { readFile, symlink, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test } from 'node:test'
-import { BASE, COMMIT, SAVE, editor, git, startRepo, type } from './unsaved-files.testkit.ts'
+import {
+  BASE,
+  COMMIT,
+  SAVE,
+  editor,
+  git,
+  startRepo,
+  type,
+  type Repo,
+} from './unsaved-files.testkit.ts'
 
 test('a file that is staged whole goes into the commit as it was saved', async (t) => {
   const r = await startRepo(t)
@@ -144,6 +154,46 @@ test('a merge commit takes what was typed in a file settled as this side had it'
   assert.equal(editor.asked.length, 1)
 })
 
+/** A rebase that stopped on a conflict in a.txt, which is settled and committed since. */
+const settleInRebase = async (r: Repo, ...flags: string[]): Promise<void> => {
+  git(r.repo, 'checkout', '-qb', 'topic')
+  await writeFile(r.at('a.txt'), 'topic\n')
+  git(r.repo, 'commit', '-qam', 'topic')
+  git(r.repo, 'checkout', '-q', 'main')
+  await writeFile(r.at('a.txt'), 'main\n')
+  git(r.repo, 'commit', '-qam', 'main')
+  git(r.repo, 'checkout', '-q', 'topic')
+  assert.throws(() => git(r.repo, 'rebase', ...flags, 'main'))
+  await writeFile(r.at('a.txt'), 'both\n')
+  git(r.repo, 'add', 'a.txt')
+  git(r.repo, 'commit', '-qm', 'settled')
+}
+
+/** Commits dir/c.txt in the middle of a rebase, with something typed in a.txt. */
+const commitOnlyC = async (r: Repo): Promise<void> => {
+  assert.ok(existsSync(r.at('.git/rebase-merge')))
+  await writeFile(r.at('dir/c.txt'), 'staged\n')
+  git(r.repo, 'add', 'dir/c.txt')
+  const doc = type(r.at('a.txt'), 'both\ntyped\n')
+  editor.answer = SAVE
+  assert.equal(await r.commit(), true)
+  assert.deepEqual([editor.asked, doc.isDirty], [[], true])
+  assert.equal(git(r.repo, 'diff', '--name-only', 'HEAD~'), 'dir/c.txt\n')
+}
+
+test('a conflict that a rebase has already committed is no part of the next commit', async (t) => {
+  const r = await startRepo(t)
+  await settleInRebase(r)
+  await commitOnlyC(r)
+})
+
+test('nor is it when the rebase goes on and stops on a command that fails', async (t) => {
+  const r = await startRepo(t)
+  await settleInRebase(r, '--exec', 'false')
+  assert.throws(() => git(r.repo, 'rebase', '--continue'))
+  await commitOnlyC(r)
+})
+
 test('only files of the repository that commits count, however they were opened', async (t) => {
   const r = await startRepo(t)
   const nested = r.at('nested')
@@ -181,6 +231,33 @@ test('a file opened through a symbolic link to it is the file the link leads to'
   assert.equal(await r.commit(), true)
   assert.match(editor.asked[0], /^a\.txt\n\n/)
   assert.deepEqual([r.committed('a.txt'), r.status()], ['staged\ntyped\n', ''])
+})
+
+test('links are followed to the end, from the folder a file is really in', async (t) => {
+  const r = await startRepo(t)
+  await mkdir(r.at('sub/deep'), { recursive: true })
+  await writeFile(r.at('sub/a.txt'), BASE)
+  await symlink('sub/deep', r.at('dlink'))
+  await symlink('../a.txt', r.at('sub/deep/link.txt'))
+  await symlink('dlink/link.txt', r.at('link.txt'))
+  await symlink(r.repo, path.join(r.root, 'opened'))
+  git(r.repo, 'add', '-A')
+  git(r.repo, 'commit', '-qm', 'links')
+  for (const file of ['dlink/link.txt', 'link.txt', '../opened/dlink/link.txt']) {
+    Object.assign(editor, { docs: [], asked: [], answer: SAVE })
+    await writeFile(r.at('a.txt'), `staged for ${file}\n`)
+    git(r.repo, 'add', 'a.txt')
+    type(r.at(file), `typed in ${file}\n`)
+    assert.equal(await r.ask(), true)
+    assert.deepEqual(editor.asked, [], file)
+
+    await writeFile(r.at('sub/a.txt'), `staged for ${file}\n`)
+    git(r.repo, 'add', 'sub/a.txt')
+    assert.equal(await r.commit(), true)
+    assert.match(editor.asked[0], /^sub\/a\.txt\n\n/, file)
+    assert.equal(r.committed('sub/a.txt'), `typed in ${file}\n`)
+    assert.equal(r.status(), '')
+  }
 })
 
 test("the setting of VS Code's Git decides when to ask", async (t) => {
