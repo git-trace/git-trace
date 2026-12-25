@@ -1,7 +1,10 @@
 // Where a push lands: a new branch never tracks the branch it started from, and a branch that tracks
 // one of another name is pushed there only when the person, or their git config, says so.
+import { chmodSync, existsSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { assert, test } from 'orca/testing'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
+import { runAction } from '../../../core/worker/action-dispatch.ts'
 import { branchActions } from './branches.actions.ts'
 import { pushPlan } from './branches.push.ts'
 import {
@@ -188,5 +191,41 @@ test('a tag called like the branch does not stand in the way of the push after a
     run(repo, 'tag', 'foo', 'main')
     await push(repo, { committedOn: 'foo' })
     assert.deepEqual(remoteSubjects(root, 'foo'), ['work on foo', 'base'])
+  })
+})
+
+test('a branch keeps its name while it is being pushed, so that its upstream finds it', async () => {
+  if (process.platform === 'win32') return
+  await withRemote(async ({ repo, root }) => {
+    const [started, go] = ['started', 'go'].map((name) => path.join(root, name))
+    const hook = path.join(root, 'origin.git', 'hooks', 'pre-receive')
+    const waiting = `touch '${started}'; until [ -e '${go}' ]; do sleep 0.02; done`
+    writeFileSync(hook, `#!/bin/sh\n${waiting}\n`)
+    chmodSync(hook, 0o755)
+    for (const name of ['foo', 'bar']) await create(repo, name, 'main', false)
+    const act = (action: BranchAction) => runAction(repo, action, ctx)
+    const isRefused = (err: unknown): boolean => {
+      const { message, code } = err as Error & { code: string }
+      assert.equal(message, 'foo is being pushed. Try again when the push has ended.')
+      return code === 'conflict'
+    }
+
+    const pushed = push(repo, { branch: 'foo' })
+    try {
+      for (let turn = 0; turn < 250 && !existsSync(started); turn++)
+        await new Promise((done) => setTimeout(done, 20))
+      await assert.rejects(act({ op: 'renameBranch', from: 'foo', to: 'baz' }), isRefused)
+      await assert.rejects(act({ op: 'deleteBranch', name: 'foo', force: true }), isRefused)
+      await act({ op: 'renameBranch', from: 'bar', to: 'other' })
+      await act({ op: 'deleteBranch', name: 'other', force: true })
+    } finally {
+      writeFileSync(go, '')
+      await pushed
+    }
+    await act({ op: 'renameBranch', from: 'foo', to: 'baz' })
+    assert.equal(upstreamOf(repo, 'baz'), 'origin/foo')
+    await act({ op: 'deleteBranch', name: 'baz', force: true })
+    const left = run(repo, 'config', '--list', '--local').match(/^branch\.(foo|baz)\..*/gm)
+    assert.equal(left, null)
   })
 })

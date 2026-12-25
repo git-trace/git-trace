@@ -1,4 +1,5 @@
-// Runs a git action through the worker: one at a time, announced with a toast, followed by a refresh.
+// Runs a git action through the worker: one at a time (a fetch goes on beside them), announced with a
+// toast, followed by a refresh.
 import type { GitAction, GitActionOp } from '#src/core/shared/action.types.ts'
 import { CONFLICT_PRONE, opLabel } from '../shared/action-names.constants.ts'
 import { lastLines, plural } from './format.utils.ts'
@@ -44,19 +45,27 @@ export const act = async <O extends GitActionOp>(
   args: ActionArgs<O>,
   o: ActOptions = {},
 ): Promise<boolean> => {
-  // Guards against a double click on Commit or Push running the action twice.
-  if (state.acting) {
+  // Guards against a double click on Commit or Push running the action twice. A fetch changes nothing
+  // the others work on; the worker refuses a second one.
+  let holding = op !== 'fetch'
+  if (holding && state.acting) {
     toast(BUSY_TITLE, BUSY_HINT, { timeout: 3000 })
     return false
   }
-  setActing(true)
-  state.lastOp = op
+  if (holding) {
+    setActing(true)
+    state.lastOp = op
+  }
+  const letGo = (): void => {
+    if (holding) setActing(false)
+    holding = false
+  }
   const repo = o.repo ?? state.repo
   let late = false
   let done = false
   const onLate = (stopHint: string): void => {
     late = true
-    setActing(false)
+    letGo()
     const detail = [LATE_HINT, stopHint].filter(Boolean).join('\n')
     toast(`${opLabel(op)} is still running`, detail, { kind: 'warn', timeout: LATE_TOAST_MS })
     o.onLate?.()
@@ -73,7 +82,7 @@ export const act = async <O extends GitActionOp>(
     if (isBusy(err) || elsewhere()) return false
     throw err
   } finally {
-    if (!late) setActing(false)
+    letGo()
     if (!done || late || o.refresh !== false) void refreshAll()
   }
 }

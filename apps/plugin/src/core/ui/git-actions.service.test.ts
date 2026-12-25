@@ -106,6 +106,33 @@ test('meanwhile the panel can act in another repository, and hears nothing about
   }
 })
 
+test('a fetch neither waits for another action nor holds one up', async () => {
+  await startIn(A)
+  const ends: Partial<Record<string, () => void>> = {}
+  answers['git.action'] = ({ op }) =>
+    new Promise((resolve) => (ends[String(op)] = () => resolve({ output: '', job: null })))
+  state.lastOp = ''
+  const fetched = tryAct('fetch', {})
+  const popped = tryAct('stashPop', {})
+  await settle()
+  assert.deepEqual(writes(), [
+    ['fetch', A],
+    ['stashPop', A],
+  ])
+  ends.fetch?.()
+  assert.equal(await fetched, true)
+  // The other one is still at work, and what it leaves behind is not put down to the fetch.
+  assert.deepEqual([state.acting, state.lastOp], [true, 'stashPop'])
+  assert.equal(await tryAct('stageAll', {}), false)
+  const again = tryAct('fetch', {})
+  await settle()
+  ends.fetch?.()
+  assert.equal(await again, true)
+  ends.stashPop?.()
+  assert.equal(await popped, true)
+  assert.equal(state.acting, false)
+})
+
 test('a write that the worker refuses because of another one is not called a failure', async () => {
   await startIn(A)
   answers['git.action'] = () => {

@@ -136,18 +136,20 @@ test('stopping it from a terminal ends git and its hook, and says so', async () 
   })
 })
 
-test('the way to stop it is about the write a person waits for, not a background fetch', async () => {
+test('a fetch beside another write has its own way to be stopped', async () => {
   await withRepo(async (repo) => {
     const asked = writeGit(repo, nap(1))
     await until('the write', () => stopHint(repo) !== '')
     const hint = stopHint(repo)
-    const quiet = writeGit(repo, nap(2), { background: true })
-    await wait(300)
+    const fetch = writeGit(repo, nap(2), { lane: 'fetch' })
+    await until('the fetch', () => stopHint(repo, 'fetch') !== '')
     assert.equal(stopHint(repo), hint)
+    assert.equal(stopHint(repo, 'fetch') === hint, false)
     await asked
-    assert.equal(stopHint(repo) === hint, false)
-    await quiet
     assert.equal(stopHint(repo), '')
+    assert.match(stopHint(repo, 'fetch'), /To stop it/)
+    await fetch
+    assert.equal(stopHint(repo, 'fetch'), '')
   })
 })
 

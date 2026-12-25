@@ -1,11 +1,12 @@
 // The writes at work in each repository. A panel waits two minutes for an answer at most, and git may take
 // longer (a hook that runs the tests, a slow network): then the answer is that it is still running, git
 // goes on, and how it ended is kept here until a panel has shown it. One repository has one write at a
-// time.
+// time, but for fetches and pushes, which only wait for their own kind.
 import type { GitActionOp } from '#src/core/shared/action.types.ts'
 import type { ActionReply, Job } from '#src/core/shared/job.types.ts'
 import { opLabel } from '../shared/action-names.constants.ts'
 import { GitError } from './git-runner.ts'
+import { laneOf } from './git-write.ts'
 
 /** A little under the two minutes, so that the answer arrives before the panel gives up. */
 export const PANEL_WAIT_MS = 110_000
@@ -20,7 +21,7 @@ type Host = {
   /** Tells every open panel the jobs there are. */
   announce: (jobs: Job[]) => void
   /** How to stop the write at work in a repository from a terminal. */
-  stopHint: (repo: string) => string
+  stopHint: (repo: string, op: GitActionOp) => string
   /** The files a write that failed left in conflict. */
   conflictsAfter: (repo: string, op: GitActionOp) => Promise<number>
 }
@@ -30,6 +31,17 @@ export type Waiting = {
   waitMs: number
   /** Aborts when the one who asked is gone, such as a closed panel. */
   signal?: AbortSignal
+}
+
+/**
+ * Whether a write stands in the way of the next one while it is at work, and is history once that one
+ * starts. A fetch only moves the refs of remotes, and what a push sends is settled as it starts: git keeps
+ * both apart from the rest, and a slow network is no reason to stop working. A push itself does wait for
+ * the others, or it would go without the commit that is being made.
+ */
+const isInTheWay = (earlier: GitActionOp, next: GitActionOp): boolean => {
+  const [lane, nextLane] = [laneOf(earlier), laneOf(next)]
+  return lane === nextLane || (lane === 'local' && nextLane === 'push')
 }
 
 const newJob = (id: string, repo: string, op: GitActionOp): Job => ({
@@ -52,7 +64,7 @@ export const createJobs = (host: Host) => {
   const list = (): Job[] => {
     for (const id of jobs.keys()) told.add(id)
     return [...jobs.values()].map((job) =>
-      job.state === 'running' ? { ...job, text: host.stopHint(job.repo) } : { ...job },
+      job.state === 'running' ? { ...job, text: host.stopHint(job.repo, job.op) } : { ...job },
     )
   }
 
@@ -69,15 +81,15 @@ export const createJobs = (host: Host) => {
   }
 
   const claim = (repo: string, op: GitActionOp): Job => {
-    const mine = [...jobs.values()].filter((job) => job.repo === repo)
-    const busy = mine.find((job) => job.state === 'running')
+    const earlier = [...jobs.values()].filter((job) => job.repo === repo && isInTheWay(job.op, op))
+    const busy = earlier.find((job) => job.state === 'running')
     // `conflict` is one of the few codes that Orca passes on to the panel as they are.
     if (busy) {
       const message = `${opLabel(busy.op)} is still running in this repository. Wait until it has ended.`
       throw new GitError(message, { code: 'conflict' })
     }
     // What an earlier write came to is history once the next one starts.
-    for (const { id } of mine) forget(id)
+    for (const { id } of earlier) forget(id)
     const job = newJob(`${firstId}-${++count}`, repo, op)
     jobs.set(job.id, job)
     return job
@@ -121,7 +133,7 @@ export const createJobs = (host: Host) => {
       patience = setTimeout(() => {
         answered = true
         announce()
-        resolve({ output: host.stopHint(repo), job: job.id })
+        resolve({ output: host.stopHint(repo, op), job: job.id })
       }, waitMs)
     })
     try {

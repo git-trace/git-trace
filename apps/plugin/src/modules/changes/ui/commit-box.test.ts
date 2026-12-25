@@ -185,6 +185,17 @@ test('a push that fails after the commit is not called a failed commit', async (
   assert.equal(box.value, '')
 })
 
+test('a push that is refused because an earlier one is at work is not passed over', async () => {
+  await startIn(A)
+  answers['git.action'] = ({ op }) => {
+    if (op === 'commit') return { output: '', job: null }
+    throw Object.assign(new Error('Push is still running'), { code: 'conflict' })
+  }
+  await commitAndPush('fix the parser')
+  assert.deepEqual(toasts(), ['Another Git action is running', 'Committed, not pushed'])
+  assert.equal(box.value, '')
+})
+
 test('nothing is pushed when the commit fails', async () => {
   await startIn(A)
   answers['git.action'] = () => {

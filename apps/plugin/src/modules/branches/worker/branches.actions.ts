@@ -2,12 +2,13 @@
 // git argument, so nothing the panel sends can be read by git as an option.
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
+import { fetchInTurn, pullBesideFetch } from '../../../core/worker/git-fetch.ts'
 import { assertRefName, assertRev } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 import { writeGit } from '../../../core/worker/git-write.ts'
 import { splitRemoteName } from './branches.parse.ts'
 import { remoteNames } from './branches.read.ts'
-import { push } from './branches.push.ts'
+import { assertNotPushing, push } from './branches.push.ts'
 import { pullArgs, pullSource, trackedUpstream } from './branches.sync.ts'
 
 /** Runs a write with the arguments given as plain parameters. */
@@ -73,7 +74,10 @@ const deleteBranch = async (
   a: { name: string; remote?: boolean; force?: boolean },
 ): Promise<string> => {
   const target = assertRefName(a.name, 'branch')
-  if (!a.remote) return git(repo, 'branch', a.force ? '-D' : '-d', target)
+  if (!a.remote) {
+    assertNotPushing(repo, target)
+    return git(repo, 'branch', a.force ? '-D' : '-d', target)
+  }
   const parts = splitRemoteName(target, await remoteNames(repo))
   return git(repo, 'push', parts.remote, '--delete', parts.branch)
 }
@@ -87,11 +91,11 @@ const createTag = (repo: string, a: { name: string; hash: string; message?: stri
 }
 
 export const branchActions: ActionHandlers<BranchAction> = {
-  fetch: (repo) => git(repo, 'fetch', '--all', '--prune', '--tags'),
+  fetch: async (repo) => (await fetchInTurn(repo, ['--prune', '--tags'])) ?? '',
   pull: async (repo, a, ctx) => {
     const mode = a.rebase ? 'rebase' : await ctx.pullMode()
     const source = await pullSource(repo, a)
-    return git(repo, ...pullArgs(mode), ...source)
+    return pullBesideFetch(repo, [...pullArgs(mode), ...source])
   },
   push: (repo, a) => push(repo, a),
   updateBranch: (repo, a) => updateBranch(repo, a.branch),
@@ -99,6 +103,7 @@ export const branchActions: ActionHandlers<BranchAction> = {
   createBranch: (repo, a) => createBranch(repo, a),
   renameBranch: (repo, a) => {
     const from = assertRefName(a.from, 'branch')
+    assertNotPushing(repo, from)
     return git(repo, 'branch', '-m', from, assertRefName(a.to, 'new name'))
   },
   deleteBranch: (repo, a) => deleteBranch(repo, a),

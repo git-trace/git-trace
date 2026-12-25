@@ -240,9 +240,10 @@ const compare = async (
     const answer = await worker.request('git.action', { repo, ...action })
     assert.ok(answer.job, 'the answer should have come while git was still running')
     assert.match(answer.output, /kill -INT -\d+/)
-    // One write at a time: this one would work on a half-made state.
+    // One write at a time: this one would work on a half-made state. A push holds up only a push.
+    const next: GitAction = action.op === 'push' ? { op: 'push' } : { op: 'stageAll' }
     await assert.rejects(
-      worker.request('git.action', { repo, op: 'stageAll' }),
+      worker.request('git.action', { repo, ...next }),
       (err: unknown) => (err as { code: string }).code === 'conflict',
     )
     const [job, ...more] = await settled(repo)
