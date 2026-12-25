@@ -2,7 +2,7 @@
 // It follows git's own rules (push remote, push refspecs, upstream, push.default) for that one branch.
 import { createHash } from 'node:crypto'
 import type { PushTarget } from '#src/modules/branches/branches.types.ts'
-import { gitConfig, runGit } from '../../../core/worker/git-runner.ts'
+import { GitError, gitConfig, runGit } from '../../../core/worker/git-runner.ts'
 import { assertRemote, defaultRemote, trackedUpstream } from './branches.sync.ts'
 import { destinationOf } from './push-refspec.ts'
 
@@ -34,15 +34,37 @@ export const describe = ({ remote, ref }: Destination): string => {
 }
 
 /**
- * Tells routes apart by where they lead and what they do to the upstream, not by what has been fetched.
- * A hash, because a remote given by its URL may carry a password.
+ * Where git really sends what is pushed to `remote`: its push URLs with the url.*.insteadOf rules applied,
+ * or only those rules when the remote is a URL itself, which git does not list. These lines may carry a
+ * password, so they are for the stamp alone. An error may quote what git printed, hence one of our own.
  */
-export const stampOf = (route: PushRoute): string => {
-  const place = ({ remote, ref }: Destination): string[] => [remote, ref]
+const addressOf = async (repo: string, remote: string): Promise<string[]> => {
+  try {
+    if (isUrl(remote))
+      return [await runGit(repo, ['config', '--get-regexp', '^url\\.'], { okExitCodes: [0, 1] })]
+    const listed = await runGit(repo, ['remote', '-v'])
+    return listed
+      .split('\n')
+      .filter((line) => line.startsWith(`${remote}\t`) && line.endsWith(' (push)'))
+  } catch {
+    throw new GitError('Could not read where the push would go. Nothing was pushed.')
+  }
+}
+
+/**
+ * Tells routes apart by where they lead and what they do to the upstream, not by what has been fetched.
+ * The address counts, not only the name of the remote. A hash, because the address may carry a password.
+ */
+export const stampOf = async (repo: string, route: PushRoute): Promise<string> => {
+  const place = async ({ remote, ref }: Destination): Promise<string[]> => [
+    remote,
+    ref,
+    ...(await addressOf(repo, remote)),
+  ]
   const parts =
     route.kind === 'fixed'
-      ? [place(route.to), route.setsUpstream]
-      : [place(route.own), place(route.upstream), route.decided]
+      ? [await place(route.to), route.setsUpstream]
+      : [await place(route.own), await place(route.upstream), route.decided]
   return createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('hex')
 }
 
