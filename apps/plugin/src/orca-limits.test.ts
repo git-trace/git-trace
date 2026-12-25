@@ -209,6 +209,11 @@ test('a log scrolled past what one answer holds still refreshes, and keeps its r
     await refreshLog()
     assert.deepEqual(subjects(), newestFirst(6_201).slice(0, 6_000))
     assert.equal(state.hasMore, true)
+
+    // Commits made since then move the place of every row; the next page still fits the ones on show.
+    addCommits(repo, 2, (n) => `commit ${6_201 + n}`)
+    await scrollTo(6_203)
+    assert.deepEqual(subjects(), newestFirst(6_203))
   })
 })
 
