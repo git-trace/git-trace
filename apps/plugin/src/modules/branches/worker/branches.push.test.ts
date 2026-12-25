@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
 import { branchActions } from './branches.actions.ts'
-import { pushTargets } from './branches.push.ts'
+import { pushPlan } from './branches.push.ts'
 import {
   commitFile,
   ctx,
@@ -18,6 +18,9 @@ const push = (repo: string, fields: Omit<Extract<BranchAction, { op: 'push' }>, 
 
 const create = (repo: string, name: string, start: string, checkout = true) =>
   branchActions.createBranch(repo, { op: 'createBranch', name, start, checkout }, ctx)
+
+/** The question the dialog asks before it pushes `branch`; null when there is only one place to go. */
+const question = async (repo: string, branch: string) => (await pushPlan(repo, { branch })).question
 
 /** Branch foo with one commit, tracking origin/main as older versions of the panel created it. */
 const fooTracksMain = (repo: string): void => {
@@ -62,7 +65,7 @@ test('an old branch that tracks origin/main is not pushed there without being as
     await assert.rejects(push(repo), /foo tracks origin\/main/)
     assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
 
-    assert.deepEqual(await pushTargets(repo, 'foo'), {
+    assert.deepEqual(await question(repo, 'foo'), {
       upstream: 'origin/main',
       own: 'origin/foo',
       ownExists: false,
@@ -74,7 +77,7 @@ test('an old branch that tracks origin/main is not pushed there without being as
     assert.deepEqual(remoteSubjects(root, 'foo'), ['work on foo', 'base'])
     // From now on it is an ordinary branch: nothing is asked again.
     assert.equal(upstreamOf(repo, 'foo'), 'origin/foo')
-    assert.equal(await pushTargets(repo, 'foo'), null)
+    assert.equal(await question(repo, 'foo'), null)
   })
 })
 
@@ -101,13 +104,13 @@ test('push.default answers the question for people who set it', async () => {
   await withRemote(async ({ repo, root }) => {
     fooTracksMain(repo)
     run(repo, 'config', 'push.default', 'upstream')
-    assert.equal((await pushTargets(repo, 'foo'))?.preferred, 'upstream')
+    assert.equal((await question(repo, 'foo'))?.preferred, 'upstream')
     await push(repo)
     assert.deepEqual(remoteSubjects(root, 'main'), ['work on foo', 'base'])
 
     commitFile(repo, 'second')
     run(repo, 'config', 'push.default', 'current')
-    assert.equal((await pushTargets(repo, 'foo'))?.retracks, false)
+    assert.equal((await question(repo, 'foo'))?.retracks, false)
     await push(repo)
     assert.deepEqual(remoteSubjects(root, 'main'), ['work on foo', 'base'])
     assert.deepEqual(remoteSubjects(root, 'foo'), ['second', 'work on foo', 'base'])
@@ -123,7 +126,7 @@ test('a fork set up with remote.pushDefault gets the branch, and the upstream st
     run(repo, 'config', 'remote.pushDefault', 'fork')
     fooTracksMain(repo)
 
-    assert.equal((await pushTargets(repo, 'foo'))?.own, 'fork/foo')
+    assert.equal((await question(repo, 'foo'))?.own, 'fork/foo')
     await push(repo)
     assert.match(run(repo, 'ls-remote', 'fork'), /refs\/heads\/foo/)
     assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
@@ -135,7 +138,7 @@ test('a push refspec in the config (Gerrit) keeps deciding for the checked-out b
   await withRemote(async ({ repo, root }) => {
     fooTracksMain(repo)
     run(repo, 'config', 'remote.origin.push', 'HEAD:refs/heads/review/main')
-    assert.equal(await pushTargets(repo, 'foo'), null)
+    assert.equal(await question(repo, 'foo'), null)
     await push(repo, { branch: 'foo' })
     assert.deepEqual(remoteSubjects(root, 'review/main'), ['work on foo', 'base'])
     assert.deepEqual(remoteSubjects(root, 'main'), ['base'])

@@ -174,19 +174,13 @@ test('conflicts read for one worktree are never listed, or settled, in another',
 
 test('a push whose destination arrives after the switch asks nothing and pushes nothing', async () => {
   await show(A)
-  const slowTargets = later()
-  answers['git.pushTargets'] = () => slowTargets.answer
+  const slowPlan = later()
+  answers['git.pushPlan'] = () => slowPlan.answer
   const pushing = push('topic')
   await settle()
   await switchTo(B)
   find('.p-modal').hidden = true
-  slowTargets.give({
-    upstream: 'origin/main',
-    own: 'origin/topic',
-    ownExists: false,
-    preferred: 'own',
-    retracks: true,
-  })
+  slowPlan.give({ question: null, target: 'origin/topic', isNew: true, setsUpstream: true })
   await Promise.race([pushing, settle()])
   assert.equal(find('.p-modal').hidden, true)
   submitDialog()

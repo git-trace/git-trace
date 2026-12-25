@@ -1,7 +1,8 @@
-// The push dialog of a branch that tracks a branch of another name: when it asks, and what it offers.
+// What the push dialog says: where the push goes, and the question about a branch that tracks one of
+// another name.
 import { assert, test } from 'orca/testing'
 import type { LocalBranch, PushTargets } from '#src/modules/branches/branches.types.ts'
-import { targetQuestion, tracksOtherName } from './push-dialog.utils.ts'
+import { planMessage, targetQuestion } from './push-dialog.utils.ts'
 
 const local = (over: Partial<LocalBranch> = {}): LocalBranch => ({
   name: 'foo',
@@ -25,14 +26,44 @@ const targets = (over: Partial<PushTargets> = {}): PushTargets => ({
   ...over,
 })
 
-test('only an upstream with another name raises the question', () => {
-  assert.equal(tracksOtherName(local(), ['origin']), true)
-  assert.equal(tracksOtherName(local({ upstream: 'origin/foo' }), ['origin']), false)
-  assert.equal(tracksOtherName(local({ upstream: null }), ['origin']), false)
-  assert.equal(tracksOtherName(undefined, ['origin']), false)
-  // A remote with a slash in its name, and a branch whose name ends like another one.
-  assert.equal(tracksOtherName(local({ upstream: 'team/a/foo' }), ['team/a']), false)
-  assert.equal(tracksOtherName(local({ upstream: 'origin/x/foo' }), ['origin']), true)
+const goesTo = (target: string, more: { isNew?: boolean; setsUpstream?: boolean } = {}) => ({
+  question: null,
+  target,
+  isNew: false,
+  setsUpstream: false,
+  ...more,
+})
+
+test('a push to the upstream counts what goes out and what was not pulled', () => {
+  const branch = local({ upstream: 'origin/foo', ahead: 2, behind: 1 })
+  assert.equal(
+    planMessage(branch, goesTo('origin/foo')),
+    '2 commits to origin/foo\nThe remote has 1 commit you have not pulled.',
+  )
+})
+
+test('a push to anywhere else names the place, not the upstream', () => {
+  const tracked = local({ upstream: 'origin/foo' })
+  assert.equal(
+    planMessage(tracked, goesTo('fork/foo', { isNew: true })),
+    'To fork/foo (new); the upstream stays origin/foo.',
+  )
+  assert.equal(
+    planMessage(tracked, goesTo('refs/for/main on origin')),
+    'To refs/for/main on origin; the upstream stays origin/foo.',
+  )
+  const fresh = local({ upstream: null })
+  assert.equal(
+    planMessage(fresh, goesTo('origin/foo', { isNew: true, setsUpstream: true })),
+    'To origin/foo (new); the upstream branch is set.',
+  )
+  assert.equal(planMessage(fresh, goesTo('refs/for/main on origin')), 'To refs/for/main on origin.')
+  assert.equal(planMessage(undefined, goesTo('origin/foo')), 'To origin/foo.')
+})
+
+test('an upstream that was deleted on the remote is created again', () => {
+  const gone = local({ upstream: 'origin/foo', gone: true, ahead: 0 })
+  assert.equal(planMessage(gone, goesTo('origin/foo', { isNew: true })), 'To origin/foo (new).')
 })
 
 test('the branch of its own name comes first and is preselected; the upstream says what it does', () => {

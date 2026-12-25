@@ -1,14 +1,14 @@
 // Operations started from menus, the toolbar and the log: branches, tags, syncing and commit-level
 // history edits. Anything that can lose work asks for confirmation first.
 import type { Commit } from '#src/core/shared/git.types.ts'
-import type { PushTarget } from '#src/modules/branches/branches.types.ts'
+import type { PushPlan, PushTarget } from '#src/modules/branches/branches.types.ts'
 import type { ResetMode } from '#src/modules/log/log.types.ts'
-import { plural, shortRev } from '../../../core/ui/format.utils.ts'
+import { shortRev } from '../../../core/ui/format.utils.ts'
 import { act, tryAct } from '../../../core/ui/git-actions.service.ts'
 import { type AskOptions, ask, toast, toastError } from '../../../core/ui/overlay.ts'
 import { errorText } from '../../../core/ui/request.service.ts'
 import { git, splitRemote, state } from '../../../shell/panel.store.ts'
-import { type TargetQuestion, targetQuestion, tracksOtherName } from './push-dialog.utils.ts'
+import { planMessage, targetQuestion } from './push-dialog.utils.ts'
 
 /** The branch that is checked out, or "HEAD" when detached or not loaded yet. */
 const headLabel = (): string => state.branches?.head.branch || 'HEAD'
@@ -41,41 +41,7 @@ export const pull = (opts: PullOptions = {}): Promise<boolean> => {
   return tryAct('pull', opts, { success: from ? `Pulled ${from}` : 'Project updated' })
 }
 
-/** Where a push to a remote the person picked lands, and whether it sets the upstream. */
-const pushToSummary = (name: string, remote: string): string => {
-  const data = state.branches
-  const exists = data?.remotes.some((r) => r.remote === remote && r.branch === name)
-  const target = `To ${remote}/${name}${exists ? '' : ' (new)'}`
-  const tracked = data?.locals.find((l) => l.name === name)?.upstream
-  return tracked ? target : `${target}; the upstream branch is set.`
-}
-
-/** Describes what a push will do, for the confirmation dialog. */
-const pushSummary = (name: string, remote?: string): string => {
-  if (remote) return pushToSummary(name, remote)
-  const data = state.branches
-  const local = data?.locals.find((l) => l.name === name)
-  if (!local?.upstream) {
-    const remotes = data?.remotesList ?? []
-    const remote = remotes.includes('origin') ? 'origin' : (remotes[0] ?? 'origin')
-    return `To ${remote}/${name} (new); the upstream branch is set.`
-  }
-  const unpulled = local.behind
-    ? `\nThe remote has ${plural(local.behind, 'commit')} you have not pulled.`
-    : ''
-  return `${plural(local.ahead, 'commit')} to ${local.upstream}${unpulled}`
-}
-
-/** The choice to offer when the branch tracks one of another name; null when there is none. */
-const askedTargets = async (name: string, remote?: string): Promise<TargetQuestion | null> => {
-  const data = state.branches
-  const local = data?.locals.find((l) => l.name === name)
-  if (remote || !local || !tracksOtherName(local, data?.remotesList ?? [])) return null
-  const targets = await git('git.pushTargets', { branch: name })
-  return targets && targetQuestion(local, targets)
-}
-
-/** Pushes `branch` (default: the checked-out one) to its upstream, or to `remote` when given. */
+/** Pushes `branch` (default: the checked-out one), to `remote` when the person picked one. */
 export const push = async (branch?: string, remote?: string): Promise<void> => {
   const name = branch ?? state.branches?.head.branch
   if (!name) {
@@ -83,24 +49,29 @@ export const push = async (branch?: string, remote?: string): Promise<void> => {
     return
   }
   const { repo } = state
-  let question: TargetQuestion | null
+  const toRemote = remote ? { remote } : {}
+  let plan: PushPlan
   try {
-    question = await askedTargets(name, remote)
+    plan = await git('git.pushPlan', { branch: name, ...toRemote })
   } catch (err) {
     return toastError('Push failed', err)
   }
   if (repo !== state.repo) return
+  const local = state.branches?.locals.find((l) => l.name === name)
+  const { question } = plan
   const answer = await ask({
     ok: 'Push',
     title: remote ? `Push ${name} to ${remote}` : 'Push ' + name,
-    ...(question ?? { message: pushSummary(name, remote) }),
+    ...(question
+      ? targetQuestion(local ?? { name, ahead: 0, behind: 0 }, question)
+      : { message: planMessage(local, plan) }),
     checkbox: { label: FORCE_PUSH_LABEL, checked: false },
   })
   if (!answer) return
   const to = question ? { to: answer.choice as PushTarget } : {}
-  const args = { branch: name, force: answer.checked, ...(remote ? { remote } : {}), ...to }
-  const success = remote ? `Pushed ${name} to ${remote}` : `Pushed ${name}`
-  await tryAct('push', args, { success })
+  const args = { branch: name, force: answer.checked, ...toRemote, ...to }
+  const target = question ? question[to.to ?? question.preferred] : plan.target
+  await tryAct('push', args, { success: `Pushed ${name} to ${target}` })
 }
 
 // Checkout ---------------------------------------------------------------------------------------

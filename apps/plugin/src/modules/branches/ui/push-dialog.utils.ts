@@ -1,6 +1,11 @@
-// The question the push dialog asks about a branch that tracks a remote branch of another name (one
-// started from origin/main, say): push to a branch of its own name, or into the upstream. Pure.
-import type { LocalBranch, PushTargets, PushTarget } from '#src/modules/branches/branches.types.ts'
+// What the push dialog says: where the push goes, or the question about a branch that tracks a remote
+// branch of another name (one started from origin/main, say): its own name, or into the upstream. Pure.
+import type {
+  LocalBranch,
+  PushPlan,
+  PushTargets,
+  PushTarget,
+} from '#src/modules/branches/branches.types.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 
 export type TargetQuestion = {
@@ -9,11 +14,27 @@ export type TargetQuestion = {
   choice: PushTarget
 }
 
-/** True when the upstream is not "<remote>/<the branch's own name>". */
-export const tracksOtherName = (branch: LocalBranch | undefined, remotes: string[]): boolean =>
-  Boolean(branch?.upstream) && !remotes.some((r) => branch?.upstream === `${r}/${branch?.name}`)
+/** Commits are counted against the upstream, so only a push there can say how many go out. */
+export const planMessage = (
+  branch: LocalBranch | undefined,
+  { target, isNew, setsUpstream }: Extract<PushPlan, { question: null }>,
+): string => {
+  const upstream = branch?.upstream
+  if (branch && target === upstream && !isNew) {
+    const unpulled = branch.behind
+      ? `\nThe remote has ${plural(branch.behind, 'commit')} you have not pulled.`
+      : ''
+    return `${plural(branch.ahead, 'commit')} to ${upstream}${unpulled}`
+  }
+  const where = `To ${target}${isNew ? ' (new)' : ''}`
+  if (setsUpstream) return `${where}; the upstream branch is set.`
+  return upstream && upstream !== target ? `${where}; the upstream stays ${upstream}.` : `${where}.`
+}
 
-export const targetQuestion = (branch: LocalBranch, targets: PushTargets): TargetQuestion => {
+export const targetQuestion = (
+  branch: Pick<LocalBranch, 'name' | 'ahead' | 'behind'>,
+  targets: PushTargets,
+): TargetQuestion => {
   const { upstream, own } = targets
   const unpulled = branch.behind
     ? `; it has ${plural(branch.behind, 'commit')} you have not pulled`

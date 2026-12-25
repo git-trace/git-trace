@@ -1,7 +1,7 @@
 // Pushing one branch. The remote and the refspec are always named: a bare `git push` may, depending on
 // the config, push every other branch as well, or not the one that was asked for. A branch that tracks
 // a remote branch of another name never lands there by accident: the person, or their config, decides.
-import type { PushTarget, PushTargets } from '#src/modules/branches/branches.types.ts'
+import type { PushPlan, PushTarget } from '#src/modules/branches/branches.types.ts'
 import { assertRefName } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 import { explainOldGit, forceFlags } from './branches.force.ts'
@@ -28,18 +28,26 @@ const checkedOut = async (repo: string): Promise<string> =>
 /** Whoever set up pushes apart from the upstream tracks that branch on purpose. */
 const retracks = (route: Extract<PushRoute, { kind: 'choice' }>): boolean => route.decided !== 'own'
 
-/** The choice to offer before pushing `branch`, or null when there is only one place to go. */
-export const pushTargets = async (repo: string, input: unknown): Promise<PushTargets | null> => {
-  const branch = assertRefName(input, 'branch')
-  const route = await routeOf(repo, branch, (await checkedOut(repo)) === branch)
-  if (route.kind === 'fixed') return null
-  return {
+/** What the dialog says before `push` is called with the same branch and remote. */
+export const pushPlan = async (
+  repo: string,
+  req: { branch: string; remote?: string },
+): Promise<PushPlan> => {
+  const branch = assertRefName(req.branch, 'branch')
+  const route = await routeOf(repo, branch, (await checkedOut(repo)) === branch, req.remote)
+  if (route.kind === 'fixed') {
+    const { to, setsUpstream } = route
+    const isNew = to.seenAt !== '' && !(await isKnownThere(repo, to))
+    return { question: null, target: describe(to), isNew, setsUpstream }
+  }
+  const question = {
     upstream: describe(route.upstream),
     own: describe(route.own),
     ownExists: await isKnownThere(repo, route.own),
     preferred: route.decided ?? 'own',
     retracks: retracks(route),
   }
+  return { question }
 }
 
 /** The one place the push goes to; refuses to guess between the two of a choice. */
@@ -61,7 +69,7 @@ const settle = (
 
 /**
  * Pushes `branch` (default: the checked-out branch), creating its upstream when it has none. With
- * `remote`, pushes there instead; `to` answers the question of `pushTargets`.
+ * `remote`, pushes there instead; `to` answers the question of `pushPlan`.
  */
 export const push = async (repo: string, req: PushRequest = {}): Promise<string> => {
   const head = await checkedOut(repo)

@@ -47,6 +47,19 @@ export type PushTargets = {
   retracks: boolean
 }
 
+/** What a push of a branch will do, worked out the same way as the push itself does. */
+export type PushPlan =
+  | {
+      question: null
+      /** Where it lands: "origin/foo", or "refs/for/main on origin". */
+      target: string
+      /** The remote is not known to have that branch yet. */
+      isNew: boolean
+      setsUpstream: boolean
+    }
+  /** The branch tracks one of another name, and the person has to choose. */
+  | { question: PushTargets }
+
 /** Writes the branch area handles, by `op`. */
 export type BranchAction =
   | { op: 'fetch' }
