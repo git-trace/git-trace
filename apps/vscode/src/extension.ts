@@ -3,6 +3,7 @@
 import * as vscode from 'vscode'
 import activatePlugin, { deactivate as deactivatePlugin } from '@plugin/worker.ts'
 import { registerInlineBlame } from '@/blame/inline-blame.host.ts'
+import { locateGit } from '@/host/git-process.ts'
 import { createHostCall } from '@/host/host-calls.ts'
 import { createOrcaWorkerApi, settingOf } from '@/host/orca-worker.host.ts'
 import { createPanelBridge } from '@/host/panel-bridge.ts'
@@ -16,6 +17,7 @@ import { registerStubEditors } from '@/webview/stub-editor.provider.ts'
 const STATUS_BAR_COMMAND = 'gittrace.fetch'
 
 export const activate = async (context: vscode.ExtensionContext): Promise<void> => {
+  await locateGit()
   const output = vscode.window.createOutputChannel('Git Trace')
   const bridge = createPanelBridge({
     storageGet: (key) => context.globalState.get(key) ?? null,
