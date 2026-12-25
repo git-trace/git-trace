@@ -144,3 +144,49 @@ test('a push refspec in the config (Gerrit) keeps deciding for the checked-out b
     assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
   })
 })
+
+/** foo is checked out, and main has a commit of its own that nobody asked to push. */
+const committedOnFoo = (repo: string): void => {
+  commitFile(repo, 'unfinished main')
+  run(repo, 'checkout', '-q', '-b', 'foo', 'origin/main', '--no-track')
+  commitFile(repo, 'work on foo')
+}
+
+for (const [what, away] of Object.entries({
+  'another branch is checked out': ['checkout', '-q', 'main'],
+  'no branch is checked out': ['checkout', '-q', '--detach'],
+}))
+  test(`the push after a commit sends nothing when ${what} by then`, async () => {
+    await withRemote(async ({ repo, root }) => {
+      committedOnFoo(repo)
+      run(repo, ...away)
+      const late = push(repo, { committedOn: 'foo' })
+      await assert.rejects(late, /nothing was pushed: .* checked out now, not foo/i)
+      assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
+      assert.deepEqual(remoteSubjects(root, 'foo'), [])
+
+      run(repo, 'checkout', '-q', 'foo')
+      await push(repo, { committedOn: 'foo' })
+      assert.deepEqual(remoteSubjects(root, 'foo'), ['work on foo', 'base'])
+      assert.deepEqual(remoteSubjects(root, 'main'), ['base'])
+    })
+  })
+
+test('a commit made without a branch is not followed by a push of the branch checked out later', async () => {
+  await withRemote(async ({ repo, root }) => {
+    committedOnFoo(repo)
+    await assert.rejects(push(repo, { committedOn: '' }), /nothing was pushed: foo is checked out/i)
+    run(repo, 'checkout', '-q', '--detach')
+    await assert.rejects(push(repo, { committedOn: '' }), /HEAD is detached/)
+    assert.deepEqual(remoteSubjects(root, 'foo'), [])
+  })
+})
+
+test('a tag called like the branch does not stand in the way of the push after a commit', async () => {
+  await withRemote(async ({ repo, root }) => {
+    committedOnFoo(repo)
+    run(repo, 'tag', 'foo', 'main')
+    await push(repo, { committedOn: 'foo' })
+    assert.deepEqual(remoteSubjects(root, 'foo'), ['work on foo', 'base'])
+  })
+})

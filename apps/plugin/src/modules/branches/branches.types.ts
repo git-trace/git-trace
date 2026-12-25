@@ -72,7 +72,9 @@ export type BranchAction =
   /**
    * Pushes `branch` (default: the checked-out one), to `remote` when given. `to` is the answer for a
    * branch that tracks one of another name; without it such a push is refused. `stamp` is the one of
-   * the plan the person agreed to; a push that would go elsewhere by now is refused.
+   * the plan the person agreed to; a push that would go elsewhere by now is refused. `committedOn` is
+   * for the push that follows a commit: the branch it was made on ('' without one). Only that branch is
+   * pushed, and only while it is still checked out.
    */
   | {
       op: 'push'
@@ -81,6 +83,7 @@ export type BranchAction =
       remote?: string
       to?: PushTarget
       stamp?: string
+      committedOn?: string
     }
   | { op: 'updateBranch'; branch: string }
   | { op: 'checkout'; ref: string; remote?: boolean; detach?: boolean }

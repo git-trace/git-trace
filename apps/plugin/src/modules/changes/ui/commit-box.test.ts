@@ -2,7 +2,7 @@
 // was written in, and Amend never applies to one the person did not tick it for.
 import { assert, test } from 'orca/testing'
 import { startPanel } from '../../workspaces/ui/panel-views.testkit.ts'
-import { setRepo } from '../../workspaces/ui/workspace.controller.ts'
+import { refreshAll, setRepo } from '../../workspaces/ui/workspace.controller.ts'
 
 const A = '/work/a'
 const B = '/work/b'
@@ -215,4 +215,34 @@ test('the push after a commit stays with its repository when the panel moves on'
     ['push', A],
   ])
   assert.equal(box.value, 'update the docs')
+})
+
+test('the push after a commit names the branch on show when it was made, not a later one', async () => {
+  for (const branch of ['main', null]) {
+    await startIn(A)
+    const showing = async (name: string | null): Promise<void> => {
+      answers['git.status'] = () => ({ ...oneStaged, branch: name })
+      await refreshAll()
+      await settle()
+    }
+    await showing(branch)
+    requests.length = 0
+    let end: () => void = () => {}
+    answers['git.action'] = ({ op }) =>
+      op === 'commit'
+        ? new Promise((resolve) => (end = () => resolve({ output: '' })))
+        : { output: '' }
+    await commitAndPush('fix the parser')
+    await showing('other')
+    end()
+    await settle()
+    assert.deepEqual(
+      commits().map((c) => [c.op, c.committedOn]),
+      [
+        ['commit', undefined],
+        // Without a branch there is nothing to push, also when one was checked out meanwhile.
+        ['push', branch ?? ''],
+      ],
+    )
+  }
 })
