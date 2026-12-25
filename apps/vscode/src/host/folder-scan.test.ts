@@ -27,3 +27,18 @@ test('a folder outside Git has nothing', () => {
     resolved: null,
   })
 })
+
+test('the main worktree of a submodule is where its files are, not its data folder', () => {
+  const main = 'worktree /app/data/modules/sub\nHEAD 1\nbranch refs/heads/main\n\n'
+  const linked = 'worktree /wt/sub-fix\nHEAD 1\nbranch refs/heads/fix\n\n'
+  const worktreesOf = (folder: string, data: string) =>
+    folderScan(folder, main + linked, `${folder}\n\n${data}\n`, 'linux').worktrees?.map((w) => [
+      w.path,
+      w.branch,
+    ])
+  assert.deepEqual(worktreesOf('/app/sub', '../data/modules/sub'), [
+    ['/app/sub', 'main'],
+    ['/wt/sub-fix', 'fix'],
+  ])
+  assert.deepEqual(worktreesOf('/wt/sub-fix', '/app/data/modules/sub'), [['/wt/sub-fix', 'fix']])
+})
