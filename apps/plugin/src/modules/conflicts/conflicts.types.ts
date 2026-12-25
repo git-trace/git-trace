@@ -23,10 +23,25 @@ export type ConflictData = {
   mode: string
 }
 
+/** One version as it crosses to the panel: its blob, how many parts its text has, and the first one. */
+export type VersionHead = { sha: string; text: string; parts: number }
+
+type Versions = 'base' | 'ours' | 'theirs' | 'current'
+
+/** A conflict whose versions may be too long for one answer; `git.conflictText` reads the rest. */
+export type ConflictHead = Omit<ConflictData, Versions> & Record<Versions, VersionHead | null>
+
+/** One part of a Result too long for one message, and the save (`id`) it belongs to. */
+export type ResultPart = { path: string; id: string; index: number; text: string }
+
+/** Names a Result sent in parts and says how many there were. */
+export type ResultUpload = { id: string; parts: number }
+
 /** Contents of a merge-editor stub file: which conflict the tab resolves. */
 export type MergeStub = { v: 1; repo: string; path: string }
 
 /** Writes the conflict area handles, by `op`. */
 export type ConflictsAction =
   | { op: 'resolveSide'; paths: string[]; side: Side }
-  | { op: 'writeResolved'; path: string; content: string }
+  /** The Result as `content`, or as the `upload` that sent it in parts. */
+  | { op: 'writeResolved'; path: string; content?: string; upload?: ResultUpload }
