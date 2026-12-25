@@ -2,6 +2,7 @@
 // and environment used there, and the helpers that run it and collect its output.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { isAbsolute, join, posix } from 'node:path'
+import { ownGroup, stopTree } from './stop-process.ts'
 
 type RepoLocation = { kind: 'wsl'; distro: string; path: string } | { kind: 'native'; path: string }
 
@@ -41,6 +42,15 @@ export const hostPath = (
   return join(repo, gitPath)
 }
 
+const DEFAULT_TIMEOUT_MS = 60_000
+
+/** After its limit in the distro, git has this long before it is ended by force. */
+const WSL_KILL_AFTER_S = 3
+/** How much later than that limit the wait for wsl.exe is given up. */
+const WSL_MARGIN_MS = 5000
+/** What `timeout` exits with when the limit was reached: 124, or 128 + SIGKILL. */
+const WSL_TIMED_OUT = [124, 137]
+
 export type GitCommand = {
   file: string
   args: string[]
@@ -62,6 +72,7 @@ export const buildCommand = (
   platform: string = process.platform,
   literalPathspecs = true,
   extraEnv: Record<string, string> = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 ): GitCommand => {
   const location = parseRepoPath(repo)
   const gitArgs = [...OUTPUT_SETTINGS.flatMap((setting) => ['-c', setting]), ...args]
@@ -79,12 +90,14 @@ export const buildCommand = (
     return { file: 'git', args: gitArgs, cwd: location.path, env }
   }
   // Through wsl.exe the Windows environment does not reach git, so `env` sets it on the Linux side.
-  // --exec avoids the login shell.
+  // --exec avoids the login shell. The limit is kept there too, by `timeout`, which ends git with all
+  // it started: ending wsl.exe on Windows leaves the processes in the distro running.
   const target = ['-d', location.distro, '--cd', location.path]
   const viaEnv = ['--exec', 'env', ...pairs.map(([name, value]) => `${name}=${value}`)]
+  const limit = ['timeout', '-k', `${WSL_KILL_AFTER_S}`, `${Math.ceil(timeoutMs / 1000)}`]
   return {
     file: 'wsl.exe',
-    args: [...target, ...viaEnv, 'git', ...gitArgs],
+    args: [...target, ...viaEnv, ...limit, 'git', ...gitArgs],
     cwd: undefined,
     env: {},
   }
@@ -109,6 +122,9 @@ class GitError extends Error {
 
 export { GitError }
 
+/** The code of the error of a command that was stopped because it ran out of time. */
+export const TIMED_OUT = 'git_timeout'
+
 export type RunOptions = {
   input?: string
   timeoutMs?: number
@@ -119,11 +135,10 @@ export type RunOptions = {
   env?: Record<string, string>
 }
 
-const DEFAULT_TIMEOUT_MS = 60_000
-
 /**
- * For writes that may run long. A little under the two minutes a panel waits at most, so that it is
- * git's own outcome that is reported and nothing goes on behind a "failed".
+ * For writes that may run long. A little under the two minutes a panel waits at most, with room for
+ * stopping git (`stopTree`): the answer comes once git has ended, so nothing goes on behind a "failed".
+ * What git, or a server it reached, had done by then stays done.
  */
 const LONG_WRITE = { timeoutMs: 110_000 }
 
@@ -144,8 +159,16 @@ export const runGitBuffer = (
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const accepted = opts.okExitCodes ?? [0]
   const cap = opts.maxBytes ?? DEFAULT_MAX_BYTES
-  const launch = buildCommand(repo, args, process.platform, opts.literalPathspecs ?? true, opts.env)
-  const verb = args[0]
+  const launch = buildCommand(
+    repo,
+    args,
+    process.platform,
+    opts.literalPathspecs ?? true,
+    opts.env,
+    timeoutMs,
+  )
+  const inWsl = launch.file === 'wsl.exe'
+  const verb = args.find((arg, i) => !arg.startsWith('-') && args[i - 1] !== '-c')
 
   return new Promise<Buffer>((resolve, reject) => {
     let settled = false
@@ -161,6 +184,7 @@ export const runGitBuffer = (
         cwd: launch.cwd,
         env: { ...process.env, ...launch.env },
         windowsHide: true,
+        ...ownGroup(),
         stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'],
       }
       proc = spawn(launch.file, launch.args, spawnOptions)
@@ -174,11 +198,37 @@ export const runGitBuffer = (
     let held = 0
     let clipped = false
 
-    const clock = setTimeout(() => {
-      proc.kill()
-      const seconds = Math.round(timeoutMs / 1000)
-      finish(() => reject(new GitError(`git ${verb} timed out after ${seconds} s`)))
-    }, timeoutMs)
+    let outOfTime = false
+    let markClosed = (): void => undefined
+    const closed = new Promise<void>((done) => (markClosed = done))
+
+    const settle = (code: number | null): void => {
+      clearTimeout(clock)
+      if (inWsl && WSL_TIMED_OUT.includes(code ?? -1)) outOfTime = true
+      const stdout = Buffer.concat(stdoutChunks)
+      // A command that was being stopped may have finished first. Its other accepted exit codes prove
+      // nothing then: they may come from the stop.
+      if (clipped || (outOfTime ? code === 0 : accepted.includes(code ?? -1))) {
+        finish(() => resolve(stdout))
+        return
+      }
+      const stderr = Buffer.concat(stderrChunks).toString('utf8').trim()
+      const late = outOfTime && `git ${verb} timed out after ${Math.round(timeoutMs / 1000)} s`
+      const printed = stderr || stdout.toString('utf8').trim()
+      const message = late || printed || `git ${verb} exited with code ${code}`
+      const info = { stderr, exitCode: code, ...(late ? { code: TIMED_OUT } : {}) }
+      finish(() => reject(new GitError(message, info)))
+    }
+
+    const clock = setTimeout(
+      () => {
+        // git is done, and only a job that a hook left in the background keeps the output open.
+        if (typeof proc.exitCode === 'number') return settle(proc.exitCode)
+        outOfTime = true
+        void stopTree(proc, closed).then(() => settle(null))
+      },
+      timeoutMs + (inWsl ? WSL_MARGIN_MS : 0),
+    )
 
     proc.stdout?.on('data', (chunk: Buffer) => {
       if (clipped) return
@@ -199,16 +249,8 @@ export const runGitBuffer = (
       finish(() => reject(new GitError(`Could not run git: ${err.message}`)))
     })
     proc.on('close', (code) => {
-      clearTimeout(clock)
-      const stdout = Buffer.concat(stdoutChunks)
-      if (clipped || accepted.includes(code ?? -1)) {
-        finish(() => resolve(stdout))
-        return
-      }
-      const errText = Buffer.concat(stderrChunks).toString('utf8').trim()
-      const message =
-        errText || stdout.toString('utf8').trim() || `git ${verb} exited with code ${code}`
-      finish(() => reject(new GitError(message, { stderr: errText, exitCode: code })))
+      markClosed()
+      settle(code)
     })
 
     // git can exit before it has read all of its input; that EPIPE is not an error here.
