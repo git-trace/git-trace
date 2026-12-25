@@ -2,10 +2,18 @@
 import type { GitAction, GitActionOp } from '#src/core/shared/action.types.ts'
 import { lastLines, plural } from './format.utils.ts'
 import { toast, toastError } from './overlay.ts'
+import { request } from './request.service.ts'
 import { git, state } from '../../shell/panel.store.ts'
 import { refreshAll } from '../../modules/workspaces/ui/workspace.controller.ts'
 
-type ActOptions = { success?: string; quiet?: boolean; timeoutMs?: number; refresh?: boolean }
+type ActOptions = {
+  success?: string
+  quiet?: boolean
+  timeoutMs?: number
+  refresh?: boolean
+  /** The repository to act on, for a step that follows something the panel may have moved on from. */
+  repo?: string | null
+}
 
 /** The fields (without `op`) of the action variant that carries the operation O. */
 type VariantArgs<A, O> = A extends { op: infer P } ? (O extends P ? Omit<A, 'op'> : never) : never
@@ -52,8 +60,9 @@ export const act = async <O extends GitActionOp>(
   }
   setActing(true)
   state.lastOp = op
+  const action = { op, ...args, repo: o.repo ?? state.repo }
   try {
-    const reply = await git('git.action', { op, ...args } as never, o.timeoutMs ?? ACT_TIMEOUT_MS)
+    const reply = await git('git.action', action as never, o.timeoutMs ?? ACT_TIMEOUT_MS)
     if (!o.quiet) toast(o.success ?? `${opLabel(op)} done`, lastLines(reply.output))
     return true
   } finally {
@@ -80,9 +89,9 @@ const CONFLICT_PRONE = new Set<GitActionOp>([
  * "3 conflicts" when a failed action left the repository with conflicts, else null. The status is
  * read afresh because git's own message for a pull is only the output of its fetch step.
  */
-const conflictStop = async (op: GitActionOp): Promise<string | null> => {
-  if (!CONFLICT_PRONE.has(op)) return null
-  const status = await git('git.status').catch(() => null)
+const conflictStop = async (op: GitActionOp, repo: string | null): Promise<string | null> => {
+  if (!CONFLICT_PRONE.has(op) || !repo) return null
+  const status = await request('git.status', { repo }).catch(() => null)
   const conflicted = (status?.files ?? []).filter((file) => file.kind === 'conflict')
   return conflicted.length > 0 ? plural(conflicted.length, 'conflict') : null
 }
@@ -95,10 +104,11 @@ export const tryAct = async <O extends GitActionOp>(
 ): Promise<boolean> => {
   // If conflicts existed before the call, git refused to start: that is an error, not a stop.
   const conflictedBefore = (state.conflictCount ?? 0) > 0
+  const repo = o.repo ?? state.repo
   try {
-    return await act(op, args, o)
+    return await act(op, args, { ...o, repo })
   } catch (err) {
-    const stoppedOn = conflictedBefore ? null : await conflictStop(op)
+    const stoppedOn = conflictedBefore ? null : await conflictStop(op, repo)
     if (stoppedOn === null) {
       toastError(`${opLabel(op)} failed`, err)
     } else {

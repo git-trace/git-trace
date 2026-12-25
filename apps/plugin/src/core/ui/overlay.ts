@@ -238,9 +238,15 @@ const dialogMarkup = (o: AskOptions): string => {
   ].join('\n')
 }
 
+let cancelOpenDialog: (() => void) | null = null
+
+/** Cancels the dialog on screen, if any: what it asks about is no longer what the panel shows. */
+export const cancelDialog = (): void => cancelOpenDialog?.()
+
 /** A small modal dialog; resolves null when it is cancelled. */
 export const ask = async (o: AskOptions): Promise<AskResult | null> => {
   closePopups()
+  cancelDialog()
   return await new Promise<AskResult | null>((settle) => {
     const backdrop = layer('p-modal')
     backdrop.innerHTML = dialogMarkup(o)
@@ -254,11 +260,13 @@ export const ask = async (o: AskOptions): Promise<AskResult | null> => {
       close(null)
     })
     const close = (result: AskResult | null): void => {
+      cancelOpenDialog = null
       backdrop.hidden = true
       backdrop.innerHTML = ''
       stopKeys()
       settle(result)
     }
+    cancelOpenDialog = () => close(null)
 
     form.addEventListener('submit', (e) => {
       e.preventDefault()
