@@ -3,7 +3,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { WorkerContext } from '#src/core/worker/worker.types.ts'
 import { openMergeTab } from '../../../core/worker/editor-stub.ts'
 import { repoOf, safe } from '../../../core/worker/handler.utils.ts'
-import { conflictInfo, readConflict, readVersionPart } from './conflicts.ts'
+import { conflictInfo, conflictStamp, readConflict, readVersionPart } from './conflicts.ts'
 import { addResultPart } from './result-upload.ts'
 
 export const registerConflicts = (orca: OrcaWorkerApi, ctx: WorkerContext): void => {
@@ -19,6 +19,10 @@ export const registerConflicts = (orca: OrcaWorkerApi, ctx: WorkerContext): void
   panels.handle(
     'git.conflictText',
     safe((req) => readVersionPart(repoOf(req), req.sha, req.part)),
+  )
+  panels.handle(
+    'git.conflictStamp',
+    safe((req) => conflictStamp(repoOf(req), req.path)),
   )
   panels.handle(
     'merge.resultPart',

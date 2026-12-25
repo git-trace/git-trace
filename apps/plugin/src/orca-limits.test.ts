@@ -96,7 +96,7 @@ for (const kb of [40, 100, 300, 1000])
       assert.ok(conflict.current === readFileSync(path.join(repo, FILE), 'utf8'))
 
       const merged = longText(kb, 'ours and theirs')
-      await saveResult(repo, FILE, merged)
+      await saveResult(repo, conflict, merged)
       assert.ok(readFileSync(path.join(repo, FILE), 'utf8') === merged)
       assert.equal(git(repo, 'ls-files', '-u'), '')
       assert.ok(git(repo, 'show', `:${FILE}`) === merged)
@@ -115,12 +115,13 @@ test('a save that breaks off half way writes nothing, and saving again works', a
       return send(name, input, options)
     }
     const merged = longText(200, 'ours and theirs')
-    await assert.rejects(saveResult(repo, FILE, merged), /the worker restarted/)
+    const conflict = await loadConflict(repo, FILE)
+    await assert.rejects(saveResult(repo, conflict, merged), /the worker restarted/)
     assert.ok(readFileSync(file, 'utf8') === before[0])
     assert.equal(git(repo, 'ls-files', '-u'), before[1])
 
     wire.send = send
-    await saveResult(repo, FILE, merged)
+    await saveResult(repo, conflict, merged)
     assert.ok(readFileSync(file, 'utf8') === merged)
   })
 })
@@ -130,9 +131,10 @@ test('a write that names parts the worker never got is refused before git runs',
     stopOnLargeFile(repo, 40)
     const file = path.join(repo, FILE)
     const before = readFileSync(file, 'utf8')
+    const { stamp } = await loadConflict(repo, FILE)
     const upload = { id: 'gone', parts: 2 }
     await assert.rejects(
-      wire.send('git.action', { repo, op: 'writeResolved', path: FILE, upload }),
+      wire.send('git.action', { repo, op: 'writeResolved', path: FILE, stamp, upload }),
       /nothing was written/,
     )
     assert.ok(readFileSync(file, 'utf8') === before)

@@ -59,6 +59,11 @@
 
       <!-- The editor: a notice, one heading per column, then the five scrolling columns -->
       <div class="p-merge_editor" id="editor">
+        <div class="p-merge_warn js-stale" role="alert" hidden>
+          <span class="js-stale_text"></span>
+          <button type="button" class="c-btn is-small" data-s="copy">Copy Result</button>
+          <button type="button" class="c-btn is-small" data-s="reload">Reload…</button>
+        </div>
         <div class="p-merge_warn js-warn" hidden>
           <span
             >The file changed on disk after the conflict was made. Apply will overwrite it with the

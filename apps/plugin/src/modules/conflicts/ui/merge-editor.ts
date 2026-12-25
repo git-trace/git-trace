@@ -306,12 +306,15 @@ export const mountMergeEditor = (root: HTMLElement, data: ConflictData, host: Me
   return {
     /** True when the person changed something since the editor opened. */
     dirty: (): boolean => session.isDirty(),
+    /** The Result as it stands, unresolved parts included as base text. */
+    text: (): string => mergedText(session.current()),
     resolvedAll: (): boolean => session.allSettled(),
     destroy: (): void => {
       listenForKeys(false)
       root.removeEventListener('click', onClick)
       root.removeEventListener('input', onInput)
       root.removeEventListener('focusout', onFocusOut)
+      scrollers().forEach((s) => s.removeEventListener('scroll', onScroll))
     },
   }
 }

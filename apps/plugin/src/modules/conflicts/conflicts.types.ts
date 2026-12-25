@@ -21,6 +21,8 @@ export type ConflictData = {
   whole: WholeReason
   deleted: 'both' | 'ours' | 'theirs' | null
   mode: string
+  /** Which conflict this is: its three versions and the file on disk. A write must name it. */
+  stamp: string
 }
 
 /** One version as it crosses to the panel: its blob, how many parts its text has, and the first one. */
@@ -42,6 +44,13 @@ export type MergeStub = { v: 1; repo: string; path: string }
 
 /** Writes the conflict area handles, by `op`. */
 export type ConflictsAction =
-  | { op: 'resolveSide'; paths: string[]; side: Side }
-  /** The Result as `content`, or as the `upload` that sent it in parts. */
-  | { op: 'writeResolved'; path: string; content?: string; upload?: ResultUpload }
+  /** `stamp` (with one path): only while the file still has the conflict that was read. */
+  | { op: 'resolveSide'; paths: string[]; side: Side; stamp?: string }
+  /** The Result as `content`, or as the `upload` that sent it in parts, for the conflict `stamp`. */
+  | {
+      op: 'writeResolved'
+      path: string
+      stamp: string
+      content?: string
+      upload?: ResultUpload
+    }

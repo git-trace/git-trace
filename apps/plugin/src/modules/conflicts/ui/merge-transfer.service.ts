@@ -24,16 +24,23 @@ export const loadConflict = async (repo: string, path: string): Promise<Conflict
   return { ...head, base, ours, theirs, current }
 }
 
-/** Writes the Result and marks the file resolved. The worker writes only once it has all of it. */
-export const saveResult = async (repo: string, path: string, content: string): Promise<void> => {
+/**
+ * Writes the Result of `conflict` and marks the file resolved. The worker writes only once it has all
+ * of it, and only while the file still has that conflict.
+ */
+export const saveResult = async (
+  repo: string,
+  { path, stamp }: Pick<ConflictData, 'path' | 'stamp'>,
+  content: string,
+): Promise<void> => {
   const parts = splitText(content, SEND_BYTES)
   if (parts.length === 1) {
-    await request('git.action', { repo, op: 'writeResolved', path, content })
+    await request('git.action', { repo, op: 'writeResolved', path, stamp, content })
     return
   }
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
   for (const [index, text] of parts.entries())
     await request('merge.resultPart', { repo, path, id, index, text })
   const upload = { id, parts: parts.length }
-  await request('git.action', { repo, op: 'writeResolved', path, upload })
+  await request('git.action', { repo, op: 'writeResolved', path, stamp, upload })
 }
