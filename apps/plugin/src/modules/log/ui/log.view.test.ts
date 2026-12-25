@@ -1,5 +1,5 @@
 // The commit log view on a stand-in document: what the graph draws under a filter, that the list goes on
-// loading when reads of the log cross each other, and that the rows always belong to the filters.
+// loading when reads of the log cross each other, and that its pages fit together when the log changes.
 import { assert, test } from 'orca/testing'
 import type { Commit } from '#src/core/shared/git.types.ts'
 import type { LogPage, LogQuery } from '#src/modules/log/log.types.ts'
@@ -23,10 +23,13 @@ const commit = (n: number): Commit => ({
 
 /** The log of the repository, newest first. Without one it goes on for ever. */
 let log: Commit[] | null = null
+/** The worker ends an answer after this many commits, as it does when more would not fit. */
+let fits = Infinity
 
 const pageOf = ({ skip = 0, limit = PAGE }: LogQuery): LogPage => {
-  const from = log ?? Array.from({ length: skip + limit + 1 }, (_, i) => commit(i))
-  return { commits: from.slice(skip, skip + limit), hasMore: from.length > skip + limit }
+  const count = Math.min(limit, fits)
+  const from = log ?? Array.from({ length: skip + count + 1 }, (_, i) => commit(i))
+  return { commits: from.slice(skip, skip + count), hasMore: from.length > skip + count }
 }
 
 /** Answers wait here while `hold` is on, so a test decides which read comes back first. */
@@ -52,6 +55,7 @@ const show = async (filters: Partial<Filters> = {}): Promise<void> => {
   hold = false
   waiting = []
   log = null
+  fits = Infinity
   panel.find('#rows').scrollTop = 0
   Object.assign(state, { repo: '/work/app', pageSize: PAGE, selected: null })
   state.filters = { ...emptyFilters(), ...filters }
@@ -100,7 +104,7 @@ const nextPageUnderWay = async (): Promise<Waiting> => {
   await scrollToEnd()
   assert.deepEqual(
     waiting.map((w) => w.query.skip),
-    [PAGE],
+    [PAGE - 1],
   )
   return waiting[0]
 }
@@ -119,7 +123,7 @@ test('a refresh that crosses the next page does not leave the list loading for e
   // The refresh made that page void, and nothing changed; the page is asked for once more.
   assert.deepEqual(
     waiting.slice(2).map((w) => w.query.skip),
-    [PAGE],
+    [PAGE - 1],
   )
   waiting[2].answer()
   await panel.settle()
@@ -151,7 +155,7 @@ test('scrolling during a refresh asks for the next page once the refresh is done
   await panel.settle()
   assert.deepEqual(
     waiting.slice(1).map((w) => w.query.skip),
-    [PAGE],
+    [PAGE - 1],
   )
 })
 
@@ -209,4 +213,69 @@ test('going to a commit never selects one of the list that is being replaced', a
   waiting[0].answer()
   await panel.settle()
   assert.equal(state.selected, null)
+})
+
+const history = (from: number, to: number): Commit[] =>
+  Array.from({ length: to - from }, (_, i) => commit(from + i))
+const hashes = (commits: Commit[]): string => commits.map((c) => c.hash).join(' ')
+
+for (const [what, changed] of Object.entries({
+  'commits were added above it': history(-3, 250),
+  'commits were removed above it': history(2, 250),
+  'another branch put a commit in the middle': [
+    ...history(0, 50),
+    commit(999),
+    ...history(50, 250),
+  ],
+}))
+  test(`the next page fits the rows on show when ${what}`, async () => {
+    log = history(0, 250)
+    await show()
+    log = history(0, 250)
+    await refreshLog()
+    log = changed
+    await scrollToEnd()
+    await scrollToEnd()
+    await scrollToEnd()
+    assert.equal(hashes(state.commits), hashes(changed))
+    assert.equal(state.hasMore, false)
+    assert.equal(state.rows.length, changed.length)
+  })
+
+test('a page that comes in several answers has no repeated rows either', async () => {
+  await show()
+  log = history(0, 250)
+  fits = 40
+  hold = true
+  const loading = loadLog(false)
+  await panel.settle()
+  waiting[0].answer()
+  await panel.settle()
+  log = history(-3, 250)
+  hold = false
+  waiting[1].answer()
+  await loading
+  assert.equal(hashes(state.commits), hashes(history(-3, PAGE - 3)))
+})
+
+test('the log goes on when an answer has room for one commit only', async () => {
+  await show()
+  log = history(0, 5)
+  fits = 1
+  await loadLog(false)
+  assert.equal(hashes(state.commits), hashes(log))
+  assert.equal(state.hasMore, false)
+})
+
+test('a change below the rows a refresh compares is read once, not again and again', async () => {
+  await show()
+  log = history(0, 5400)
+  state.pageSize = 5200
+  await loadLog(false)
+  state.pageSize = PAGE
+  log = log.filter((_, i) => i !== 5100)
+  panel.requests.length = 0
+  await scrollToEnd()
+  assert.equal(hashes(state.commits.slice(5000)), hashes(log.slice(5000, state.commits.length)))
+  assert.ok(panel.requests.filter((r) => r.name === 'git.log').length < 5)
 })

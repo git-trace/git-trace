@@ -102,24 +102,39 @@ const noticeForNoCommits = (): string => {
 }
 
 /**
- * Reads `wanted` commits after the first `skip`. The worker ends an answer early when more would not
- * fit in it, so this asks on until it has them all, or until `isCurrent` says nobody waits for them.
+ * Reads the log on from `held`, its first commits, until there are `wanted` of them, or until
+ * `isCurrent` says nobody waits for them. The worker ends an answer early when more would not fit in it.
+ *
+ * Commits are asked for by their place in the log, and places move when it changes. So each answer
+ * starts with the last commit held: when another one is there, all of it is read again from the top,
+ * and `goesOn` is false because the answer no longer begins with `held`.
  */
 const readCommits = async (
-  skip: number,
+  held: Commit[],
   wanted: number,
   isCurrent: () => boolean,
-): Promise<LogPage> => {
+): Promise<LogPage & { goesOn: boolean }> => {
   const query = logQuery(state.filters)
-  let commits: Commit[] = []
+  let goesOn = true
+  let commits = held
   let hasMore = true
+  // 0 once an answer had room for the held commit only; the one after it then has to come alone.
+  let overlap = 1
   while (hasMore && commits.length < wanted && isCurrent()) {
-    const rest = { skip: skip + commits.length, limit: wanted - commits.length }
-    const page = await git('git.log', { ...query, ...rest }, LOG_TIMEOUT_MS)
-    commits = commits.concat(page.commits)
+    const skip = Math.max(commits.length - overlap, 0)
+    const page = await git('git.log', { ...query, skip, limit: wanted - skip }, LOG_TIMEOUT_MS)
+    const repeated = commits.slice(skip)
+    if (repeated.some((commit, i) => page.commits[i]?.hash !== commit.hash)) {
+      goesOn = false
+      commits = []
+      continue
+    }
+    const further = page.commits.slice(repeated.length)
+    commits = commits.concat(further)
     hasMore = page.hasMore && page.commits.length > 0
+    overlap = further.length > 0 ? 1 : 0
   }
-  return { commits, hasMore }
+  return { commits, hasMore, goesOn }
 }
 
 /**
@@ -151,7 +166,7 @@ const clearRows = (): void => {
  */
 export const loadLog = async (keepSelection = true): Promise<boolean> => {
   const { isCurrent, end } = startReading()
-  const answer = await readCommits(0, state.pageSize, isCurrent).then(
+  const answer = await readCommits([], state.pageSize, isCurrent).then(
     (page) => ({ page }),
     (failure: unknown) => ({ failure }),
   )
@@ -187,6 +202,15 @@ export const resetLog = (): void => {
   setNotice(null)
 }
 
+/** Puts a newer reading of the same log in place of the rows on show, where the reader is. */
+const redraw = (page: LogPage): void => {
+  state.hasMore = page.hasMore
+  appendCommits(page.commits, true)
+  setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
+  // The selected commit vanished (amended, reset, filtered out): show that, not a stale view.
+  if (state.selected && indexOfHash(state.selected) < 0) resetDetails()
+}
+
 /** The next page, requested when the list scrolls near its end. Only a restart voids it. */
 const loadNextPage = async (): Promise<void> => {
   if (!state.hasMore || state.loadingLog) return
@@ -194,10 +218,12 @@ const loadNextPage = async (): Promise<void> => {
   const isCurrent = (): boolean => ticket === state.logToken && repo === state.repo
   setBusy(true)
   try {
-    const page = await readCommits(state.commits.length, state.pageSize, isCurrent)
+    const held = state.commits
+    const page = await readCommits(held, held.length + state.pageSize, isCurrent)
     if (!isCurrent()) return
+    if (!page.goesOn) return redraw(page)
     state.hasMore = page.hasMore
-    appendCommits(page.commits, false)
+    appendCommits(page.commits.slice(held.length), false)
   } catch (failure) {
     toastError('Could not load more commits', failure)
   } finally {
@@ -214,20 +240,14 @@ const shownPage = (count: number): LogPage => ({
 const redrawIfChanged = async (isCurrent: () => boolean): Promise<void> => {
   const loaded = state.commits.length
   const compared = Math.max(state.pageSize, Math.min(loaded, MAX_REFRESH_ROWS))
-  const page = await readCommits(0, compared, isCurrent)
+  let page = await readCommits([], compared, isCurrent)
   if (!isCurrent() || fingerprint(page) === fingerprint(shownPage(page.commits.length))) return
   // The rows further down are read again too, so that the list does not shrink under the reader.
   if (page.hasMore && loaded > compared) {
-    const further = await readCommits(compared, loaded - compared, isCurrent)
+    page = await readCommits(page.commits, loaded, isCurrent)
     if (!isCurrent()) return
-    page.commits = page.commits.concat(further.commits)
-    page.hasMore = further.hasMore
   }
-  state.hasMore = page.hasMore
-  appendCommits(page.commits, true)
-  setNotice(page.commits.length > 0 ? null : noticeForNoCommits())
-  // The selected commit vanished (amended, reset, filtered out): show that, not a stale view.
-  if (state.selected && indexOfHash(state.selected) < 0) resetDetails()
+  redraw(page)
 }
 
 /**
