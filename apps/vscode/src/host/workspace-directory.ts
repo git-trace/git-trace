@@ -88,6 +88,8 @@ export const createWorkspaceDirectory = () => {
     focusMoved,
     vscode.window.onDidChangeActiveTextEditor(() => void announce()),
     vscode.window.tabGroups.onDidChangeTabs(() => void announce()),
+    // Going to another group changes no tab, and between two Git Trace tabs no text editor either.
+    vscode.window.tabGroups.onDidChangeTabGroups(() => void announce()),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       listing = null
       void announce()
