@@ -8,9 +8,6 @@ import { remoteNames } from './branches.read.ts'
 const NO_REMOTES = 'This repository has no remotes'
 const PULL_NEEDS_REMOTE = 'A branch to pull from needs its remote'
 
-/** Options for commands that reach over the network and may be slow. */
-export const NETWORK = { timeoutMs: 180_000 }
-
 const PULL_FLAGS: Record<PullMode, string[]> = {
   rebase: ['--rebase', '--autostash'],
   'ff-only': ['--ff-only'],

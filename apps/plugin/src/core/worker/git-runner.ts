@@ -122,10 +122,17 @@ export type RunOptions = {
 const DEFAULT_TIMEOUT_MS = 60_000
 
 /**
- * For commands that make commits: the project's hooks run inside them and may lint or test for a while.
- * A little under the two minutes a panel waits, so that it is git's own outcome that is reported.
+ * For writes that may run long. A little under the two minutes a panel waits at most, so that it is
+ * git's own outcome that is reported and nothing goes on behind a "failed".
  */
-export const WITH_HOOKS = { timeoutMs: 110_000 }
+const LONG_WRITE = { timeoutMs: 110_000 }
+
+/** Commands that make commits: the project's hooks run inside them and may lint or test for a while. */
+export const WITH_HOOKS = LONG_WRITE
+
+/** Commands that reach a remote. */
+export const NETWORK = LONG_WRITE
+
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 
 /** Runs git and resolves with raw stdout. Output past `maxBytes` is cut off and still resolves. */

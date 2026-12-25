@@ -20,6 +20,14 @@ const oneStaged = {
 /** The worker's answers; a test adds its own, which last until the next test. */
 const answers: Partial<Record<string, (input: Record<string, unknown>) => unknown>> = {}
 const { find, requests, settle } = startPanel(answers)
+const made: ReturnType<typeof find>[] = []
+const page = document as unknown as { createElement: () => ReturnType<typeof find> }
+const { createElement } = page
+page.createElement = () => {
+  const el = createElement()
+  made.push(el)
+  return el
+}
 const box = find('#commitMessage')
 const amend = find('#amend')
 
@@ -50,6 +58,13 @@ const startIn = async (repo: string): Promise<void> => {
   }
   await switchTo(repo)
   requests.length = 0
+}
+
+/** Titles of the toasts shown since the last call. */
+const toasts = (): string[] => {
+  const titles = made.map((el) => /c-toast_title">([^<]*)</.exec(el.innerHTML)?.[1] ?? '')
+  made.length = 0
+  return titles.filter(Boolean)
 }
 
 const commits = (): Record<string, unknown>[] =>
@@ -133,4 +148,69 @@ test('a commit that ends after the panel moved on leaves the other message alone
     // Committed: there is nothing left to write. Refused: the words are still wanted.
     assert.equal(box.value, outcome === 'done' ? '' : 'fix the parser')
   }
+})
+
+const commitAndPush = async (message: string): Promise<void> => {
+  type(message)
+  made.length = 0
+  find('#commitPushBtn').fire('click')
+  await settle()
+}
+const ops = (): unknown[][] => commits().map((c) => [c.op, c.repo])
+
+test('Commit and push are two requests, so neither uses up the time of the other', async () => {
+  await startIn(A)
+  await commitAndPush('fix the parser')
+  assert.deepEqual(ops(), [
+    ['commit', A],
+    ['push', A],
+  ])
+  assert.equal('push' in commits()[0], false)
+  assert.equal(box.value, '')
+  assert.deepEqual(toasts(), ['Committed and pushed'])
+  // Read once, after the push: an earlier read would still count its commits as not pushed.
+  const order = requests.map((r) => r.input.op ?? r.name)
+  assert.ok(order.indexOf('git.branches') > order.indexOf('push'), order.join(' '))
+})
+
+test('a push that fails after the commit is not called a failed commit', async () => {
+  await startIn(A)
+  answers['git.action'] = ({ op }) => {
+    if (op === 'push') throw new Error('The request took too long')
+    return { output: '' }
+  }
+  await commitAndPush('fix the parser')
+  assert.deepEqual(toasts(), ['Committed, but push failed'])
+  // The commit exists: the message is done with, and pressing the button again must not repeat it.
+  assert.equal(box.value, '')
+})
+
+test('nothing is pushed when the commit fails', async () => {
+  await startIn(A)
+  answers['git.action'] = () => {
+    throw new Error('hook said no')
+  }
+  await commitAndPush('fix the parser')
+  assert.deepEqual(ops(), [['commit', A]])
+  assert.deepEqual(toasts(), ['Commit failed'])
+  assert.equal(box.value, 'fix the parser')
+})
+
+test('the push after a commit stays with its repository when the panel moves on', async () => {
+  await startIn(A)
+  let end: () => void = () => {}
+  answers['git.action'] = ({ op }) =>
+    op === 'commit'
+      ? new Promise((resolve) => (end = () => resolve({ output: '' })))
+      : { output: '' }
+  await commitAndPush('fix the parser')
+  await switchTo(B)
+  type('update the docs')
+  end()
+  await settle()
+  assert.deepEqual(ops(), [
+    ['commit', A],
+    ['push', A],
+  ])
+  assert.equal(box.value, 'update the docs')
 })

@@ -1,9 +1,8 @@
-// Commit box rules: hint, button captions, click planning and push-rejection detection.
+// Commit box rules: hint, button captions and click planning.
 import { assert, test } from 'orca/testing'
 import {
   SUBJECT_LIMIT,
   buttonState,
-  isPushRejection,
   planCommit,
   subjectHint,
   successCaption,
@@ -55,13 +54,6 @@ test('planCommit asks for a message first, then for what to commit', () => {
 })
 
 test('successCaption names the outcome', () => {
-  assert.equal(successCaption(true, true), 'Committed and pushed')
-  assert.equal(successCaption(false, true), 'Commit amended')
-  assert.equal(successCaption(false, false), 'Committed')
-})
-
-test('isPushRejection reads the error code or the message prefix', () => {
-  assert.equal(isPushRejection('push_failed', ''), true)
-  assert.equal(isPushRejection('', 'Committed, but the push failed: rejected'), true)
-  assert.equal(isPushRejection('', 'nothing to commit'), false)
+  assert.equal(successCaption(true), 'Commit amended')
+  assert.equal(successCaption(false), 'Committed')
 })

@@ -4,16 +4,9 @@ import { $ } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
 import { act } from '../../../core/ui/git-actions.service.ts'
 import { ask, toast, toastError } from '../../../core/ui/overlay.ts'
-import { errorCode, errorText } from '../../../core/ui/request.service.ts'
 import { changeGroups, git, state } from '../../../shell/panel.store.ts'
 import { clearChangesDiff } from './changes.diff-pane.ts'
-import {
-  buttonState,
-  isPushRejection,
-  planCommit,
-  subjectHint,
-  successCaption,
-} from './commit-form.logic.ts'
+import { buttonState, planCommit, subjectHint, successCaption } from './commit-form.logic.ts'
 
 /** The worker gives an agent 90 seconds; the request waits a little longer than that. */
 const AI_TIMEOUT_MS = 110_000
@@ -74,17 +67,37 @@ const askToCommitAll = async (trackedCount: number): Promise<boolean> => {
   return Boolean(answer)
 }
 
-type CommitRequest = { message: string; amend: boolean; all: boolean; push: boolean }
+type CommitRequest = { message: string; amend: boolean; all: boolean }
 
-/** Sends the commit; resolves true when the commit exists (even if the push after it failed). */
-const sendCommit = async (req: CommitRequest, repo: string | null): Promise<boolean> => {
+/**
+ * Makes the commit; true when it exists. When a push follows, the toast and the refresh wait for it: a
+ * refresh still running as the push ends would leave its commits shown as not pushed.
+ */
+const sendCommit = async (
+  req: CommitRequest,
+  repo: string | null,
+  pushFollows: boolean,
+): Promise<boolean> => {
+  const report = pushFollows
+    ? { quiet: true, refresh: false }
+    : { success: successCaption(req.amend) }
   try {
-    return await act('commit', req, { success: successCaption(req.push, req.amend), repo })
+    return await act('commit', req, { ...report, repo })
   } catch (err) {
-    // The commit is already in the history when only the push failed, so the form is done with.
-    const committed = isPushRejection(errorCode(err), errorText(err))
-    toastError(committed ? 'Committed, but push failed' : 'Commit failed', err)
-    return committed
+    toastError('Commit failed', err)
+    return false
+  }
+}
+
+/**
+ * The push of Commit and push. It is a request of its own: hooks and network together may take longer
+ * than one is given, and then a commit that exists would be reported as failed.
+ */
+const pushCommitted = async (repo: string | null): Promise<void> => {
+  try {
+    await act('push', {}, { success: 'Committed and pushed', repo })
+  } catch (err) {
+    toastError('Committed, but push failed', err)
   }
 }
 
@@ -115,10 +128,11 @@ const submit = async (push: boolean): Promise<void> => {
   }
   const all = plan === 'confirm-commit-all'
   if (all && !(await askToCommitAll(unstaged.length))) return
-  if (!(await sendCommit({ message, amend, all, push }, repo))) return
+  if (!(await sendCommit({ message, amend, all }, repo, push))) return
   // The panel may show another repository by now, whose message has nothing to do with this commit.
   if (repo === state.repo) resetForm()
   else if (repo && drafts.get(repo)?.trim() === message) drafts.delete(repo)
+  if (push) await pushCommitted(repo)
 }
 
 /** Ticking amend with an empty box fills in the message of the last commit. */
