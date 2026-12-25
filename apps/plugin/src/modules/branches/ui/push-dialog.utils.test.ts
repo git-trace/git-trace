@@ -27,6 +27,7 @@ const targets = (over: Partial<PushTargets> = {}): PushTargets => ({
 })
 
 const goesTo = (target: string, more: { isNew?: boolean; setsUpstream?: boolean } = {}) => ({
+  stamp: 'x',
   question: null,
   target,
   isNew: false,

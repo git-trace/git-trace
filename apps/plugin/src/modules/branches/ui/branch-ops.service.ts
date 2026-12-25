@@ -69,7 +69,7 @@ export const push = async (branch?: string, remote?: string): Promise<void> => {
   })
   if (!answer) return
   const to = question ? { to: answer.choice as PushTarget } : {}
-  const args = { branch: name, force: answer.checked, ...toRemote, ...to }
+  const args = { branch: name, force: answer.checked, stamp: plan.stamp, ...toRemote, ...to }
   const target = question ? question[to.to ?? question.preferred] : plan.target
   await tryAct('push', args, { success: `Pushed ${name} to ${target}` })
 }

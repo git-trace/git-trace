@@ -216,3 +216,72 @@ test('a branch whose remote branch was deleted is announced as new again', async
     assert.equal(await announced(repo, 'foo'), 'origin/foo, new')
   })
 })
+
+/** What may happen in a terminal while the push dialog of foo is open, and where foo went before it. */
+const MEANWHILE: Record<string, { before?: string[]; change: string[]; to?: 'own' | 'upstream' }> =
+  {
+    'another branch was checked out, and the review refspec is for HEAD': {
+      before: ['config', 'remote.origin.push', 'HEAD:refs/for/main'],
+      change: ['checkout', '-q', 'main'],
+    },
+    'remote.pushDefault was set': { change: ['config', 'remote.pushDefault', 'fork'] },
+    'a push refspec was set': {
+      change: ['config', 'remote.origin.push', 'refs/heads/*:refs/heads/dev/*'],
+    },
+    'the upstream was set to a branch of another name': {
+      change: ['branch', '-q', '--set-upstream-to=origin/main', 'foo'],
+    },
+    'the upstream was removed, so the push would set one': {
+      change: ['branch', '--unset-upstream', 'foo'],
+    },
+    'the upstream the person chose became another one': {
+      before: ['branch', '-q', '--set-upstream-to=origin/main', 'foo'],
+      change: ['branch', '-q', '--set-upstream-to=origin/release', 'foo'],
+      to: 'upstream',
+    },
+  }
+
+for (const [what, { before, change, to }] of Object.entries(MEANWHILE))
+  test(`nothing is pushed when the place in the dialog is no longer right: ${what}`, async () => {
+    await withRemote(async ({ repo, root }) => {
+      run(root, 'init', '-q', '--bare', '-b', 'main', `${root}/fork.git`)
+      run(repo, 'remote', 'add', 'fork', `${root}/fork.git`)
+      run(repo, 'push', '-q', 'origin', 'main:refs/heads/release')
+      twoAhead(repo)
+      if (before) run(repo, ...before)
+      const { stamp } = await pushPlan(repo, { branch: 'foo' })
+      run(repo, ...change)
+      const was = tips(root)
+      const answer = { branch: 'foo', stamp, ...(to ? { to } : {}) }
+      for (const force of [false, true])
+        await assert.rejects(push(repo, { ...answer, force }), /nothing was pushed/i)
+      assert.deepEqual(tips(root), was)
+      assert.deepEqual(tips(root, 'fork.git'), {})
+
+      // Asked again, the dialog shows the new place, and that push goes there.
+      const again = await pushPlan(repo, { branch: 'foo' })
+      assert.ok(again.stamp !== stamp)
+      const chosen = again.question ? { to: to ?? 'own' } : {}
+      await push(repo, { ...answer, ...chosen, stamp: again.stamp })
+      assert.ok(
+        [...Object.values(tips(root)), ...Object.values(tips(root, 'fork.git'))].includes(
+          'work on foo',
+        ),
+      )
+    })
+  })
+
+test('new commits, a fetch or a config of another branch do not stand in the way of a push', async () => {
+  await withRemote(async ({ repo, root }) => {
+    twoAhead(repo)
+    for (const remote of [undefined, 'origin']) {
+      const picked = remote ? { remote } : {}
+      const { stamp } = await pushPlan(repo, { branch: 'foo', ...picked })
+      commitFile(repo, `later ${remote}`)
+      run(repo, 'fetch', '-q')
+      run(repo, 'config', 'branch.main.pushRemote', 'elsewhere')
+      await push(repo, { branch: 'foo', stamp, ...picked })
+      assert.equal(tips(root).foo, `later ${remote}`)
+    }
+  })
+})

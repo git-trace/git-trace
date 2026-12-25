@@ -180,7 +180,13 @@ test('a push whose destination arrives after the switch asks nothing and pushes 
   await settle()
   await switchTo(B)
   find('.p-modal').hidden = true
-  slowPlan.give({ question: null, target: 'origin/topic', isNew: true, setsUpstream: true })
+  slowPlan.give({
+    stamp: 'x',
+    question: null,
+    target: 'origin/topic',
+    isNew: true,
+    setsUpstream: true,
+  })
   await Promise.race([pushing, settle()])
   assert.equal(find('.p-modal').hidden, true)
   submitDialog()

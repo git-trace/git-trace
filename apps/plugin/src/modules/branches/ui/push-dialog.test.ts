@@ -39,22 +39,28 @@ const confirm = async (): Promise<void> => {
 }
 const sent = (name: string) => requests.filter((r) => r.name === name).map((r) => r.input)
 
+const stamp = 'as announced'
+
 test('the dialog asks the worker where the push goes, also when the upstream has the same name', async () => {
-  void start({ question: null, target: 'fork/main', isNew: false, setsUpstream: false })
+  void start({ stamp, question: null, target: 'fork/main', isNew: false, setsUpstream: false })
   await settle()
   assert.deepEqual(sent('git.pushPlan'), [{ repo: '/work/app', branch: 'main' }])
   assert.match(dialog(), /To fork\/main; the upstream stays origin\/main/)
   await confirm()
   assert.deepEqual(sent('git.action'), [
-    { repo: '/work/app', op: 'push', branch: 'main', force: false },
+    { repo: '/work/app', op: 'push', branch: 'main', force: false, stamp },
   ])
 })
 
 test('Push to… plans the push to the remote that was picked', async () => {
-  void start({ question: null, target: 'fork/main', isNew: true, setsUpstream: false }, 'fork')
+  void start(
+    { stamp, question: null, target: 'fork/main', isNew: true, setsUpstream: false },
+    'fork',
+  )
   await settle()
   assert.deepEqual(sent('git.pushPlan'), [{ repo: '/work/app', branch: 'main', remote: 'fork' }])
   assert.match(dialog(), /To fork\/main \(new\)/)
   await confirm()
   assert.equal(sent('git.action')[0].remote, 'fork')
+  assert.equal(sent('git.action')[0].stamp, stamp)
 })
