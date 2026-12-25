@@ -24,6 +24,9 @@ export const createStatusTracker = (orca: OrcaWorkerApi) => {
   /** The repository the bar describes, and the workspace name shown for it. */
   let shownRepo: string | null = null
   let shownName = ''
+  /** Focus reports are numbered: a slow answer to an older one never replaces that of a newer one. */
+  let focusReports = 0
+  let shownReport = 0
 
   let inflight: Promise<BarStatus | undefined> | null = null
   let rerunRequested = false
@@ -199,11 +202,13 @@ export const createStatusTracker = (orca: OrcaWorkerApi) => {
   }
 
   const followFocus = async (context: FocusContext): Promise<void> => {
+    const report = ++focusReports
     try {
       // Settings or another full page reports no context: keep showing the last repository as is.
       if (!context) return
       const focused = await gitWorkspaceFor(context)
-      if (focused) {
+      if (focused && report > shownReport) {
+        shownReport = report
         shownRepo = focused.path
         shownName = focused.name
       }
