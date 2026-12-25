@@ -81,6 +81,11 @@ const openTab = async (whole: false | 'binary' = false) => {
       }),
     },
   })
+  let focused = (): void => {}
+  const onWindow = (type: string, listener: () => void): void => {
+    if (type === 'focus') focused = listener
+  }
+  Object.assign(globalThis, { addEventListener: onWindow })
   const made: ReturnType<typeof page.find>[] = []
   const doc = document as unknown as { createElement: () => (typeof made)[number] }
   const { createElement } = doc
@@ -115,6 +120,10 @@ const openTab = async (whole: false | 'binary' = false) => {
       const form = page.find('.p-modal').querySelector('form') as ReturnType<typeof page.find>
       if (agree) form.fire('submit')
       else form.querySelector('.js-cancel')?.fire('click')
+      await page.settle()
+    },
+    comeToFront: async () => {
+      focused()
       await page.settle()
     },
     repoChanged: async () => {
@@ -318,3 +327,28 @@ test('an Apply that takes long keeps the Result on screen until git is done with
     assert.equal(tab.editorShown(), ending === 'failed')
   }
 })
+
+for (const how of ['repoChanged', 'comeToFront'] as const) {
+  test(`a file that conflicts again after Apply can be merged again (${how})`, async () => {
+    const tab = await openTab()
+    tab.repo.write = () => {
+      tab.repo.stamp = null
+      return { output: '' }
+    }
+    await tab.takeOurs()
+    await tab.apply()
+    await tab[how]()
+    assert.match(tab.card(), /is resolved/, 'nothing new yet')
+
+    tab.repo.stamp = 'step 2'
+    await tab[how]()
+    assert.equal(tab.editorShown(), true)
+    assert.match(tab.theirs(), /theirs-step-2/)
+    await tab.takeOurs()
+    await tab.apply()
+    assert.deepEqual(
+      tab.writes().map((w) => w.stamp),
+      ['step 1', 'step 2'],
+    )
+  })
+}

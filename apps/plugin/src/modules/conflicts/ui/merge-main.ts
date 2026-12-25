@@ -122,6 +122,7 @@ const WHY = {
 
 const open = (info: ConflictInfo, data: ConflictData): void => {
   shown = data
+  finished = false
   $('.js-ours').textContent = info.oursLabel
   $('.js-theirs').textContent = info.theirsLabel
   if (data.deleted === 'both')
@@ -193,15 +194,17 @@ const STALE = {
 
 /**
  * Compares the conflict on screen with the one the file has now. Without work to lose the tab shows
- * the new one; otherwise the Result stays, under a notice with a way to copy it out and reload.
+ * the new one; otherwise the Result stays, under a notice with a way to copy it out and reload. A tab
+ * that is done with its conflict starts over when the file gets another, as a rebase may give it.
  */
 const followConflict = async (): Promise<void> => {
   const before = shown
-  if (!before || finished) return
+  const wasFinished = finished
   const now = await request('git.conflictStamp', { repo: stub.repo, path: stub.path }).catch(
     () => null,
   )
-  if (!now || finished || shown !== before) return
+  if (!now || finished !== wasFinished || shown !== before) return
+  if (!before || finished) return now.stamp ? loadOrExplain(false) : undefined
   const stale = now.stamp !== before.stamp
   if (stale && !editor?.dirty()) return loadOrExplain(false)
   $('.js-stale_text').textContent = `${stub.path} ${now.stamp ? STALE.changed : STALE.gone}`
@@ -241,10 +244,13 @@ const onButton = async (e: MouseEvent): Promise<void> => {
 
 /** The conflict may have been resolved, or replaced, elsewhere (the panel, a terminal). */
 const watchRepo = (): void => {
+  // A write of this tab reports the change too, before its own answer is here.
+  const follow = (): void => void (writing || followConflict())
   orca.plugin.on('repo.changed', (p) => {
-    // A write of this tab reports the change too, before its own answer is here.
-    if (p?.repo === stub.repo && !writing) void followConflict()
+    if (p?.repo === stub.repo) follow()
   })
+  // Opening the file from the panel again only brings this tab to the front.
+  addEventListener('focus', follow)
 }
 
 const init = async (): Promise<void> => {
