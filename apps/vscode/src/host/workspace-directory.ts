@@ -98,9 +98,16 @@ export const createWorkspaceDirectory = () => {
   const find = async (id: string): Promise<WorkspaceRow | undefined> =>
     (await list()).find((r) => r.id === id)
 
+  /** Whether a folder of this window is in the row's worktree itself, not in one nested inside it. */
+  const isOpenHere = async (row: WorkspaceRow): Promise<boolean> => {
+    const { scans, rows } = await read()
+    return scans.some((s) => rowOfFile(rows, s.resolved ?? s.folder)?.id === row.id)
+  }
+
   return {
     list,
     find,
+    isOpenHere,
     readContext,
     onDidChangeFocus: focusMoved.event,
     dispose: () => subscriptions.forEach((s) => s.dispose()),

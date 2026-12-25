@@ -22,10 +22,7 @@ const requireRow = async (workspaces: WorkspaceDirectory, id: unknown) => {
 /** A worktree outside this window opens in a new one; one already here needs nothing. */
 const openWorkspace = async (workspaces: WorkspaceDirectory, params: Params) => {
   const row = await requireRow(workspaces, params?.workspaceId)
-  const here = (vscode.workspace.workspaceFolders ?? []).some(
-    (f) => f.uri.fsPath === row.path || f.uri.fsPath.startsWith(row.path + path.sep),
-  )
-  if (!here)
+  if (!(await workspaces.isOpenHere(row)))
     await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(row.path), {
       forceNewWindow: true,
     })
