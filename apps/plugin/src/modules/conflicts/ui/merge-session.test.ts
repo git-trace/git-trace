@@ -13,6 +13,7 @@ const data = (over: Partial<ConflictData> = {}): ConflictData => ({
   whole: false,
   deleted: null,
   mode: '100644',
+  stamp: '',
   ...over,
 })
 

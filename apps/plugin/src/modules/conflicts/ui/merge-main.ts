@@ -1,5 +1,6 @@
 // Merge editor tab entry: reads the stub Orca opened (repository and path), loads the conflict from the
-// worker, and shows the three-way editor, a whole-file choice, or what happened to the conflict.
+// worker, and shows the three-way editor, a whole-file choice, or what happened to the conflict. When
+// the file gets another conflict meanwhile, the tab follows it, unless that would lose merged work.
 import type {
   ConflictData,
   ConflictInfo,
@@ -10,14 +11,17 @@ import { initTooltips } from '../../../core/ui/tooltip.ts'
 import { esc, plural } from '../../../core/ui/format.utils.ts'
 import type { MergeSide } from '#src/modules/conflicts/ui/merge-model.ts'
 import { mountMergeEditor } from './merge-editor.ts'
-import { ask, toastError } from '../../../core/ui/overlay.ts'
+import { ask, copyText, toastError } from '../../../core/ui/overlay.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
 import { loadConflict, saveResult } from './merge-transfer.service.ts'
 
 let stub: MergeStub
 let editor: ReturnType<typeof mountMergeEditor> | null = null
+/** The conflict on screen; every write names it, so that no other one is overwritten. */
+let shown: ConflictData | null = null
+let loads = 0
 let finished = false
-let saving = false
+let writing = false
 
 const parseStub = (text: string): MergeStub | null => {
   try {
@@ -56,33 +60,48 @@ const showDone = async (how: string): Promise<void> => {
   )
 }
 
-const acceptSide = async (side: MergeSide): Promise<boolean> => {
+/** Runs a write once at a time. The tab keeps its content until the write has succeeded. */
+const settle = async (
+  write: (conflict: ConflictData) => Promise<unknown>,
+  done: string,
+  failed: string,
+): Promise<boolean> => {
+  if (writing || !shown) return false
+  writing = true
   try {
-    await request('git.action', { repo: stub.repo, op: 'resolveSide', paths: [stub.path], side })
-    await showDone(`Accepted ${side === 'ours' ? 'yours' : 'theirs'}.`)
+    await write(shown)
+    await showDone(done)
     return true
   } catch (err) {
-    toastError('Could not resolve the file', err)
+    toastError(failed, err)
+    await followConflict()
     return false
+  } finally {
+    writing = false
   }
 }
 
+const acceptSide = (side: MergeSide): Promise<boolean> =>
+  settle(
+    ({ stamp }) =>
+      request('git.action', {
+        repo: stub.repo,
+        op: 'resolveSide',
+        paths: [stub.path],
+        side,
+        stamp,
+      }),
+    `Accepted ${side === 'ours' ? 'yours' : 'theirs'}.`,
+    'Could not resolve the file',
+  )
+
 const host = {
-  /** The editor keeps its content until the save has succeeded, so a failed one can be repeated. */
-  apply: async (content: string): Promise<boolean> => {
-    if (saving) return false
-    saving = true
-    try {
-      await saveResult(stub.repo, stub.path, content)
-      await showDone('Saved the Result and marked it resolved.')
-      return true
-    } catch (err) {
-      toastError('Could not save the Result', err)
-      return false
-    } finally {
-      saving = false
-    }
-  },
+  apply: (content: string): Promise<boolean> =>
+    settle(
+      (conflict) => saveResult(stub.repo, conflict, content),
+      'Saved the Result and marked it resolved.',
+      'Could not save the Result',
+    ),
   acceptSide,
   confirm: async (title: string, message: string, ok: string): Promise<boolean> =>
     !!(await ask({ title, message, ok })),
@@ -101,6 +120,7 @@ const WHY = {
 }
 
 const open = (info: ConflictInfo, data: ConflictData): void => {
+  shown = data
   $('.js-ours').textContent = info.oursLabel
   $('.js-theirs').textContent = info.theirsLabel
   if (data.deleted === 'both')
@@ -117,11 +137,18 @@ const open = (info: ConflictInfo, data: ConflictData): void => {
     )
   $('#state').hidden = true
   $('#editor').hidden = false
+  $('.js-stale').hidden = true
   $('.p-merge').classList.remove('is-state')
+  editor?.destroy()
   editor = mountMergeEditor($('.p-merge'), data, host)
 }
 
-const load = async (): Promise<void> => {
+/**
+ * Reads the conflict and shows it; a newer load makes this one void. Unless `replaceWork`, what the
+ * person merged while it was being read stays on screen.
+ */
+const load = async (replaceWork: boolean): Promise<void> => {
+  const ticket = ++loads
   const [info, read] = await Promise.all([
     request('git.conflicts', { repo: stub.repo }),
     loadConflict(stub.repo, stub.path).then(
@@ -129,21 +156,68 @@ const load = async (): Promise<void> => {
       (error: unknown) => ({ error }),
     ),
   ])
+  if (ticket !== loads) return
+  if (!replaceWork && editor?.dirty()) return followConflict()
   // Only the list tells that the conflict is gone; any other failure to read it is shown as it is.
-  if (!info.files.some((f) => f.path === stub.path))
+  if (!info.files.some((f) => f.path === stub.path)) {
+    shown = null
     return showState(
       `${stub.path} is not in conflict`,
       'It was resolved, or the operation was finished or aborted. You can close this tab.',
     )
+  }
   if ('error' in read) throw read.error
   open(info, read.data)
 }
 
-const onState = async (e: MouseEvent): Promise<void> => {
+const loadOrExplain = (replaceWork = true): Promise<void> =>
+  load(replaceWork).catch((err) =>
+    showState('Could not read the conflict', errorText(err), button('reload', 'Try Again', true)),
+  )
+
+const STALE = {
+  changed: 'changed after this tab opened, so this Result cannot be saved over it.',
+  gone: 'was resolved outside this editor, so this Result cannot be saved.',
+}
+
+/**
+ * Compares the conflict on screen with the one the file has now. Without work to lose the tab shows
+ * the new one; otherwise the Result stays, under a notice with a way to copy it out and reload.
+ */
+const followConflict = async (): Promise<void> => {
+  const before = shown
+  if (!before || finished) return
+  const now = await request('git.conflictStamp', { repo: stub.repo, path: stub.path }).catch(
+    () => null,
+  )
+  if (!now || finished || shown !== before) return
+  const stale = now.stamp !== before.stamp
+  if (stale && !editor?.dirty()) return loadOrExplain(false)
+  $('.js-stale_text').textContent = `${stub.path} ${now.stamp ? STALE.changed : STALE.gone}`
+  $('.js-stale').hidden = !stale
+}
+
+/** Loads the conflict again; what was merged in the tab goes only when the person agrees. */
+const reload = async (): Promise<void> => {
+  const agreed =
+    !editor?.dirty() ||
+    (await ask({
+      title: 'Reload the conflict?',
+      message: 'What you merged in this tab is dropped. Copy the Result first if you need it.',
+      ok: 'Reload',
+      danger: true,
+    }))
+  if (agreed) await loadOrExplain()
+}
+
+/** The buttons of the message card and of the notice above the editor. */
+const onButton = async (e: MouseEvent): Promise<void> => {
   const b = closest(e, '[data-s]')
   if (!b) return
   const s = b.dataset.s
   if (s === 'ours' || s === 'theirs') return void acceptSide(s)
+  if (s === 'copy') return void (editor && copyText(editor.text()))
+  if (s === 'reload') return reload()
   if (s === 'next') {
     const info = await request('git.conflicts', { repo: stub.repo }).catch(() => null)
     const next = info?.files[0]
@@ -154,25 +228,19 @@ const onState = async (e: MouseEvent): Promise<void> => {
   }
 }
 
-/** The conflict resolved elsewhere (the panel, a terminal) while this tab was open. */
+/** The conflict may have been resolved, or replaced, elsewhere (the panel, a terminal). */
 const watchRepo = (): void => {
-  orca.plugin.on('repo.changed', async (p) => {
-    if (p?.repo !== stub.repo || finished) return
-    const info = await request('git.conflicts', { repo: stub.repo }).catch(() => null)
-    if (info && !info.files.some((f) => f.path === stub.path)) {
-      finished = true
-      showState(
-        `${stub.path} was resolved outside this editor`,
-        'Its conflict is gone, so there is nothing to merge here. You can close this tab.',
-      )
-    }
+  orca.plugin.on('repo.changed', (p) => {
+    // A write of this tab reports the change too, before its own answer is here.
+    if (p?.repo === stub.repo && !writing) void followConflict()
   })
 }
 
 const init = async (): Promise<void> => {
   applyIcons()
   initTooltips()
-  $('#state').addEventListener('click', (e) => void onState(e))
+  for (const place of ['#state', '.js-stale'])
+    $(place).addEventListener('click', (e) => void onButton(e))
   const doc = await orca.document?.get()
   const parsed = doc?.content.kind === 'text' ? parseStub(doc.content.text) : null
   if (!parsed)
@@ -185,11 +253,7 @@ const init = async (): Promise<void> => {
   $('.js-path').title = `${stub.repo}/${stub.path}`
   document.title = `Merge ${stub.path}`
   watchRepo()
-  try {
-    await load()
-  } catch (err) {
-    showState('Could not read the conflict', errorText(err))
-  }
+  await loadOrExplain()
   addEventListener('beforeunload', (e) => {
     if (editor?.dirty() && !finished) e.preventDefault()
   })

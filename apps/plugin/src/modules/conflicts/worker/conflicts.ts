@@ -113,13 +113,43 @@ export const readVersionPart = async (
   return { text }
 }
 
+/** The blob the index would store the working file as (clean filters applied); '' without a file. */
+const workingSha = (repo: string, path: string, options: string[] = []): Promise<string> =>
+  gitText(repo, ['hash-object', ...options, '--', path]).catch(() => '')
+
 /**
- * The working file as the index would store it (clean filters applied), so edits made after the
- * conflict appeared can be told from the untouched markers. Null when it cannot be read as text.
+ * Tells one conflict from another. A rebase that stops at its next commit, or an edit of the file
+ * somewhere else, gives the same path another stamp.
  */
-const workingCopy = async (repo: string, path: string): Promise<VersionHead | null> => {
+const stampOf = (st: IndexStages, working: string): string =>
+  [st.base, st.ours, st.theirs]
+    .map((stage) => (stage ? `${stage.mode} ${stage.sha}` : ''))
+    .concat(working)
+    .join(',')
+
+export const conflictStamp = async (
+  repo: string,
+  path: string,
+): Promise<{ stamp: string | null }> => {
+  assertPaths([path])
+  const st = await readStages(repo, path)
+  return { stamp: hasAnyStage(st) ? stampOf(st, await workingSha(repo, path)) : null }
+}
+
+/** Refuses a write that was decided on another conflict than the file has now. */
+const assertSameConflict = async (repo: string, path: string, stamp: unknown): Promise<void> => {
+  const now = await conflictStamp(repo, path)
+  if (now.stamp === null) throw new GitError(`${path} is no longer in conflict`)
+  if (now.stamp !== stamp)
+    throw new GitError(`${path} changed after this tab read it, so nothing was written`)
+}
+
+/**
+ * The working file by its blob, so edits made after the conflict appeared can be told from the
+ * untouched markers. Null when it cannot be read as text.
+ */
+const workingCopy = async (repo: string, sha: string): Promise<VersionHead | null> => {
   try {
-    const sha = await gitText(repo, ['hash-object', '-w', '--', path])
     const blob = await runGitBuffer(repo, ['cat-file', 'blob', sha], {
       maxBytes: MAX_MERGE_BYTES + 1,
     })
@@ -150,15 +180,18 @@ export const readConflict = async (repo: string, path: string): Promise<Conflict
   const head = (slot: keyof Blobs): VersionHead | null =>
     whole ? null : headOf(st[slot]?.sha ?? '', blobs[slot] ?? Buffer.from(''))
   const modeSource = st.ours ?? st.theirs ?? st.base
+  // Stored only when its text is wanted: the blob of a large binary file has no other use here.
+  const working = await workingSha(repo, path, whole ? [] : ['-w'])
   return {
     path,
     base: head('base'),
     ours: head('ours'),
     theirs: head('theirs'),
-    current: whole ? null : await workingCopy(repo, path),
+    current: whole || !working ? null : await workingCopy(repo, working),
     whole,
     deleted: deletedBy(st),
     mode: modeSource?.mode ?? '100644',
+    stamp: stampOf(st, working),
   }
 }
 
@@ -170,19 +203,21 @@ const requireText = (content: unknown): string => {
 /**
  * Stores the merged text as the resolution: the blob is written without filters (it is already in
  * index form), staged at stage 0, then checked out so git's own line-ending rules write the file.
+ * `stamp` names the conflict the text was merged from: only that one is overwritten.
  */
 export const writeResolved = async (
   repo: string,
   path: string,
   content: unknown,
+  stamp: string,
 ): Promise<string> => {
   assertPaths([path])
   const text = requireText(content)
   const st = await readStages(repo, path)
-  // An editor left open after the file was resolved elsewhere must not overwrite a clean file.
-  if (!hasAnyStage(st)) throw new GitError(`${path} is no longer in conflict`)
   const mode = (st.ours ?? st.theirs)?.mode ?? '100644'
   const sha = await gitText(repo, ['hash-object', '-w', '--stdin', '--no-filters'], { input: text })
+  // Last thing before the write, so that hardly any time is left for the conflict to change.
+  await assertSameConflict(repo, path, stamp)
   await gitText(repo, ['update-index', '--add', '--cacheinfo', `${mode},${sha},${path}`])
   await gitText(repo, ['checkout-index', '-f', '--', path])
   return ''
@@ -193,10 +228,19 @@ const requireSide = (side: unknown): Side => {
   throw new GitError('Invalid side')
 }
 
-/** Settles whole files with one side; a side that deleted the file makes the file go away. */
-export const resolveSide = async (repo: string, paths: unknown, side: Side): Promise<string> => {
+/**
+ * Settles whole files with one side; a side that deleted the file makes the file go away. With a
+ * `stamp` (one file, from its merge tab) only the conflict that tab showed is settled.
+ */
+export const resolveSide = async (
+  repo: string,
+  paths: unknown,
+  side: Side,
+  stamp?: string,
+): Promise<string> => {
   const chosen = requireSide(side)
   const targets = assertPaths(paths)
+  if (stamp !== undefined) await assertSameConflict(repo, targets[0], stamp)
   for (const path of targets) {
     const st = await readStages(repo, path)
     if (st[chosen]) {

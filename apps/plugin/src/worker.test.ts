@@ -167,23 +167,13 @@ test('a written resolution settles the file, finishes the merge and cannot be wr
     const { worker } = await mount()
     await assert.rejects(worker.request('git.action', { repo: dir, op: 'merge', ref: 'develop' }))
     const resolved = 'alpha\nbeta from main\nbeta from develop\ngamma\n'
-    await worker.request('git.action', {
-      repo: dir,
-      op: 'writeResolved',
-      path: NOTES,
-      content: resolved,
-    })
+    const { stamp } = await worker.request('git.conflict', { repo: dir, path: NOTES })
+    const write = { repo: dir, op: 'writeResolved', path: NOTES, stamp } as const
+    await worker.request('git.action', { ...write, content: resolved })
     assert.equal(readFileSync(path.join(dir, NOTES), 'utf8'), resolved)
     assert.equal((await worker.request('git.conflicts', { repo: dir })).files.length, 0)
     // The file is no longer in conflict, so a second editor holding old text must not overwrite it.
-    await assert.rejects(
-      worker.request('git.action', {
-        repo: dir,
-        op: 'writeResolved',
-        path: NOTES,
-        content: 'stale',
-      }),
-    )
+    await assert.rejects(worker.request('git.action', { ...write, content: 'stale' }))
     await worker.request('git.action', { repo: dir, op: 'commitMerge' })
     assert.equal((await worker.request('git.status', { repo: dir })).inProgress, null)
     assert.equal(readFileSync(path.join(dir, NOTES), 'utf8'), resolved)

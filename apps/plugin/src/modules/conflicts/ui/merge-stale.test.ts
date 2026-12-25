@@ -1,0 +1,213 @@
+// The merge tab when the conflict it was opened on is no longer the one in the repository: the rebase
+// went on, or the file was edited or resolved elsewhere. What the person merged must not be lost.
+import { assert, test } from 'orca/testing'
+import { installFakePanel } from '../../../core/ui/fake-dom.testkit.ts'
+
+const REPO = '/work/app'
+const PATH = 'poem.txt'
+
+const listed = {
+  op: 'rebase',
+  oursLabel: 'main',
+  theirsLabel: 'topic',
+  files: [{ path: PATH, code: 'UU', type: 'both modified' }],
+}
+const version = (text: string) => ({ sha: 'a'.repeat(40), text, parts: 1 })
+const conflict = (stamp: string, theirs: string) => ({
+  path: PATH,
+  stamp,
+  base: version('one\ntwo\n'),
+  ours: version('one\nours\n'),
+  theirs: version(`one\n${theirs}\n`),
+  current: version('<<<<<<< ours\n'),
+  whole: false,
+  deleted: null,
+  mode: '100644',
+})
+
+const refused = (): never => {
+  throw new Error(`${PATH} changed after this tab read it, so nothing was written`)
+}
+
+let opened = 0
+
+/** A merge tab on a page of its own, showing the conflict of step 1. */
+const openTab = async (whole: false | 'binary' = false) => {
+  /** The repository: which conflict it has (null: none), and what a write leads to. */
+  const repo = {
+    stamp: 'step 1' as string | null,
+    write: (): unknown => ({ output: '' }),
+    /** Reading the conflict takes until this settles. */
+    slowness: Promise.resolve() as Promise<unknown>,
+  }
+  const read = (): unknown => {
+    if (repo.stamp === null) throw new Error(`${PATH} is not in conflict`)
+    return { ...conflict(repo.stamp, `theirs-${repo.stamp.replace(' ', '-')}`), whole }
+  }
+  const page = installFakePanel(({ name }) => {
+    switch (name) {
+      case 'git.conflicts':
+        return repo.stamp === null ? { ...listed, files: [] } : listed
+      case 'git.conflict':
+        return repo.slowness.then(read)
+      case 'git.conflictStamp':
+        return { stamp: repo.stamp }
+      case 'git.action':
+        return repo.write()
+      default:
+        return {}
+    }
+  })
+  let changed: (event: object) => void = () => {}
+  const { orca } = globalThis as unknown as { orca: { plugin: object } }
+  Object.assign(orca, {
+    document: {
+      get: async () => ({
+        content: { kind: 'text', text: JSON.stringify({ v: 1, repo: REPO, path: PATH }) },
+      }),
+    },
+  })
+  Object.assign(orca.plugin, {
+    on: (_event: string, listener: typeof changed) => (changed = listener),
+  })
+  page.find('.js-stale').hidden = true
+  await import(`./merge-main.ts?stale=${opened++}`)
+  await page.settle()
+
+  const press = async (root: string, at: Record<string, Record<string, string>>): Promise<void> => {
+    page.find(root).fire('click', at)
+    await page.settle()
+  }
+  return {
+    repo,
+    writes: () => page.requests.filter((r) => r.name === 'git.action').map((r) => r.input),
+    card: () => page.find('#state').innerHTML,
+    editorShown: () => !page.find('#editor').hidden,
+    notice: () => (page.find('.js-stale').hidden ? '' : page.find('.js-stale_text').textContent),
+    theirs: () => page.find('.p-merge').querySelector('[data-col="theirs"]')?.innerHTML ?? '',
+    copied: () => copied,
+    takeOurs: () => press('.p-merge', { button: { take: 'ours', i: '1' } }),
+    apply: () => press('.p-merge', { button: { m: 'apply' } }),
+    acceptOurs: () => press('.p-merge', { button: { m: 'ours' } }),
+    pressNotice: (s: string) => press('.js-stale', { '[data-s]': { s } }),
+    pressCard: (s: string) => press('#state', { '[data-s]': { s } }),
+    answerDialog: async (agree: boolean) => {
+      const form = page.find('.p-modal').querySelector('form') as ReturnType<typeof page.find>
+      if (agree) form.fire('submit')
+      else form.querySelector('.js-cancel')?.fire('click')
+      await page.settle()
+    },
+    repoChanged: async () => {
+      changed({ repo: REPO })
+      await page.settle()
+    },
+  }
+}
+
+let copied = ''
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { clipboard: { writeText: async (text: string) => void (copied = text) } },
+})
+
+test('Apply names the conflict that was on screen', async () => {
+  const tab = await openTab()
+  await tab.takeOurs()
+  await tab.apply()
+  assert.deepEqual(
+    tab.writes().map((w) => [w.op, w.path, w.stamp]),
+    [['writeResolved', PATH, 'step 1']],
+  )
+  assert.match(tab.card(), /is resolved/)
+})
+
+test('a refused Apply keeps the Result, offers a copy, and reloads when asked', async () => {
+  const tab = await openTab()
+  await tab.takeOurs()
+  tab.repo.stamp = 'step 2'
+  tab.repo.write = refused
+  await tab.apply()
+  assert.equal(tab.editorShown(), true)
+  assert.match(tab.theirs(), /theirs-step-1/)
+  assert.match(tab.notice(), /changed/)
+
+  await tab.pressNotice('copy')
+  assert.equal(tab.copied(), 'one\nours\n')
+
+  // Reloading drops what was merged here, so it asks first.
+  await tab.pressNotice('reload')
+  await tab.answerDialog(false)
+  assert.match(tab.theirs(), /theirs-step-1/)
+  await tab.pressNotice('reload')
+  await tab.answerDialog(true)
+  assert.match(tab.theirs(), /theirs-step-2/)
+  assert.equal(tab.notice(), '')
+
+  tab.repo.write = () => ({ output: '' })
+  await tab.takeOurs()
+  await tab.apply()
+  assert.equal(tab.writes().at(-1)?.stamp, 'step 2')
+})
+
+test('a conflict resolved elsewhere does not take unsaved work off the screen', async () => {
+  const tab = await openTab()
+  await tab.takeOurs()
+  tab.repo.stamp = null
+  await tab.repoChanged()
+  assert.equal(tab.editorShown(), true)
+  assert.match(tab.notice(), /resolved/)
+  await tab.pressNotice('copy')
+  assert.equal(tab.copied(), 'one\nours\n')
+})
+
+test('a tab nothing was done in follows the conflict by itself', async () => {
+  const tab = await openTab()
+  tab.repo.stamp = 'step 2'
+  await tab.repoChanged()
+  assert.equal(tab.editorShown(), true)
+  assert.match(tab.theirs(), /theirs-step-2/)
+  assert.equal(tab.notice(), '')
+  tab.repo.stamp = null
+  await tab.repoChanged()
+  assert.match(tab.card(), /is not in conflict/)
+})
+
+test('work started while the new conflict is being read is kept', async () => {
+  const tab = await openTab()
+  tab.repo.stamp = 'step 2'
+  let arrive = (): void => {}
+  tab.repo.slowness = new Promise<void>((done) => (arrive = done))
+  await tab.repoChanged()
+  await tab.takeOurs()
+  arrive()
+  await tab.repoChanged()
+  assert.match(tab.theirs(), /theirs-step-1/)
+  assert.match(tab.notice(), /changed/)
+})
+
+test('the notice goes away when the file is back to what it was', async () => {
+  const tab = await openTab()
+  await tab.takeOurs()
+  tab.repo.stamp = 'edited on disk'
+  await tab.repoChanged()
+  assert.match(tab.notice(), /changed/)
+  tab.repo.stamp = 'step 1'
+  await tab.repoChanged()
+  assert.equal(tab.notice(), '')
+})
+
+test('taking a whole side names the conflict too, from the editor and from a card', async () => {
+  const editor = await openTab()
+  await editor.acceptOurs()
+  assert.deepEqual(
+    editor.writes().map((w) => [w.op, w.side, w.stamp]),
+    [['resolveSide', 'ours', 'step 1']],
+  )
+  const card = await openTab('binary')
+  assert.match(card.card(), /is binary/)
+  await card.pressCard('theirs')
+  assert.deepEqual(
+    card.writes().map((w) => [w.op, w.side, w.stamp]),
+    [['resolveSide', 'theirs', 'step 1']],
+  )
+})
