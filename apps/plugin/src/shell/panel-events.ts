@@ -1,5 +1,6 @@
 // Connects the panel to the outside: worker events, Orca events, the window and the toolbar.
 import { $, $$ } from '../core/ui/dom.utils.ts'
+import { readJobs, watchJobs } from '../core/ui/jobs.service.ts'
 import { onBusy, request } from '../core/ui/request.service.ts'
 import { fetchAll, newBranch, pull, push } from '../modules/branches/ui/branch-ops.service.ts'
 import { openBranchPicker } from '../modules/branches/ui/branch-picker.view.ts'
@@ -40,6 +41,7 @@ const scheduleRefresh = (): void => {
 }
 
 const reloadOnFocus = (): void => {
+  void readJobs().catch(ignore)
   if (!state.repo || state.acting) return
   void loadStatus().catch(ignore)
 }
@@ -56,6 +58,7 @@ export const wireEvents = (): void => {
     if (change.reason) state.lastOp = change.reason
     scheduleRefresh()
   })
+  watchJobs()
   orca.plugin.on('settings.changed', () => void readSettings())
   orca.on('workspace.changed', scheduleWorkspaces)
   orca.plugin.on('workspaces.updated', scheduleWorkspaces)

@@ -3,7 +3,8 @@
 // a remote branch of another name never lands there by accident: the person, or their config, decides.
 import type { PushPlan, PushTarget } from '#src/modules/branches/branches.types.ts'
 import { assertRefName } from '../../../core/worker/git-guards.ts'
-import { GitError, NETWORK, runGit } from '../../../core/worker/git-runner.ts'
+import { GitError, runGit } from '../../../core/worker/git-runner.ts'
+import { writeGit } from '../../../core/worker/git-write.ts'
 import { explainOldGit, forceFlags } from './branches.force.ts'
 import {
   type Destination,
@@ -112,7 +113,7 @@ export const push = async (repo: string, req: PushRequest = {}): Promise<string>
   // option.
   const args = ['push', ...options, '--', to.remote, `${HEADS}${branch}:${to.ref}`]
   try {
-    return await runGit(repo, args, NETWORK)
+    return await writeGit(repo, args)
   } catch (err) {
     throw explainOldGit(err)
   }

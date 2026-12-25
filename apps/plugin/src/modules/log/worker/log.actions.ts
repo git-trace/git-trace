@@ -2,7 +2,8 @@
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { LogAction, ResetMode } from '#src/modules/log/log.types.ts'
 import { assertRev } from '../../../core/worker/git-guards.ts'
-import { GitError, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
+import { GitError } from '../../../core/worker/git-runner.ts'
+import { writeGit } from '../../../core/worker/git-write.ts'
 
 const RESET_MODES: readonly ResetMode[] = ['soft', 'mixed', 'hard', 'keep']
 
@@ -12,7 +13,8 @@ const validMode = (mode: ResetMode): ResetMode => {
 }
 
 export const logActions: ActionHandlers<LogAction> = {
-  cherryPick: (repo, { hash }) => runGit(repo, ['cherry-pick', assertRev(hash)], WITH_HOOKS),
-  revert: (repo, { hash }) => runGit(repo, ['revert', '--no-edit', assertRev(hash)], WITH_HOOKS),
-  reset: (repo, { hash, mode }) => runGit(repo, ['reset', `--${validMode(mode)}`, assertRev(hash)]),
+  cherryPick: (repo, { hash }) => writeGit(repo, ['cherry-pick', assertRev(hash)]),
+  revert: (repo, { hash }) => writeGit(repo, ['revert', '--no-edit', assertRev(hash)]),
+  reset: (repo, { hash, mode }) =>
+    writeGit(repo, ['reset', `--${validMode(mode)}`, assertRev(hash)]),
 }

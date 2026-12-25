@@ -16,6 +16,7 @@ import { cancelDialog, hideMenu, toast, toastError } from '../../../core/ui/over
 import { closeQuickPick } from '../../../core/ui/quick-pick.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
 import { PREF_KEYS } from '../../../core/ui/ui.constants.ts'
+import { drawJobs } from '../../../shell/jobs.view.ts'
 import { emptyFilters, state } from '../../../shell/panel.store.ts'
 import { forgetRefreshes, refreshAll } from './repo-refresh.ts'
 import { renderSwitcher } from './switcher.view.ts'
@@ -70,6 +71,7 @@ export const setRepo = async (path: string | null): Promise<void> => {
   resetChanges()
   drawBranches()
   resetBoard()
+  drawJobs()
   forgetRefreshes()
   if (!path) return
   await refreshAll(false)

@@ -3,6 +3,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { parseStatus } from '../../changes/worker/status.parse.ts'
 import { runGit } from '../../../core/worker/git-runner.ts'
+import { writeGit } from '../../../core/worker/git-write.ts'
 import { matchFocused, type FocusContext } from '../../workspaces/worker/focus-match.ts'
 import { localWorkspaces, projectOf } from '../../workspaces/worker/workspaces.ts'
 import { countOf, describeStatus, type BarFields, type BarStatus } from './status-bar-text.ts'
@@ -11,7 +12,6 @@ export { describeStatus } from './status-bar-text.ts'
 
 const BAR_ITEM_ID = 'branch'
 const STATUS_TIMEOUT_MS = 20_000
-const FETCH_TIMEOUT_MS = 180_000
 
 // `-z` records, branch header, tracked files only: untracked scanning is slow on large trees.
 const STATUS_ARGS = ['status', '-z', '--branch', '--porcelain=v2', '--untracked-files=no']
@@ -27,7 +27,8 @@ export const createStatusTracker = (orca: OrcaWorkerApi) => {
 
   let inflight: Promise<BarStatus | undefined> | null = null
   let rerunRequested = false
-  let fetchTurn: Promise<void> | null = null
+  /** The fetch under way in each repository. One can take any time, and does not hold up the others. */
+  const fetching = new Map<string, Promise<void>>()
   let timerGeneration = 0
   let statusTimer: ReturnType<typeof setInterval> | null = null
   let fetchTimer: ReturnType<typeof setInterval> | null = null
@@ -132,11 +133,10 @@ export const createStatusTracker = (orca: OrcaWorkerApi) => {
     orca.host.call('notifications.show', note).catch(ignore)
   }
 
-  const fetchRepo = async (quiet: boolean): Promise<void> => {
-    const target = shownRepo
-    if (!target) return
+  const fetchRepo = async (target: string, quiet: boolean): Promise<void> => {
     try {
-      await runGit(target, FETCH_ARGS, { timeoutMs: FETCH_TIMEOUT_MS })
+      // Not ended after a while either: on Windows that would leave a lock on the refs behind.
+      await writeGit(target, FETCH_ARGS, { background: quiet })
     } catch (err) {
       if (quiet) {
         orca.log(`auto-fetch failed: ${reasonOf(err)}`)
@@ -150,16 +150,18 @@ export const createStatusTracker = (orca: OrcaWorkerApi) => {
     if (quiet && after && shownRepo === target) await announceBehind(target, after)
   }
 
-  /** Fetches never overlap: a background one is skipped while another runs; a requested one queues. */
+  /**
+   * Fetches of one repository never overlap: a background one is skipped while another runs; a requested
+   * one queues.
+   */
   const fetchNow = async (quiet: boolean): Promise<void> => {
-    if (quiet && fetchTurn) return
-    while (fetchTurn) await fetchTurn
-    const job = fetchRepo(quiet)
+    const target = shownRepo
+    if (!target || (quiet && fetching.has(target))) return
+    while (fetching.has(target)) await fetching.get(target)
+    const job = fetchRepo(target, quiet)
     const turn = job.then(ignore, ignore)
-    fetchTurn = turn
-    void turn.then(() => {
-      if (fetchTurn === turn) fetchTurn = null
-    })
+    fetching.set(target, turn)
+    void turn.then(() => fetching.delete(target))
     return job
   }
 

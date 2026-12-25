@@ -77,6 +77,24 @@ test('a request that outlives its timeout fails with timeout', async () => {
   assert.equal(view.sent[0].t === 'reply' && !view.sent[0].ok && view.sent[0].error.code, 'timeout')
 })
 
+test('a handler hears when the webview that asked is closed, and only that one', async () => {
+  const bridge = makeBridge()
+  const views = [fakeWebview(), fakeWebview()]
+  const links = views.map((view) => bridge.attach(view.channel, 'panel', 'git'))
+  const signals = [] as (AbortSignal | undefined)[]
+  bridge.handle('git.action', (_input, ctx) => {
+    signals.push(ctx.signal)
+    return new Promise(() => undefined)
+  })
+  for (const [id, view] of views.entries())
+    void view.call(id, { method: 'request', name: 'git.action', input: null, timeoutMs: 50 })
+  links[0].dispose()
+  assert.deepEqual(
+    signals.map((signal) => signal?.aborted),
+    [true, false],
+  )
+})
+
 test('posts reach every open webview, or the one named, and stop after dispose', () => {
   const bridge = makeBridge()
   const a = fakeWebview()

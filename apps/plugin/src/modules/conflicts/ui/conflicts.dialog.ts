@@ -4,12 +4,11 @@ import type { ConflictInfo } from '#src/modules/conflicts/conflicts.types.ts'
 import type { Operation } from '#src/core/shared/git.types.ts'
 import { $, closest } from '../../../core/ui/dom.utils.ts'
 import { plural } from '../../../core/ui/format.utils.ts'
-import { tryAct } from '../../../core/ui/git-actions.service.ts'
+import { act, tryAct } from '../../../core/ui/git-actions.service.ts'
 import { ask, closePopups, toast, toastError } from '../../../core/ui/overlay.ts'
 import { git, state } from '../../../shell/panel.store.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
 import { OP_TITLES } from '../../../core/ui/ui.constants.ts'
-import { refreshAll } from '../../workspaces/ui/workspace.controller.ts'
 import { dialogHtml } from './conflicts-dialog.view.ts'
 
 type Side = 'ours' | 'theirs'
@@ -209,16 +208,17 @@ const finish = async (
     return
   }
   if (!op || !repo) return
+  const closeIfShown = (): void => {
+    if (repo === state.repo) close()
+  }
   try {
-    await git('git.action', { op: step, what: op }, 120_000)
+    const done = await act(step, { what: op }, { quiet: true, repo, onLate: closeIfShown })
+    if (!done) return
     toast(step === 'skip' ? 'Commit skipped' : `${OP_TITLES[op]} continued`)
   } catch (err) {
     await explainFailure(repo, op, err)
   }
-  if (repo !== state.repo) return
-  close()
-  state.lastOp = step
-  void refreshAll()
+  closeIfShown()
 }
 
 const firstSelected = (): string | undefined => [...dialog.selected][0]

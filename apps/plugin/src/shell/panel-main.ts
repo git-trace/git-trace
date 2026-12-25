@@ -1,6 +1,7 @@
 // Git Trace panel entry: restores preferences, starts every view, connects the events and then
 // loads the workspaces. A view requested before the panel existed is shown at the end.
 import { applyIcons, readPref } from '../core/ui/dom.utils.ts'
+import { readJobs } from '../core/ui/jobs.service.ts'
 import { request } from '../core/ui/request.service.ts'
 import { initTooltips } from '../core/ui/tooltip.ts'
 import { PREF_KEYS } from '../core/ui/ui.constants.ts'
@@ -14,6 +15,7 @@ import { initLog } from '../modules/log/ui/log.view.ts'
 import { initSwitcher } from '../modules/workspaces/ui/switcher.view.ts'
 import { loadWorkspaces } from '../modules/workspaces/ui/workspace.controller.ts'
 import { initBoard } from '../modules/worktrees/ui/board.view.ts'
+import { initJobs } from './jobs.view.ts'
 import { initLayout } from './layout.ts'
 import { wireEvents } from './panel-events.ts'
 import { readSettings } from './panel-settings.ts'
@@ -44,6 +46,7 @@ const STARTUP_STEPS: (() => void)[] = [
   initBoard,
   initCommitBox,
   initBanner,
+  initJobs,
   initConflictsDialog,
   initSwitcher,
   resetDetails,
@@ -55,6 +58,8 @@ const start = async (): Promise<void> => {
   STARTUP_STEPS.forEach((step) => step())
   await restoreFavorites()
   for (const load of [readSettings, loadWorkspaces]) await load()
+  // Writes started before the panel was closed may still run, or have ended since.
+  await readJobs().catch(() => undefined)
   // A command may have asked for a view while the panel was still loading.
   const waiting = await request('ui.pending', undefined, 5000).catch(() => null)
   if (waiting?.view) await showView(waiting.view)

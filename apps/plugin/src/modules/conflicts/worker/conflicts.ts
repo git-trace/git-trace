@@ -11,6 +11,7 @@ import { splitText } from '../../../core/shared/text-parts.ts'
 import { assertPaths } from '../../../core/worker/git-guards.ts'
 import { parseStatus } from '../../changes/worker/status.parse.ts'
 import { GitError, runGitBuffer } from '../../../core/worker/git-runner.ts'
+import { writeGit } from '../../../core/worker/git-write.ts'
 import { DEFAULT_LABELS, sideLabels } from './conflict-labels.ts'
 import { gitText } from './git-text.ts'
 import { operationInProgress } from './operation-state.ts'
@@ -49,6 +50,13 @@ export const conflictInfo = async (repo: string): Promise<ConflictInfo> => {
   const labels = op || files.length > 0 ? await sideLabels(repo, op) : DEFAULT_LABELS
   return { op, files, oursLabel: labels[0], theirsLabel: labels[1] }
 }
+
+/** How many files are in conflict; 0 when that cannot be read. */
+export const countConflicts = (repo: string): Promise<number> =>
+  conflictInfo(repo).then(
+    (info) => info.files.length,
+    () => 0,
+  )
 
 type Stage = { mode: string; sha: string }
 type IndexStages = { base?: Stage; ours?: Stage; theirs?: Stage }
@@ -215,11 +223,14 @@ export const writeResolved = async (
   const text = requireText(content)
   const st = await readStages(repo, path)
   const mode = (st.ours ?? st.theirs)?.mode ?? '100644'
-  const sha = await gitText(repo, ['hash-object', '-w', '--stdin', '--no-filters'], { input: text })
+  const stored = await writeGit(repo, ['hash-object', '-w', '--stdin', '--no-filters'], {
+    input: text,
+  })
   // Last thing before the write, so that hardly any time is left for the conflict to change.
   await assertSameConflict(repo, path, stamp)
-  await gitText(repo, ['update-index', '--add', '--cacheinfo', `${mode},${sha},${path}`])
-  await gitText(repo, ['checkout-index', '-f', '--', path])
+  const entry = `${mode},${stored.trim()},${path}`
+  await writeGit(repo, ['update-index', '--add', '--cacheinfo', entry])
+  await writeGit(repo, ['checkout-index', '-f', '--', path])
   return ''
 }
 
@@ -244,10 +255,10 @@ export const resolveSide = async (
   for (const path of targets) {
     const st = await readStages(repo, path)
     if (st[chosen]) {
-      await gitText(repo, ['checkout', `--${chosen}`, '--', path])
-      await gitText(repo, ['add', '--', path])
+      await writeGit(repo, ['checkout', `--${chosen}`, '--', path])
+      await writeGit(repo, ['add', '--', path])
     } else {
-      await gitText(repo, ['rm', '-q', '-f', '--ignore-unmatch', '--', path])
+      await writeGit(repo, ['rm', '-q', '-f', '--ignore-unmatch', '--', path])
     }
   }
   return ''

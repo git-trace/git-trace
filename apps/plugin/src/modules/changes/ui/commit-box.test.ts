@@ -1,7 +1,7 @@
 // The commit box when the panel moves to another repository: a message belongs to the repository it
 // was written in, and Amend never applies to one the person did not tick it for.
 import { assert, test } from 'orca/testing'
-import { startPanel } from '../../workspaces/ui/panel-views.testkit.ts'
+import { slowWorker, startPanel } from '../../workspaces/ui/panel-views.testkit.ts'
 import { refreshAll, setRepo } from '../../workspaces/ui/workspace.controller.ts'
 
 const A = '/work/a'
@@ -19,7 +19,7 @@ const oneStaged = {
 
 /** The worker's answers; a test adds its own, which last until the next test. */
 const answers: Partial<Record<string, (input: Record<string, unknown>) => unknown>> = {}
-const { find, requests, settle } = startPanel(answers)
+const { find, requests, settle, emit } = startPanel(answers)
 const made: ReturnType<typeof find>[] = []
 const page = document as unknown as { createElement: () => ReturnType<typeof find> }
 const { createElement } = page
@@ -194,6 +194,38 @@ test('nothing is pushed when the commit fails', async () => {
   assert.deepEqual(ops(), [['commit', A]])
   assert.deepEqual(toasts(), ['Commit failed'])
   assert.equal(box.value, 'fix the parser')
+})
+
+test('a commit that takes too long is not pushed, however it ends, and that is said', async () => {
+  for (const ending of ['done', 'failed'] as const) {
+    await startIn(A)
+    const worker = slowWorker(answers, emit)
+    await commitAndPush('fix the parser')
+    assert.deepEqual(toasts(), ['Commit is still running', 'This commit will not be pushed'])
+    // Not made yet: the words are still wanted.
+    assert.equal(box.value, 'fix the parser')
+    worker.end(ending, ending === 'done' ? '1 file changed' : 'hook said no')
+    await settle()
+    assert.deepEqual(ops(), [['commit', A]])
+    assert.deepEqual(toasts(), [ending === 'done' ? 'Committed, not pushed' : 'Commit failed'])
+    assert.equal(box.value, ending === 'done' ? '' : 'fix the parser')
+    worker.restart()
+  }
+})
+
+test('the next message, begun while a commit takes long, is still there once it is made', async () => {
+  await startIn(A)
+  const worker = slowWorker(answers, emit)
+  type('better words')
+  await tickAmend()
+  find('#commitBtn').fire('click')
+  await settle()
+  type('update the docs')
+  worker.end('done')
+  await settle()
+  // Amend was for the commit that is made; it would change that one again.
+  assert.deepEqual([box.value, amend.checked], ['update the docs', false])
+  worker.restart()
 })
 
 test('the push after a commit stays with its repository when the panel moves on', async () => {

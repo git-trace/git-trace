@@ -18,13 +18,18 @@ const toPanelError = (err: unknown): CodedError => {
   return out
 }
 
-/** Wraps a handler so that any failure is thrown as a panel error. */
+type RequestContext = { panel?: { id: string }; signal?: AbortSignal }
+
+/**
+ * Wraps a handler so that any failure is thrown as a panel error. The handler gets the id of the panel
+ * that asks, and a signal that aborts when that panel is closed or stops waiting.
+ */
 export const safe =
-  <I, O>(fn: (input: I, panelId: string | null) => Promise<O> | O) =>
-  async (input: I, ctx?: { panel?: { id: string } }): Promise<O> => {
+  <I, O>(fn: (input: I, panelId: string | null, signal?: AbortSignal) => Promise<O> | O) =>
+  async (input: I, ctx?: RequestContext): Promise<O> => {
     const panelId = ctx?.panel?.id ?? null
     try {
-      return await fn((input ?? {}) as I, panelId)
+      return await fn((input ?? {}) as I, panelId, ctx?.signal)
     } catch (err) {
       throw toPanelError(err)
     }

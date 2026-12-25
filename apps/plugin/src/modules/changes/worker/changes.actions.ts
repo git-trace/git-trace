@@ -3,7 +3,8 @@
 import type { ActionHandlers } from '#src/core/worker/action.types.ts'
 import type { ChangesAction } from '#src/modules/changes/changes.types.ts'
 import { OPERATIONS, assertPaths } from '../../../core/worker/git-guards.ts'
-import { GitError, runGit, WITH_HOOKS } from '../../../core/worker/git-runner.ts'
+import { GitError, runGit } from '../../../core/worker/git-runner.ts'
+import { writeGit } from '../../../core/worker/git-write.ts'
 import { cleanMessage, commitArgv } from './commit.args.ts'
 
 // Operations that can be resumed with --continue or --skip (a merge is finished by committing).
@@ -14,7 +15,7 @@ const pathspec = (paths: unknown): string[] => ['--', ...assertPaths(paths)]
 
 /** `git reset --quiet`; exit 1 means some paths still differ, which is fine here. */
 const resetQuietly = (repo: string, rest: string[]): Promise<string> =>
-  runGit(repo, ['reset', '--quiet', ...rest], { okExitCodes: [0, 1] })
+  writeGit(repo, ['reset', '--quiet', ...rest], { okExitCodes: [0, 1] })
 
 /** Puts tracked files back: from HEAD when it has them, otherwise from the index. */
 const restoreTracked = async (repo: string, paths: string[]): Promise<void> => {
@@ -27,8 +28,8 @@ const restoreTracked = async (repo: string, paths: string[]): Promise<void> => {
   const known = new Set(listing.split('\0').filter(Boolean))
   const fromHead = paths.filter((p) => known.has(p))
   const fromIndex = paths.filter((p) => !known.has(p))
-  if (fromHead.length > 0) await runGit(repo, ['checkout', 'HEAD', ...pathspec(fromHead)])
-  if (fromIndex.length > 0) await runGit(repo, ['checkout', ...pathspec(fromIndex)])
+  if (fromHead.length > 0) await writeGit(repo, ['checkout', 'HEAD', ...pathspec(fromHead)])
+  if (fromIndex.length > 0) await writeGit(repo, ['checkout', ...pathspec(fromIndex)])
 }
 
 const discard = async (repo: string, trackedIn: unknown, untrackedIn: unknown): Promise<string> => {
@@ -36,7 +37,7 @@ const discard = async (repo: string, trackedIn: unknown, untrackedIn: unknown): 
   const untracked = assertPaths(untrackedIn ?? [])
   if (tracked.length > 0) await restoreTracked(repo, tracked)
   if (untracked.length > 0)
-    await runGit(repo, ['clean', '--force', '--quiet', ...pathspec(untracked)])
+    await writeGit(repo, ['clean', '--force', '--quiet', ...pathspec(untracked)])
   return ''
 }
 
@@ -46,10 +47,7 @@ const commit = async (
 ): Promise<string> => {
   const text = cleanMessage(req.message)
   if (text === '' && !req.amend) throw new GitError('Enter a commit message')
-  return runGit(repo, commitArgv(req, text !== ''), {
-    ...WITH_HOOKS,
-    ...(text ? { input: text } : {}),
-  })
+  return writeGit(repo, commitArgv(req, text !== ''), text ? { input: text } : {})
 }
 
 const checkOperation = (what: unknown, allowed: readonly string[], verb: string): string => {
@@ -64,20 +62,20 @@ const resume = (
   const what = checkOperation(req.what, RESUMABLE, req.op)
   // Git would open an editor for the commit message; "true" as the editor keeps the prepared one.
   const step = [what, `--${req.op}`]
-  return runGit(repo, ['-c', 'core.editor=true', ...step], WITH_HOOKS)
+  return writeGit(repo, ['-c', 'core.editor=true', ...step])
 }
 
 const abortOperation = (repo: string, what: unknown): Promise<string> =>
-  runGit(repo, [checkOperation(what, OPERATIONS, 'abort'), '--abort'])
+  writeGit(repo, [checkOperation(what, OPERATIONS, 'abort'), '--abort'])
 
 export const changesActions: ActionHandlers<ChangesAction> = {
-  stage: (repo, req) => runGit(repo, ['add', ...pathspec(req.paths)]),
-  stageAll: (repo) => runGit(repo, ['add', '-A']),
+  stage: (repo, req) => writeGit(repo, ['add', ...pathspec(req.paths)]),
+  stageAll: (repo) => writeGit(repo, ['add', '-A']),
   unstage: (repo, req) => resetQuietly(repo, ['HEAD', ...pathspec(req.paths)]),
   unstageAll: (repo) => resetQuietly(repo, []),
   discard: (repo, req) => discard(repo, req.paths, req.untracked),
   commit,
-  commitMerge: (repo) => runGit(repo, ['commit', '--no-edit'], WITH_HOOKS),
+  commitMerge: (repo) => writeGit(repo, ['commit', '--no-edit']),
   abort: (repo, req) => abortOperation(repo, req.what),
   continue: resume,
   skip: resume,
