@@ -1,11 +1,10 @@
 // VS Code's side of Orca's workspaces: the rows of `workspace.list` for this window's folders, the
 // focused one (where the active editor's file is), and a signal when that focus moves.
 import * as vscode from 'vscode'
-import path from 'node:path'
-import { runGit } from '@plugin/core/worker/git-runner.ts'
-import { parseWorktreeList } from '@plugin/modules/worktrees/worker/worktrees.parse.ts'
+import { scanFolder } from './folder-scan.ts'
 import { stubFileOfUri } from './stub-documents.ts'
 import {
+  resolveInFolders,
   rowOfFile,
   workspaceRows,
   type FolderScan,
@@ -22,17 +21,7 @@ export type FocusContext = {
   terminals: { id: string; title?: string }[]
 } | null
 
-const scanFolder = async (folder: string): Promise<FolderScan> => {
-  const [list, top] = await Promise.all([
-    runGit(folder, ['worktree', 'list', '--porcelain']).catch(() => null),
-    runGit(folder, ['rev-parse', '--show-toplevel']).catch(() => null),
-  ])
-  const worktrees =
-    list === null
-      ? null
-      : parseWorktreeList(list).map((w) => ({ ...w, path: path.normalize(w.path) }))
-  return { folder, worktrees, toplevel: top ? path.normalize(top.trim()) : null }
-}
+type Listing = { scans: FolderScan[]; rows: WorkspaceRow[] }
 
 const activeFile = (): string | null => {
   const editor = vscode.window.activeTextEditor
@@ -45,34 +34,39 @@ const activeFile = (): string | null => {
 }
 
 export const createWorkspaceDirectory = () => {
-  let listing: { at: number; rows: Promise<WorkspaceRow[]> } | null = null
+  let listing: { at: number; read: Promise<Listing> } | null = null
   let focusedId: string | null = null
   /** Where the last active file was: what stays in focus while no file is (Settings, a terminal). */
   let lastFileRowId: string | null = null
   const focusMoved = new vscode.EventEmitter<FocusContext>()
 
-  const list = (): Promise<WorkspaceRow[]> => {
+  const scan = async (folders: string[]): Promise<Listing> => {
+    const scans = await Promise.all(folders.map(scanFolder))
+    return { scans, rows: workspaceRows(scans) }
+  }
+
+  const read = (): Promise<Listing> => {
     if (!listing || Date.now() - listing.at > LIST_TTL_MS) {
       const folders = (vscode.workspace.workspaceFolders ?? []).filter(
         (f) => f.uri.scheme === 'file',
       )
-      listing = {
-        at: Date.now(),
-        rows: Promise.all(folders.map((f) => scanFolder(f.uri.fsPath))).then(workspaceRows),
-      }
+      listing = { at: Date.now(), read: scan(folders.map((f) => f.uri.fsPath)) }
     }
-    return listing.rows
+    return listing.read
   }
 
+  const list = async (): Promise<WorkspaceRow[]> => (await read()).rows
+
   const focusedRow = async (): Promise<WorkspaceRow | null> => {
-    const rows = await list()
+    const { scans, rows } = await read()
+    const rowOf = (file: string) => rowOfFile(rows, resolveInFolders(scans, file))
     const file = activeFile()
-    const byFile = file ? rowOfFile(rows, file) : null
+    const byFile = file ? rowOf(file) : null
     if (byFile) lastFileRowId = byFile.id
     const kept = byFile ?? rows.find((r) => r.id === lastFileRowId)
     if (kept) return kept
     const first = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-    return first ? rowOfFile(rows, first) : null
+    return first ? rowOf(first) : null
   }
 
   const readContext = async (): Promise<FocusContext> => {

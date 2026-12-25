@@ -1,7 +1,7 @@
 // The window's folders on real repositories: which worktree is focused, and which are open here.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -64,4 +64,13 @@ test('the focus stays on the last file while no file is active', async () => {
   assert.equal(await show(null), `local::${b}`, 'Settings must not move it to the first folder')
   assert.equal(await show('/etc/hosts'), `local::${b}`, 'nor a file outside every folder')
   assert.equal(await setFolders(a), `local::${a}`, 'a folder that left the window is let go')
+})
+
+test('a folder opened through a symbolic link has the repository it leads to in focus', async () => {
+  const real = makeRepo('real')
+  const link = path.join(root, 'link')
+  symlinkSync(real, link)
+  const { show } = await openWindow(link)
+  assert.equal(await show(null), `local::${real}`)
+  assert.equal(await show(path.join(link, 'src/f.txt')), `local::${real}`)
 })
