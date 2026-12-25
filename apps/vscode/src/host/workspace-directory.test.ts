@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { FakeEmitter, loadOnVscode } from '../host-bundle.testkit.ts'
-import type { createWorkspaceDirectory } from './workspace-directory.ts'
+import type * as hostCallsFile from './host-calls.ts'
+import type { StatusBar } from './status-bar.host.ts'
+import type * as directoryFile from './workspace-directory.ts'
 
 const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'git-trace-folders-')))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -39,10 +41,23 @@ const openWindow = async (...folders: string[]) => {
     workspaceFolders: folders.map((f) => ({ uri: fileUri(f) })),
     onDidChangeWorkspaceFolders: foldersMoved.event,
   }
-  const { createWorkspaceDirectory: create } = await loadOnVscode<{
-    createWorkspaceDirectory: typeof createWorkspaceDirectory
-  }>('host/workspace-directory.ts', { EventEmitter: FakeEmitter, window, workspace })
+  const opened: string[] = []
+  const vscode = {
+    EventEmitter: FakeEmitter,
+    Uri: { file: (fsPath: string) => ({ fsPath }) },
+    commands: {
+      executeCommand: async (_id: string, uri: { fsPath: string }) => void opened.push(uri.fsPath),
+    },
+    window,
+    workspace,
+  }
+  const { createWorkspaceDirectory: create } = await loadOnVscode<typeof directoryFile>(
+    'host/workspace-directory.ts',
+    vscode,
+  )
+  const { createHostCall } = await loadOnVscode<typeof hostCallsFile>('host/host-calls.ts', vscode)
   const directory = create()
+  const hostCall = createHostCall(directory, {} as StatusBar)
   const focused = async () => (await directory.readContext())?.workspaceId ?? null
   const show = (file: string | null) => {
     window.activeTextEditor = file ? { document: { uri: fileUri(file) } } : undefined
@@ -53,7 +68,7 @@ const openWindow = async (...folders: string[]) => {
     foldersMoved.fire(undefined)
     return focused()
   }
-  return { directory, show, setFolders }
+  return { hostCall, opened, show, setFolders }
 }
 
 test('the focus stays on the last file while no file is active', async () => {
@@ -73,4 +88,15 @@ test('a folder opened through a symbolic link has the repository it leads to in 
   const { show } = await openWindow(link)
   assert.equal(await show(null), `local::${real}`)
   assert.equal(await show(path.join(link, 'src/f.txt')), `local::${real}`)
+})
+
+test('a worktree nested in another is not mistaken for it when a window has only one open', async () => {
+  const main = makeRepo('nesting')
+  const nested = path.join(main, '.worktrees', 'wt')
+  git(main, 'worktree', 'add', '-q', nested, '-b', 'wt')
+  const { hostCall, opened } = await openWindow(path.join(nested, 'src'))
+  await hostCall('workspace.open', { workspaceId: `local::${nested}` })
+  assert.deepEqual(opened, [], 'already in this window')
+  await hostCall('workspace.open', { workspaceId: `local::${main}` })
+  assert.deepEqual(opened, [main])
 })
