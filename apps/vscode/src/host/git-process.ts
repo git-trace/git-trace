@@ -27,9 +27,14 @@ const gitOfVscode = async (): Promise<string | null> => {
   return exports.getAPI(1).git.path || null
 }
 
-/** The first file `git.path` names; it takes one path or several to try in turn. */
+/**
+ * The first file `git.path` names; it takes one path or several to try in turn. Only the person's own
+ * settings count: with the Git extension off, VS Code no longer knows that a workspace may not set it,
+ * and a repository could name a program of its own.
+ */
 const gitOfSetting = async (): Promise<string | null> => {
-  const value = vscode.workspace.getConfiguration('git').get<string | string[] | null>('path')
+  const setting = vscode.workspace.getConfiguration('git').inspect<string | string[] | null>('path')
+  const value = setting?.globalValue
   for (const file of [value ?? []].flat()) {
     if (!path.isAbsolute(file)) continue
     const found = await stat(file).catch(() => null)

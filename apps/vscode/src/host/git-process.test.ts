@@ -32,10 +32,15 @@ type Runner = {
 }
 
 /** The runner once VS Code's Git extension and the `git.path` setting have answered so. */
-const runnerWith = async (extension: object | undefined, setting: unknown) => {
+const runnerWith = async (extension: object | undefined, setting: unknown, ofFolder?: unknown) => {
   const { locateGit, runGit } = await loadOnVscode<Runner>('host/git-process.testkit.ts', {
     extensions: { getExtension: () => extension },
-    workspace: { getConfiguration: () => ({ get: () => setting }) },
+    workspace: {
+      getConfiguration: () => ({
+        get: () => ofFolder ?? setting,
+        inspect: () => ({ key: 'git.path', globalValue: setting, workspaceValue: ofFolder }),
+      }),
+    },
   })
   await locateGit()
   return runGit
@@ -66,6 +71,12 @@ test('with the Git extension off, git.path names it, the first that exists', pos
 test('otherwise it is the git on the PATH', async () => {
   assert.match(await whichRuns(undefined, null), /^git version/)
   assert.match(await whichRuns(turnedOff, '/nowhere/git'), /^git version/)
+})
+
+test('a git.path that the opened folder sets is not run', posix, async () => {
+  const planted = makeGit('planted')
+  const runGit = await runnerWith(undefined, null, planted)
+  assert.match(await runGit(root, ['version']), /^git version/)
 })
 
 const isAlive = (pid: number): boolean => {
