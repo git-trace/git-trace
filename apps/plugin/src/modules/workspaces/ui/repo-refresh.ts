@@ -28,8 +28,14 @@ export const refreshAll = (background = true): Promise<void> => {
   const shared = inFlight.get(slot)
   if (shared) return shared
   const job = reloadViews(repo, background).finally(() => {
-    inFlight.delete(slot)
+    if (inFlight.get(slot) === job) inFlight.delete(slot)
   })
   inFlight.set(slot, job)
   return job
 }
+
+/**
+ * The panel moved to another repository. A refresh still running belongs to an earlier visit, and the
+ * views dropped part of its answers since: coming back must read again instead of waiting for it.
+ */
+export const forgetRefreshes = (): void => inFlight.clear()

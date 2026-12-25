@@ -1,11 +1,13 @@
 // Which repository the panel shows: Orca's workspaces, following Orca's focus, the person's picks.
 import type { RepoContext, WorkspaceEntry } from '#src/modules/workspaces/workspaces.types.ts'
 import { loadBoard, resetBoard } from '../../worktrees/ui/board.view.ts'
-import { clearChangesDiff } from '../../changes/ui/changes.view.ts'
+import { drawBranches } from '../../branches/ui/branch-tree.view.ts'
+import { resetChanges } from '../../changes/ui/changes.view.ts'
 import { switchCommitBox } from '../../changes/ui/commit-box.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
 import { resetDetails } from '../../log/ui/details.view.ts'
 import { resetLogFilters } from '../../log/ui/log-filters.view.ts'
+import { resetLog } from '../../log/ui/log.view.ts'
 import { closeRebase } from '../../rebase/ui/rebase.dialog.ts'
 import { HOST_NAME } from '../../../core/shared/host-name.ts'
 import { $, writePref } from '../../../core/ui/dom.utils.ts'
@@ -15,7 +17,7 @@ import { closeQuickPick } from '../../../core/ui/quick-pick.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
 import { PREF_KEYS } from '../../../core/ui/ui.constants.ts'
 import { emptyFilters, state } from '../../../shell/panel.store.ts'
-import { refreshAll } from './repo-refresh.ts'
+import { forgetRefreshes, refreshAll } from './repo-refresh.ts'
 import { renderSwitcher } from './switcher.view.ts'
 import { nextRepoPath, resolveFocus } from './workspace-follow.utils.ts'
 
@@ -32,7 +34,11 @@ const showNothing = (reason: string): void => {
 
 const noStashFlags = { stashKept: false, stashConflict: false }
 
-/** Shows another repository (or none): everything tied to the previous one is dropped first. */
+/**
+ * Shows another repository (or none). Everything tied to the previous one leaves the screen before the
+ * first read: a row that stayed until the new data came would act on the new repository, which may
+ * well have a file, a branch or a commit of the same name.
+ */
 export const setRepo = async (path: string | null): Promise<void> => {
   const previous = state.repo
   const fresh = {
@@ -59,10 +65,12 @@ export const setRepo = async (path: string | null): Promise<void> => {
   switchCommitBox(previous, path)
   resetLogFilters()
   renderSwitcher()
+  resetLog()
   resetDetails()
-  clearChangesDiff()
-  $('#branchTree').replaceChildren()
+  resetChanges()
+  drawBranches()
   resetBoard()
+  forgetRefreshes()
   if (!path) return
   await refreshAll(false)
   if (state.tab === 'board') void loadBoard()

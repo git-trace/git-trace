@@ -72,10 +72,14 @@ export const loadBoard = async (quiet = false): Promise<void> => {
   }
 }
 
-/** The shown repository changed: forget the board, so the next read starts clean. */
+/** The shown repository changed: the board, and one still being read, is about another project. */
 export const resetBoard = (): void => {
+  readTicket += 1
   shownBoard = null
   shownPrint = ''
+  cards().innerHTML = ''
+  $<HTMLSelectElement>('#boardBase').innerHTML = ''
+  $('#boardNote').textContent = ''
 }
 
 const showLogOf = async (row: BoardRow): Promise<void> => {

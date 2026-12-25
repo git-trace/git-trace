@@ -68,17 +68,19 @@ let authorsOf = ''
 
 /** Reading the authors walks a lot of history, so it waits until the user picker is first used. */
 const fillAuthors = async (): Promise<void> => {
-  if (authorsOf === state.repo) return
-  authorsOf = state.repo ?? ''
+  const { repo } = state
+  if (authorsOf === repo) return
+  authorsOf = repo ?? ''
   try {
     const names = await git('git.authors')
+    if (repo !== state.repo) return
     const picker = $<HTMLSelectElement>('#userSelect')
     const keep = picker.value
     picker.innerHTML = USER_PLACEHOLDER + names.map((n) => optionTag(n)).join('')
     picker.value = keep
   } catch {
     // Not filled: let the next use try again.
-    authorsOf = ''
+    if (repo === state.repo) authorsOf = ''
   }
 }
 

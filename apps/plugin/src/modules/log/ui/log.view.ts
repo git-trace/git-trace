@@ -165,6 +165,15 @@ export const loadLog = async (keepSelection = true): Promise<void> => {
   if (state.details?.hash !== state.selected) void loadDetails(state.selected as string)
 }
 
+/** Empties the log for another repository. Whatever is still being read is for the one before. */
+export const resetLog = (): void => {
+  state.logToken += 1
+  state.hasMore = false
+  setBusy(false)
+  appendCommits([], true)
+  setNotice(null)
+}
+
 /** The next page, requested when the list scrolls near its end. Only a restart voids it. */
 const loadNextPage = async (): Promise<void> => {
   if (!state.hasMore || state.loadingLog) return

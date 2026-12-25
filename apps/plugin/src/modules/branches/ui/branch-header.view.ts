@@ -50,7 +50,8 @@ export const renderBranchHeader = (): void => {
   const data = state.branches
   const chipEl = $('#branchChip')
   chipEl.hidden = !data
-  if (!data) return
+  // No branches read yet: the counts on Pull and Push would be those of another repository.
+  if (!data) return paintSyncButtons(undefined, false)
 
   const current = data.locals.find((l) => l.current)
   const onBranch = data.head.branch !== null
