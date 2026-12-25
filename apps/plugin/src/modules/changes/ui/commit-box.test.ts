@@ -1,41 +1,31 @@
 // The commit box when the panel moves to another repository: a message belongs to the repository it
 // was written in, and Amend never applies to one the person did not tick it for.
 import { assert, test } from 'orca/testing'
-import { type PanelRequest, installFakePanel } from '../../../core/ui/fake-dom.testkit.ts'
-import { state } from '../../../shell/panel.store.ts'
+import { startPanel } from '../../workspaces/ui/panel-views.testkit.ts'
 import { setRepo } from '../../workspaces/ui/workspace.controller.ts'
-import { initCommitBox } from './commit-box.ts'
 
 const A = '/work/a'
 const B = '/work/b'
 
-/** Overrides of the worker's answers for the test that runs. */
-let answers: Partial<Record<string, (input: Record<string, unknown>) => unknown>> = {}
-
-const answer = ({ name, input }: PanelRequest): unknown => {
-  const special = answers[name]
-  if (special) return special(input)
-  if (name === 'git.details') return { message: `last commit of ${String(input.repo)}`, files: [] }
-  return { output: '' }
+/** One staged file, so that Commit can be pressed. */
+const oneStaged = {
+  files: [{ path: 'a.txt', kind: 'changed', index: 'M', worktree: '.' }],
+  inProgress: null,
+  branch: 'main',
+  oid: null,
+  ahead: 0,
+  behind: 0,
 }
 
-const { find, requests, settle } = installFakePanel(answer)
-initCommitBox()
+/** The worker's answers; a test adds its own, which last until the next test. */
+const answers: Partial<Record<string, (input: Record<string, unknown>) => unknown>> = {}
+const { find, requests, settle } = startPanel(answers)
 const box = find('#commitMessage')
 const amend = find('#amend')
 
-/**
- * Moves the panel. The views that read the branches and the status are not started here, so what they
- * would have read, one staged file, is put in place afterwards.
- */
 const switchTo = async (repo: string): Promise<void> => {
-  await setRepo(repo).catch(() => undefined)
+  await setRepo(repo)
   await settle()
-  const file = { path: 'a.txt', kind: 'changed', index: 'M', worktree: '.' }
-  Object.assign(state, {
-    branches: { head: { branch: 'main', sha: 'f'.repeat(40) }, remotesList: [] },
-    status: { files: [file] },
-  })
 }
 
 const type = (text: string): void => {
@@ -50,7 +40,9 @@ const tickAmend = async (on = true): Promise<void> => {
 }
 
 const startIn = async (repo: string): Promise<void> => {
-  answers = {}
+  for (const name of Object.keys(answers)) delete answers[name]
+  answers['git.status'] = () => oneStaged
+  answers['git.details'] = (input) => ({ message: `last commit of ${input.repo}`, files: [] })
   for (const other of [A, B]) {
     await switchTo(other)
     type('')

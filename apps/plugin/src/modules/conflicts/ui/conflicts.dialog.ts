@@ -68,6 +68,7 @@ const fetchInfo = async (): Promise<ConflictInfo | null> => {
 const close = (): void => {
   dialog.shown = false
   dialog.info = null
+  dialog.selected = new Set()
   host().hidden = true
   host().innerHTML = ''
 }

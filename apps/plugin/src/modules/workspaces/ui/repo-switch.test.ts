@@ -2,12 +2,12 @@
 // their commits, so what the dialog was about to do would work there too, on the wrong branch.
 import { assert, test } from 'orca/testing'
 import type { Commit } from '#src/core/shared/git.types.ts'
-import type { Branches } from '#src/modules/branches/branches.types.ts'
-import { type PanelRequest, installFakePanel } from '../../../core/ui/fake-dom.testkit.ts'
+import type { Branches, LocalBranch } from '#src/modules/branches/branches.types.ts'
 import { state } from '../../../shell/panel.store.ts'
-import { checkout, mergeRef } from '../../branches/ui/branch-ops.service.ts'
-import { conflictsDialog, initConflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
+import { checkout, deleteBranch, mergeRef, push } from '../../branches/ui/branch-ops.service.ts'
+import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
 import { openRebase } from '../../rebase/ui/rebase.dialog.ts'
+import { later, startPanel } from './panel-views.testkit.ts'
 import { setRepo } from './workspace.controller.ts'
 
 const A = '/work/a'
@@ -16,59 +16,40 @@ const commit = { hash: 'c'.repeat(40), subject: 'two', parents: [], refs: [] } a
 
 const branches = (repo: string): Branches => ({
   head: { branch: repo === A ? 'main' : 'lane', sha: 'f'.repeat(40) },
-  locals: [],
+  locals: [{ name: 'topic', upstream: 'origin/main', ahead: 1, behind: 0 } as LocalBranch],
   remotes: [],
   tags: [],
-  remotesList: [],
+  remotesList: ['origin'],
 })
 
-/** Overrides of the worker's answers for the test that runs. */
-let answers: Partial<Record<string, (input: Record<string, unknown>) => unknown>> = {}
-
-const answer = ({ name, input }: PanelRequest): unknown => {
-  const special = answers[name]
-  if (special) return special(input)
-  switch (name) {
-    case 'git.branches':
-      return branches(input.repo as string)
-    case 'git.stashes':
-      return []
-    case 'git.status':
-      return { files: [], inProgress: null, branch: 'x', oid: null, ahead: 0, behind: 0 }
-    case 'git.log':
-      return { commits: [], hasMore: false }
-    case 'git.rebasePlan':
-      return {
-        commits: ['one', 'two'].map((subject, i) => ({
-          hash: String(i).repeat(40),
-          author: 'Dev',
-          time: 0,
-          subject,
-          message: subject,
-        })),
-      }
-    default:
-      return { output: '' }
-  }
+const plan = {
+  commits: ['one', 'two'].map((subject, i) => ({
+    hash: String(i).repeat(40),
+    author: 'Dev',
+    time: 0,
+    subject,
+    message: subject,
+  })),
 }
 
-const { find, requests, settle } = installFakePanel(answer)
-initConflictsDialog()
+/** The worker's answers; a test adds its own, which last until the next test. */
+const answers: Partial<Record<string, (input: Record<string, unknown>) => unknown>> = {}
+const { find, requests, settle, writes } = startPanel(answers)
 
-const show = (repo: string): void => {
-  answers = {}
-  requests.length = 0
-  Object.assign(state, { repo, branches: branches(repo), acting: false, tab: 'changes' })
-}
-
-/** Moves the panel to another worktree. The log view is not started here, so its part may fail. */
+/** Moves the panel to another worktree, all the way: a step that throws fails the test. */
 const switchTo = async (repo: string): Promise<void> => {
-  await setRepo(repo).catch(() => undefined)
+  await setRepo(repo)
   await settle()
 }
 
-const writes = (): [unknown, unknown][] =>
-  requests.filter((r) => r.name === 'git.action').map((r) => [r.input.op, r.input.repo])
+const show = async (repo: string): Promise<void> => {
+  for (const name of Object.keys(answers)) delete answers[name]
+  answers['git.branches'] = (input) => branches(input.repo as string)
+  answers['git.rebasePlan'] = () => plan
+  Object.assign(state, { acting: false, tab: 'changes' })
+  await switchTo(repo)
+  requests.length = 0
+}
 
 const submitDialog = (): void =>
   (find('.p-modal').querySelector('form') as ReturnType<typeof find>).fire('submit')
@@ -84,7 +65,7 @@ const dropFirstCommit = (): void => {
 const pressStart = (): void => find('#rebaseModal').fire('click', { '[data-rb]': { rb: 'start' } })
 
 test('the rebase dialog runs on the worktree it was opened for', async () => {
-  show(A)
+  await show(A)
   await openRebase(commit)
   dropFirstCommit()
   pressStart()
@@ -93,7 +74,7 @@ test('the rebase dialog runs on the worktree it was opened for', async () => {
 })
 
 test('switching worktrees closes the rebase dialog, and nothing can be started from it', async () => {
-  show(A)
+  await show(A)
   await openRebase(commit)
   dropFirstCommit()
   await switchTo(B)
@@ -104,22 +85,19 @@ test('switching worktrees closes the rebase dialog, and nothing can be started f
 })
 
 test('a rebase plan that arrives after the switch does not open the dialog', async () => {
-  show(A)
-  let deliver = (): void => {}
-  answers['git.rebasePlan'] = () =>
-    new Promise((done) => {
-      deliver = () => done({ commits: [] })
-    })
+  await show(A)
+  const slowPlan = later()
+  answers['git.rebasePlan'] = () => slowPlan.answer
   find('#rebaseModal').hidden = true
   const opening = openRebase(commit)
   await switchTo(B)
-  deliver()
+  slowPlan.give(plan)
   await opening
   assert.equal(find('#rebaseModal').hidden, true)
 })
 
 test('switching worktrees cancels the question that is on screen', async () => {
-  show(A)
+  await show(A)
   const merging = mergeRef('topic')
   await settle()
   await switchTo(B)
@@ -129,7 +107,7 @@ test('switching worktrees cancels the question that is on screen', async () => {
 })
 
 test('a checkout that stashes first goes on in the worktree whose changes it stashed', async () => {
-  show(A)
+  await show(A)
   let attempts = 0
   answers['git.action'] = async ({ op }) => {
     if (op === 'checkout' && attempts++ === 0) throw new Error('commit your changes or stash them')
@@ -149,7 +127,7 @@ test('a checkout that stashes first goes on in the worktree whose changes it sta
 })
 
 test('a refused checkout asks nothing once the panel shows another worktree', async () => {
-  show(A)
+  await show(A)
   answers['git.action'] = async () => {
     Object.assign(state, { repo: B })
     throw new Error('commit your changes or stash them')
@@ -159,28 +137,77 @@ test('a refused checkout asks nothing once the panel shows another worktree', as
   assert.equal(find('.p-modal').hidden, true)
 })
 
+const conflictsOf = (path: string) => ({
+  op: 'merge',
+  files: [{ path, code: 'UU', type: 'both modified' }],
+  oursLabel: 'ours',
+  theirsLabel: 'theirs',
+})
+
+test('switching worktrees closes the conflicts dialog, and nothing can be settled from it', async () => {
+  await show(A)
+  answers['git.conflicts'] = () => conflictsOf('only-in-a.txt')
+  await conflictsDialog.open()
+  assert.equal(find('#conflictsModal').hidden, false)
+  await switchTo(B)
+  assert.equal(find('#conflictsModal').hidden, true)
+  find('#conflictsModal').fire('click', { '[data-cf]': { cf: 'ours' } })
+  await settle()
+  assert.deepEqual(writes(), [])
+})
+
 test('conflicts read for one worktree are never listed, or settled, in another', async () => {
-  show(A)
-  const conflictsOf = (path: string) => ({
-    op: 'merge',
-    files: [{ path, code: 'UU', type: 'both modified' }],
-    oursLabel: 'ours',
-    theirsLabel: 'theirs',
-  })
-  let deliver = (): void => {}
+  await show(A)
+  const slowConflicts = later()
   answers['git.conflicts'] = ({ repo }) =>
-    repo === A
-      ? new Promise((done) => {
-          deliver = () => done(conflictsOf('only-in-a.txt'))
-        })
-      : conflictsOf('only-in-b.txt')
+    repo === A ? slowConflicts.answer : conflictsOf('only-in-b.txt')
   const opening = conflictsDialog.open()
   await switchTo(B)
   await conflictsDialog.open()
-  deliver()
+  slowConflicts.give(conflictsOf('only-in-a.txt'))
   await opening
   find('#conflictsModal').fire('click', { '[data-cf]': { cf: 'ours' } })
   await settle()
   const [write] = requests.filter((r) => r.name === 'git.action')
   assert.deepEqual([write.input.repo, write.input.paths], [B, ['only-in-b.txt']])
+})
+
+test('a push whose destination arrives after the switch asks nothing and pushes nothing', async () => {
+  await show(A)
+  const slowTargets = later()
+  answers['git.pushTargets'] = () => slowTargets.answer
+  const pushing = push('topic')
+  await settle()
+  await switchTo(B)
+  find('.p-modal').hidden = true
+  slowTargets.give({
+    upstream: 'origin/main',
+    own: 'origin/topic',
+    ownExists: false,
+    preferred: 'own',
+    retracks: true,
+  })
+  await Promise.race([pushing, settle()])
+  assert.equal(find('.p-modal').hidden, true)
+  submitDialog()
+  await settle()
+  assert.deepEqual(writes(), [])
+})
+
+test('a refused delete does not offer to force it in another worktree', async () => {
+  await show(A)
+  answers['git.action'] = async () => {
+    await switchTo(B)
+    throw new Error("error: the branch 'topic' is not fully merged")
+  }
+  const deleting = deleteBranch('topic')
+  await settle()
+  submitDialog()
+  await settle()
+  find('.p-modal').hidden = true
+  await Promise.race([deleting, settle()])
+  assert.equal(find('.p-modal').hidden, true)
+  submitDialog()
+  await settle()
+  assert.deepEqual(writes(), [['deleteBranch', A]])
 })
