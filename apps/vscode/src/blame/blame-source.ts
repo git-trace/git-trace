@@ -6,18 +6,27 @@ import { hostPath, runGit } from '@plugin/core/worker/git-runner.ts'
 import { readBlame } from '@plugin/modules/blame/worker/file-history.ts'
 import type { FileBlame } from './inline-blame.utils.ts'
 
-/** The worktree root holding a folder, or null outside Git (and inside .git itself). */
-const findRepo = (dir: string): Promise<string | null> =>
-  runGit(dir, ['rev-parse', '--show-toplevel']).then(
-    (out) => path.normalize(hostPath(dir, out.trim())),
+/** The worktree root holding a folder and the folder's path inside it ('' or 'src/'). */
+type Place = { repo: string; prefix: string }
+
+/**
+ * Where a folder is, or null outside Git (and inside its own data folder). Git names the path inside
+ * the worktree: a folder opened through a symbolic link does not start with the root git prints.
+ */
+const findRepo = (dir: string): Promise<Place | null> =>
+  runGit(dir, ['rev-parse', '--show-toplevel', '--show-prefix']).then(
+    (out) => {
+      const [top, prefix = ''] = out.split('\n')
+      return { repo: path.normalize(hostPath(dir, top.trim())), prefix }
+    },
     () => null,
   )
 
 export const createBlameSource = () => {
-  const repos = new Map<string, Promise<string | null>>()
+  const repos = new Map<string, Promise<Place | null>>()
   const blames = new Map<string, { version: number; result: Promise<FileBlame | null> }>()
 
-  const repoOf = (dir: string): Promise<string | null> => {
+  const repoOf = (dir: string): Promise<Place | null> => {
     const known = repos.get(dir)
     if (known) return known
     const found = findRepo(dir)
@@ -26,11 +35,10 @@ export const createBlameSource = () => {
   }
 
   const read = async (doc: vscode.TextDocument): Promise<FileBlame | null> => {
-    const repo = await repoOf(path.dirname(doc.uri.fsPath))
-    if (!repo) return null
-    const relative = path.relative(repo, doc.uri.fsPath)
-    if (relative.startsWith('..') || path.isAbsolute(relative)) return null
-    const file = relative.split(path.sep).join('/')
+    const place = await repoOf(path.dirname(doc.uri.fsPath))
+    if (!place) return null
+    const { repo, prefix } = place
+    const file = prefix + path.basename(doc.uri.fsPath)
     // Unsaved text stands in for the file on disk, so line numbers match the editor. A saved file
     // is read from disk: git compares bytes, and the editor may have decoded another encoding.
     const contents = doc.isDirty ? doc.getText() : undefined
