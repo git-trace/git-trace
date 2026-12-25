@@ -2,7 +2,7 @@
 // saved: what VS Code's own Git does, under the same setting. Unlike there, saving never stages more
 // than the person chose: a file that is staged in part is saved and left at that.
 import * as vscode from 'vscode'
-import { readlink } from 'node:fs/promises'
+import { readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { plural } from '@plugin/core/ui/format.utils.ts'
 import { mapLimit, runGit } from '@plugin/core/worker/git-runner.ts'
@@ -32,12 +32,14 @@ type Stage = (repo: string, paths: string[]) => Promise<unknown>
 const pathsOf = (files: UnsavedFile[]): string[] => files.map((f) => f.path)
 const namesOf = (files: UnsavedFile[]): string => pathsOf(files).join(', ')
 
-/** The file a document is of: the one a symbolic link leads to, which is where saving writes. */
+/**
+ * The file a document is of: the one a symbolic link leads to, which is where saving writes. Any
+ * other file keeps its path, as resolving that turns a mapped drive of Windows into another path.
+ */
 const fileOf = ({ uri: { fsPath } }: Unsaved): Promise<string> =>
-  readlink(fsPath).then(
-    (target) => path.resolve(path.dirname(fsPath), target),
-    () => fsPath,
-  )
+  readlink(fsPath)
+    .then(() => realpath(fsPath))
+    .catch(() => fsPath)
 
 /**
  * The unsaved files of a repository, by the path git has for them. A merge tab's draft is not among
@@ -85,7 +87,10 @@ const stagedIn = async (repo: string, files: string[]): Promise<Map<string, bool
   const changedOnDisk = new Set(now.files.filter((f) => f.worktree !== '.').map((f) => f.path))
   const staged = now.files.filter(isStaged).map((f) => f.path)
   // A conflict settled as this side had the file: no change to HEAD, and still a part of the merge.
-  const settled = now.inProgress ? (await entriesOf(repo, files, '--resolve-undo')).keys() : []
+  // Git keeps the record of it after the commit. A merge ends with that one, but a rebase and the
+  // like go on, so there it may be of a commit already made.
+  const merging = now.inProgress === 'merge'
+  const settled = merging ? (await entriesOf(repo, files, '--resolve-undo')).keys() : []
   return new Map([...staged, ...settled].map((file) => [file, changedOnDisk.has(file)]))
 }
 
