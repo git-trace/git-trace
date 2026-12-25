@@ -1,6 +1,7 @@
 // Which git the extension starts. The plugin runs the `git` on the PATH; VS Code also has the
 // `git.path` setting and looks where installers put git, so both start the same one. git-runner.ts
-// gets this `spawn` in place of node:child_process (see build.swaps.mjs).
+// (reads) and git-write.ts (writes) get this `spawn` in place of node:child_process, options untouched
+// (see build.swaps.mjs).
 import * as childProcess from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'

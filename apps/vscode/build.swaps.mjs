@@ -14,15 +14,17 @@ const SWAPS = {
   'core/worker/ai-text.ts': 'src/host/ai-text.ts',
 }
 
-/** Starts processes for this file only, so that git is the one VS Code uses (host/git-process.ts). */
-const GIT_RUNNER = path.join(pluginSrc, 'core/worker/git-runner.ts')
+/** Start processes for these files only, so that git is the one VS Code uses (host/git-process.ts). */
+const GIT_STARTERS = ['git-runner.ts', 'git-write.ts'].map((file) =>
+  path.join(pluginSrc, 'core/worker', file),
+)
 const GIT_PROCESS = path.join(here, 'src/host/git-process.ts')
 
 export const swapOrcaFiles = {
   name: 'swap-orca-files',
   setup: (b) => {
     b.onResolve({ filter: /^node:child_process$/ }, (args) =>
-      args.importer === GIT_RUNNER ? { path: GIT_PROCESS } : undefined,
+      GIT_STARTERS.includes(args.importer) ? { path: GIT_PROCESS } : undefined,
     )
     b.onResolve({ filter: /(reveal-panel|host-name|ai-text)\.ts$/ }, (args) => {
       const asked = path.resolve(args.resolveDir, args.path)
