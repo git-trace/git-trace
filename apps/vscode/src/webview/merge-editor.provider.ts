@@ -16,6 +16,8 @@ type MergeDocument = vscode.CustomDocument & {
   /** The draft that is in storage. */
   stored: string | null
   webview: vscode.Webview | null
+  /** The page is being loaded again: what the one before still says no longer counts. */
+  reloading: boolean
 }
 
 const USE_APPLY = 'Use Apply in the merge tab to save the Result.'
@@ -62,6 +64,7 @@ export const registerMergeEditor = (
   }
 
   const onDraft = (document: MergeDocument, draft: string | null): void => {
+    if (document.reloading) return
     document.draft = draft
     if (draft !== null) return changed.fire({ document })
     // Applied or discarded. A clean tab is not saved again, so the draft goes right here; a custom
@@ -90,6 +93,7 @@ export const registerMergeEditor = (
         draft: backup ?? stored,
         stored,
         webview: null,
+        reloading: false,
         dispose: () => remind(document),
       }
       return document
@@ -98,7 +102,10 @@ export const registerMergeEditor = (
       document.webview = panel.webview
       const link = bridge.attach(panel.webview, 'editor', 'merge', {
         text: () => document.text,
-        draft: () => document.draft,
+        draft: () => {
+          document.reloading = false
+          return document.draft
+        },
       })
       const listening = panel.webview.onDidReceiveMessage((message: FrameMessage) => {
         if (message?.t === 'draft') onDraft(document, message.draft)
@@ -112,7 +119,16 @@ export const registerMergeEditor = (
     },
     saveCustomDocument: save,
     saveCustomDocumentAs: () => Promise.reject(new Error(USE_APPLY)),
-    revertCustomDocument: async () => undefined,
+    // Back to what was saved last: the page starts over, reading the conflict and that draft.
+    revertCustomDocument: async (document) => {
+      document.draft = document.stored
+      if (!document.webview) return
+      document.reloading = true
+      await showPage(context, document.webview, 'merge', 'editor').catch((err) => {
+        // "Don't Save" reverts too, and the tab may be gone by now.
+        if (document.webview) throw err
+      })
+    },
     backupCustomDocument: async (document, { destination }) => {
       if (document.draft !== null) await writeDraftFile(destination.fsPath, document.draft)
       return {

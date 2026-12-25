@@ -20,7 +20,8 @@ const listeners: Record<EventScope, Map<string, Set<Handler>>> = {
   plugin: new Map(),
   frame: new Map(),
 }
-let lastId = 0
+/** Starts anywhere: a page loaded again may still get an answer meant for the one before it. */
+let lastId = Math.floor(Math.random() * 2 ** 40)
 
 const draftWatch = watchDraft(window, (draft) => channel.postMessage({ t: 'draft', draft }))
 
