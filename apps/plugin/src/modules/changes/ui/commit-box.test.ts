@@ -185,13 +185,15 @@ test('a push that fails after the commit is not called a failed commit', async (
   assert.equal(box.value, '')
 })
 
-test('nothing is pushed when the commit fails', async () => {
+test('nothing is pushed when the commit fails, and the panel shows what it left behind', async () => {
   await startIn(A)
   answers['git.action'] = () => {
     throw new Error('hook said no')
   }
   await commitAndPush('fix the parser')
   assert.deepEqual(ops(), [['commit', A]])
+  const order = requests.map((r) => r.input.op ?? r.name)
+  assert.ok(order.indexOf('git.status') > order.indexOf('commit'), order.join(' '))
   assert.deepEqual(toasts(), ['Commit failed'])
   assert.equal(box.value, 'fix the parser')
 })
