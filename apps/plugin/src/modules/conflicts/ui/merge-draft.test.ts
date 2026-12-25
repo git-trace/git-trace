@@ -2,7 +2,7 @@
 // for, and the draft of another one is only there to copy.
 import { assert, test } from 'orca/testing'
 import type { MergeWork } from './merge-draft.ts'
-import { PATH, openTab } from './merge-tab.testkit.ts'
+import { PATH, REPO, openTab } from './merge-tab.testkit.ts'
 
 /** A host with the drafts `kept`, newest first; `now()` is what the tab would have it keep. */
 const hostWith = (...kept: MergeWork[]) => {
@@ -57,6 +57,25 @@ test('a draft of the same conflict is merged on, and Apply writes it and lets it
   assert.equal(host.now(), null)
   assert.equal(tab.draftStrip(), '')
 })
+
+for (const ending of ['done', 'failed'] as const)
+  test(`the draft stays while git is still busy with an Apply that takes long (${ending})`, async () => {
+    const host = hostWith()
+    const tab = await openTab(false, host.api)
+    await tab.takeOurs()
+    const draft = host.now()
+    host.save()
+    tab.repo.jobs = [{ id: 'job', repo: REPO, op: 'writeResolved', state: 'running', text: '' }]
+    tab.repo.write = () => ({ output: '', job: 'job' })
+    await tab.apply()
+    tab.repo.stamp = null
+    await tab.repoChanged()
+    assert.deepEqual(host.now(), draft)
+    assert.match(tab.draftStrip(), /not written until/)
+
+    await tab.jobEnds(ending, '')
+    assert.deepEqual(host.now(), ending === 'done' ? null : draft)
+  })
 
 test('a draft of another conflict changes nothing in the tab: it is there to copy or discard', async () => {
   const draft = await draftOfOurs('step 0')
