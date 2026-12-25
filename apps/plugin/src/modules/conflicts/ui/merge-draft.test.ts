@@ -1,18 +1,30 @@
 // A merge tab whose host keeps drafts: unfinished work comes back for the very conflict it was made
-// for, and is only there to copy once the conflict is another one.
+// for, and the draft of another one is only there to copy.
 import { assert, test } from 'orca/testing'
-import type { MergeDraft } from './merge-draft.ts'
+import type { MergeWork } from './merge-draft.ts'
 import { PATH, openTab } from './merge-tab.testkit.ts'
 
-/** A host holding `draft`; `now()` is what the tab would have it keep. */
-const hostWith = (draft: unknown = null) => {
-  let current: () => MergeDraft | null = () => null
+/** A host with the drafts `kept`, newest first; `now()` is what the tab would have it keep. */
+const hostWith = (...kept: MergeWork[]) => {
+  let current: () => MergeWork | null = () => null
   let saved = (): void => {}
+  const asked: unknown[] = []
+  let dropped = 0
   return {
     now: () => current(),
     save: () => saved(),
+    asked,
+    dropped: () => dropped,
+    /** What the tab says it holds each time it asks for drafts. */
     api: {
-      read: async () => structuredClone(draft),
+      find: async (stamp: string | null) => {
+        asked.push([stamp, current()?.stamp ?? null])
+        return structuredClone({
+          own: kept.find((d) => d.stamp === stamp) ?? null,
+          aside: kept.find((d) => d.stamp !== stamp) ?? null,
+        })
+      },
+      dropAside: async () => void dropped++,
       keep: (read: typeof current) => void (current = read),
       onSaved: (listener: () => void) => void (saved = listener),
     },
@@ -20,9 +32,9 @@ const hostWith = (draft: unknown = null) => {
 }
 
 /** The draft of a tab in which Yours was taken. */
-const draftOfOurs = async (): Promise<MergeDraft> => {
+const draftOfOurs = async (stamp = 'step 1'): Promise<MergeWork> => {
   const host = hostWith()
-  const tab = await openTab(false, host.api)
+  const tab = await openTab(false, host.api, null, stamp)
   assert.equal(host.now(), null)
   await tab.takeOurs()
   return JSON.parse(JSON.stringify(host.now()))
@@ -30,7 +42,7 @@ const draftOfOurs = async (): Promise<MergeDraft> => {
 
 test('a draft of the same conflict is merged on, and Apply writes it and lets it go', async () => {
   const draft = await draftOfOurs()
-  assert.equal(draft.work.stamp, 'step 1')
+  assert.equal(draft.stamp, 'step 1')
   const host = hostWith(draft)
   const tab = await openTab(false, host.api)
   assert.match(tab.draftStrip(), /not written until you press Apply/)
@@ -46,33 +58,36 @@ test('a draft of the same conflict is merged on, and Apply writes it and lets it
   assert.equal(tab.draftStrip(), '')
 })
 
-test('a draft of an earlier conflict is not merged in: it can be copied, then discarded', async () => {
-  const draft = await draftOfOurs()
-  const host = hostWith({ ...draft, work: { ...draft.work, stamp: 'step 0' } })
+test('a draft of another conflict changes nothing in the tab: it is there to copy or discard', async () => {
+  const draft = await draftOfOurs('step 0')
+  const host = hostWith(draft)
   const tab = await openTab(false, host.api)
-  assert.match(tab.draftStrip(), /earlier conflict/)
-  assert.equal(host.now()?.work.stamp, 'step 0')
+  assert.match(tab.draftStrip(), /another draft/)
+  assert.equal(host.now(), null, 'nothing to save')
   await tab.pressDraft('copyDraft')
-  assert.equal(tab.copied(), draft.work.text)
+  assert.equal(tab.copied(), draft.text)
 
   await tab.takeOurs()
-  assert.deepEqual([host.now()?.work.stamp, host.now()?.aside?.stamp], ['step 1', 'step 0'])
+  assert.equal(host.now()?.stamp, 'step 1')
+  assert.equal(host.dropped(), 0)
   void tab.pressDraft('discardDraft')
   await tab.settle()
   await tab.answerDialog(true)
-  assert.deepEqual([host.now()?.work.stamp, host.now()?.aside], ['step 1', null])
+  assert.equal(host.dropped(), 1)
+  assert.equal(tab.draftStrip(), '')
+  assert.equal(host.now()?.stamp, 'step 1', 'the work on screen stays')
 })
 
-test('a draft outlives a conflict that cannot be read', async () => {
+test('a conflict that cannot be read leaves the drafts alone', async () => {
   const draft = await draftOfOurs()
   const host = hostWith(draft)
   const tab = await openTab(false, host.api, 'git.conflict')
   assert.ok(!tab.editorShown())
-  assert.deepEqual(host.now(), draft)
+  assert.deepEqual([host.asked, host.now()], [[], null])
   tab.repo.broken = null
   await tab.repoChanged()
   assert.ok(tab.editorShown())
-  assert.match(tab.draftStrip(), /kept as a draft/)
+  assert.deepEqual(host.now(), draft)
 })
 
 test('a draft of a conflict resolved elsewhere can still be copied', async () => {
@@ -92,12 +107,13 @@ test('a saved merge says that the file is not written, and can be discarded', as
   void tab.pressDraft('discardDraft')
   await tab.settle()
   await tab.answerDialog(true)
+  assert.deepEqual(host.asked.at(-1), ['step 1', null], 'given up before drafts are looked for')
   assert.equal(host.now(), null)
   assert.equal(tab.draftStrip(), '')
 })
 
 test('a draft that cannot be understood is left out', async () => {
-  const host = hostWith({ v: 1, work: { stamp: 'step 1' } })
+  const host = hostWith({ v: 1, stamp: 'step 1' } as MergeWork)
   const tab = await openTab(false, host.api)
   assert.equal(host.now(), null)
   assert.ok(tab.editorShown())

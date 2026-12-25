@@ -10,7 +10,14 @@ import type * as vscode from 'vscode'
 import { FakeEmitter, loadOnVscode } from '../host-bundle.testkit.ts'
 
 type Provider = vscode.CustomEditorProvider<vscode.CustomDocument>
-type Tab = { text(): string; draft(): string | null }
+type Drafts = {
+  find(stamp: string | null): Promise<{ own: string | null; aside: string | null }>
+  dropAside(): Promise<void>
+}
+type Tab = { text(): string; drafts: Drafts }
+
+/** The page's work after `n` steps in the conflict `stamp`. */
+const work = (n: number, stamp = '1'): string => JSON.stringify({ stamp, n })
 
 const uri = { scheme: 'git-trace', query: '', path: '/f.txt (merge).gittrace' } as vscode.Uri
 const token = {} as vscode.CancellationToken
@@ -89,13 +96,15 @@ const startVscode = async (t: TestContext) => {
     )
     const panel = { webview, onDidDispose: closed.event } as unknown as vscode.WebviewPanel
     await provider.resolveCustomEditor(document, panel, token)
+    const { drafts } = tabs[tabs.length - 1]
     return {
       document,
       posted,
       pages,
       tell: (draft: string | null) => messages.fire({ t: 'draft', draft }),
-      /** The page starts: it asks for the draft it goes on with. */
-      load: () => tabs.at(-1)?.draft(),
+      /** The page shows a conflict: it asks for the draft to go on with. */
+      load: async (stamp: string | null = '1') => (await drafts.find(stamp)).own,
+      drafts,
       close: () => {
         closed.fire()
         document.dispose()
@@ -109,8 +118,8 @@ const startVscode = async (t: TestContext) => {
 test('saving a merge tab keeps its work, and the tab opened again has it', async (t) => {
   const { provider, changes, notes, open, kept } = await startVscode(t)
   const tab = await open()
-  assert.equal(tab.load(), null)
-  tab.tell('{"a":1}')
+  assert.equal(await tab.load(), null)
+  tab.tell(work(1))
   assert.deepEqual(changes, [tab.document])
   await provider.saveCustomDocument(tab.document, token)
   assert.deepEqual(
@@ -120,24 +129,24 @@ test('saving a merge tab keeps its work, and the tab opened again has it', async
   assert.equal((await kept()).length, 1)
   tab.close()
   assert.match(notes.join(), /f\.txt is not resolved yet/)
-  assert.equal((await open()).load(), '{"a":1}')
+  assert.equal(await (await open()).load(), work(1))
 })
 
 test('work told while a draft is being written is saved too', async (t) => {
   const { provider, open } = await startVscode(t)
   const tab = await open()
-  tab.tell('{"a":1}')
+  tab.tell(work(1))
   const saving = provider.saveCustomDocument(tab.document, token)
-  tab.tell('{"a":2}')
+  tab.tell(work(2))
   await saving
   tab.close()
-  assert.equal((await open()).load(), '{"a":2}')
+  assert.equal(await (await open()).load(), work(2))
 })
 
 test('the draft goes once the merge is applied or discarded, in a tab that is clean too', async (t) => {
   const { provider, saves, notes, open, kept } = await startVscode(t)
   const tab = await open()
-  tab.tell('{"a":1}')
+  tab.tell(work(1))
   await provider.saveCustomDocument(tab.document, token)
   tab.tell(null)
   assert.deepEqual(saves, [uri], 'a save turns the tab clean')
@@ -151,19 +160,50 @@ test('the draft goes once the merge is applied or discarded, in a tab that is cl
 test('a page that VS Code loads again goes on with work that was not saved', async (t) => {
   const { open } = await startVscode(t)
   const tab = await open()
-  tab.load()
-  tab.tell('{"a":1}')
-  assert.equal(tab.load(), '{"a":1}')
+  await tab.load()
+  tab.tell(work(1))
+  assert.equal(await tab.load(), work(1))
+})
+
+test('a rebase that stops again leaves the draft of the step before alone', async (t) => {
+  const { provider, changes, open, kept } = await startVscode(t)
+  const first = await open()
+  await first.load('1')
+  first.tell(work(1, '1'))
+  await provider.saveCustomDocument(first.document, token)
+  first.close()
+  changes.length = 0
+
+  const later = await open()
+  assert.deepEqual(await later.drafts.find('2'), { own: null, aside: work(1, '1') })
+  assert.deepEqual(changes, [], 'a tab just opened has nothing to save')
+  later.tell(work(1, '2'))
+  await provider.saveCustomDocument(later.document, token)
+  assert.equal((await kept()).length, 2)
+  later.close()
+  assert.equal(await (await open()).load('1'), work(1, '1'))
+  assert.equal(await (await open()).load('2'), work(1, '2'))
+})
+
+test('unsaved work for a conflict that is no longer there gets a draft of its own', async (t) => {
+  const { saves, open } = await startVscode(t)
+  const tab = await open()
+  await tab.load('1')
+  tab.tell(work(1, '1'))
+  assert.deepEqual(await tab.drafts.find('2'), { own: null, aside: work(1, '1') })
+  assert.deepEqual(saves, [uri], 'the tab has nothing unsaved any more')
+  await tab.drafts.dropAside()
+  assert.deepEqual(await tab.drafts.find('2'), { own: null, aside: null })
 })
 
 test('unsaved work comes back from the backup of a window that was closed', async (t) => {
   const { provider, storage, open, kept } = await startVscode(t)
   const tab = await open()
-  tab.tell('{"a":1}')
+  tab.tell(work(1))
   const destination = fileUri(path.join(storage, 'backups', 'one'))
   const backup = await provider.backupCustomDocument(tab.document, { destination }, token)
   assert.deepEqual(await kept(), [])
-  assert.equal((await open(backup.id)).load(), '{"a":1}')
+  assert.equal(await (await open(backup.id)).load(), work(1))
 })
 
 test('Save As does not pass for Apply', async (t) => {
@@ -175,15 +215,15 @@ test('Save As does not pass for Apply', async (t) => {
 test('Revert loads the page again with what was saved last, and later work counts again', async (t) => {
   const { provider, changes, open } = await startVscode(t)
   const tab = await open()
-  tab.load()
-  tab.tell('{"a":1}')
+  await tab.load()
+  tab.tell(work(1))
   await provider.saveCustomDocument(tab.document, token)
-  tab.tell('{"a":2}')
+  tab.tell(work(2))
   await provider.revertCustomDocument(tab.document, token)
   assert.equal(tab.pages.length, 2)
-  tab.tell('{"a":3}')
+  tab.tell(work(3))
   assert.equal(changes.length, 2, 'the page that is going away no longer counts')
-  assert.equal(tab.load(), '{"a":1}')
-  tab.tell('{"a":2}')
+  assert.equal(await tab.load(), work(1))
+  tab.tell(work(2))
   assert.equal(changes.length, 3)
 })

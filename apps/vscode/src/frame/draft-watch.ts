@@ -34,6 +34,8 @@ export const watchDraft = (page: StepSource, report: (draft: string | null) => v
 
   return {
     check,
+    /** Asks now, without waiting for a step to settle. */
+    compare,
     /** What the host already has: only a draft that differs from it is reported. */
     known: (draft: string | null): void => void (reported = draft),
     keep: (read: () => unknown): void => void (current = read),

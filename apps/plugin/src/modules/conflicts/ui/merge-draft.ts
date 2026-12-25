@@ -1,90 +1,97 @@
 // The unfinished merge of a tab as a draft, for a host that can keep one (VS Code; Orca has none). The
-// host saves the draft in place of the file, which only Apply writes. A draft goes back into the editor
-// only for the very conflict it was made for; after that it can be copied out or thrown away.
+// host saves the draft in place of the file, which only Apply writes. Each conflict has a draft of its
+// own, which goes back into the editor; the draft of another conflict can only be copied out.
 import type { Merge } from './merge-model.ts'
 import { $ } from '../../../core/ui/dom.utils.ts'
 
 /** What was merged, and the conflict (its stamp) it was merged for. */
-export type MergeWork = { stamp: string; merge: Merge; text: string }
-
-/** `aside`: work for an earlier conflict of the file, kept while a later one is being merged. */
-export type MergeDraft = { v: 1; work: MergeWork; aside: MergeWork | null }
+export type MergeWork = { v: 1; stamp: string; merge: Merge; text: string }
 
 /** What the host adds to `orca` when it keeps drafts. */
 export type DraftHost = {
-  read: () => Promise<unknown>
+  /** The draft of the conflict `stamp`, and the newest one of the file's other drafts. */
+  find: (stamp: string | null) => Promise<{ own: unknown; aside: unknown }>
+  dropAside: () => Promise<unknown>
   /** Asks `current` for the draft after each step of the person; null means there is none. */
-  keep: (current: () => MergeDraft | null) => void
+  keep: (current: () => MergeWork | null) => void
   onSaved: (listener: () => void) => void
 }
 
-const isWork = (value: unknown): value is MergeWork => {
-  const { stamp, text, merge } = (value ?? {}) as Partial<MergeWork>
-  return (
+const asWork = (value: unknown): MergeWork | null => {
+  const { v, stamp, text, merge } = (value ?? {}) as Partial<MergeWork>
+  const known =
+    v === 1 &&
     typeof stamp === 'string' &&
     typeof text === 'string' &&
     Array.isArray(merge?.segments) &&
     Array.isArray(merge.decisions)
-  )
-}
-
-const asDraft = (value: unknown): MergeDraft | null => {
-  const draft = value as Partial<MergeDraft> | null
-  if (draft?.v !== 1 || !isWork(draft.work)) return null
-  return { v: 1, work: draft.work, aside: isWork(draft.aside) ? draft.aside : null }
+  return known ? (value as MergeWork) : null
 }
 
 /** `workOf`: what the editor holds now, or null while there is nothing to lose. */
 export const createMergeDraft = (path: string, workOf: () => MergeWork | null) => {
   const host = (orca as unknown as { mergeDraft?: DraftHost }).mergeDraft
-  /** The draft the tab was opened with, until the conflict has been read. */
-  let unread: MergeDraft | null = null
+  let own: MergeWork | null = null
   let aside: MergeWork | null = null
   /** The host has the work on screen: it was saved, or came from there. */
   let kept = false
+  let dropping = false
 
   const paint = (): void => {
     const strip = $('.js-draft')
     strip.hidden = !aside && !(kept && workOf())
     $('.js-draft_copy').hidden = !aside
     $('.js-draft_text').textContent = aside
-      ? `A draft of an earlier conflict in ${path} is still here. It does not fit this one.`
+      ? `There is another draft of ${path}, from an earlier conflict or another window. It can only be copied out.`
       : `Your merge is kept as a draft. ${path} is not written until you press Apply.`
   }
 
-  const current = (): MergeDraft | null => {
+  const hideAside = (): void => {
+    aside = null
     paint()
-    if (unread) return unread
-    const work = workOf()
-    if (work) return { v: 1, work, aside }
-    return aside && { v: 1, work: aside, aside: null }
   }
 
+  host?.keep(() => {
+    paint()
+    return dropping ? null : workOf()
+  })
+  host?.onSaved(() => {
+    kept = true
+    paint()
+  })
+
   return {
-    load: async (): Promise<void> => {
-      unread = asDraft(await host?.read().catch(() => null))
-      host?.keep(current)
-      host?.onSaved(() => {
-        kept = true
-        paint()
-      })
+    /**
+     * Asks for the drafts to show with the conflict `stamp` (null: there is none to merge by lines).
+     * With `drop`, the work on screen is given up first, and its draft with it.
+     */
+    find: async (stamp: string | null, drop: boolean): Promise<void> => {
+      if (!host) return
+      dropping = drop
+      try {
+        const found = await host.find(stamp)
+        own = asWork(found.own)
+        aside = asWork(found.aside)
+      } catch {
+        own = null
+      } finally {
+        dropping = false
+      }
     },
-    /** The merge to go on with for the conflict `stamp` (null: there is none to merge by lines). */
-    resume: (stamp: string | null): Merge | undefined => {
-      const draft = unread
-      unread = null
-      const fits = draft !== null && draft.work.stamp === stamp
-      if (draft) aside = fits ? draft.aside : draft.work
-      kept = fits
-      paint()
-      return fits ? draft.work.merge : undefined
+    /** The merge to go on with for the conflict that is being opened. */
+    resume: (): Merge | undefined => {
+      kept = own !== null
+      const merge = own?.merge
+      own = null
+      return merge
     },
     paint,
     aside: () => aside,
-    /** Lets go of the draft of the earlier conflict. */
+    /** Takes the other draft off the screen; the host still has it. */
+    hideAside,
     dropAside: (): void => {
-      aside = null
-      paint()
+      void host?.dropAside()
+      hideAside()
     },
   }
 }

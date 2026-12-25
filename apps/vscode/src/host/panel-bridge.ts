@@ -1,7 +1,13 @@
 // Routes the plugin's panel traffic in VS Code: calls from webviews go to the handlers the worker
 // registered with `panels.handle` (or to storage, settings and the tab's stub), and the worker's
 // `panels.post` events reach every open webview, as Orca does for its panels and editor tabs.
-import type { FrameCall, FrameMessage, HostError, HostMessage } from '@/shared/bridge.types.ts'
+import type {
+  FoundDrafts,
+  FrameCall,
+  FrameMessage,
+  HostError,
+  HostMessage,
+} from '@/shared/bridge.types.ts'
 
 type Surface = 'panel' | 'editor'
 type Disposable = { dispose(): void }
@@ -29,8 +35,11 @@ export type FrameServices = {
 type FrameDocument = {
   /** The text of the stub file. */
   text: () => string
-  /** The unfinished work kept for the tab (JSON), in tabs that have any. */
-  draft?: () => string | null
+  /** The unfinished work kept for the tab, in tabs that have any. */
+  drafts?: {
+    find: (stamp: string | null) => Promise<FoundDrafts>
+    dropAside: () => Promise<void>
+  }
 }
 
 type Frame = {
@@ -128,8 +137,10 @@ export const createPanelBridge = (services: FrameServices) => {
           readOnly: true,
           content: { kind: 'text', text: frame.document.text() },
         }
-      case 'draft.get':
-        return frame.document?.draft?.() ?? null
+      case 'draft.find':
+        return frame.document?.drafts?.find(call.stamp)
+      case 'draft.dropAside':
+        return frame.document?.drafts?.dropAside()
     }
   }
 

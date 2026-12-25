@@ -21,7 +21,7 @@ test('the host hears of each new draft, and that there is none any more', async 
     acquireVsCodeApi: () => ({ postMessage: (m: FrameMessage) => void sent.push(m) }),
   })
   await import('./orca-frame.shim.ts')
-  type Draft = { read(): Promise<unknown>; keep(read: () => unknown): void }
+  type Draft = { find(stamp: string): Promise<unknown>; keep(read: () => unknown): void }
   const { orca } = page as unknown as {
     orca: { document: { get(): Promise<unknown> }; mergeDraft: Draft }
   }
@@ -32,11 +32,12 @@ test('the host hears of each new draft, and that there is none any more', async 
     page.dispatchEvent(Object.assign(new Event('message'), { data: reply }))
   }
 
-  let draft: unknown = { text: 'kept' }
-  const read = orca.mergeDraft.read()
-  answer('{"text":"kept"}')
-  assert.deepEqual(await read, draft)
+  let draft: unknown = null
   orca.mergeDraft.keep(() => draft)
+  const found = orca.mergeDraft.find('step 1')
+  answer({ own: '{"text":"kept"}', aside: null })
+  assert.deepEqual(await found, { own: { text: 'kept' }, aside: null })
+  draft = { text: 'kept' }
   page.dispatchEvent(new Event('click'))
   await pause(SETTLED_MS)
   assert.deepEqual(told(), [], 'the host has this one')
@@ -53,4 +54,15 @@ test('the host hears of each new draft, and that there is none any more', async 
   await applied
   await pause(SETTLED_MS)
   assert.deepEqual(told(), ['{"text":"more"}', null])
+
+  // Work given up for another conflict: the host hears it before the question.
+  draft = { text: 'last' }
+  page.dispatchEvent(new Event('input'))
+  await pause(SETTLED_MS)
+  draft = null
+  void orca.mergeDraft.find('step 2')
+  assert.deepEqual(
+    sent.slice(-2).map((m) => (m.t === 'draft' ? m.draft : m.call.method)),
+    [null, 'draft.find'],
+  )
 })

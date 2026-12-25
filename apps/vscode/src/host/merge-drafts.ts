@@ -1,5 +1,5 @@
-// Drafts of unfinished merges, in the extension's own storage: one file for each merge tab, named by a
-// hash of the tab's stub (repository and path). The conflicted file itself is never touched here.
+// Drafts of unfinished merges, in the extension's own storage: one file for each conflict, named by
+// the tab's stub (repository and path) and the conflict's stamp, both hashed. The conflicted file itself is never touched here.
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -30,17 +30,58 @@ export const readDraftFile = async (file: string): Promise<string | null> => {
   }
 }
 
+/** A draft and the file it is in. */
+export type StoredDraft = { file: string; draft: string }
+
+const hash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32)
+
+/** The conflict a draft was made for. */
+export const stampOf = (draft: string): string =>
+  String((JSON.parse(draft) as { stamp?: unknown }).stamp)
+
 export const createMergeDrafts = (folder: string) => {
-  const fileOf = (stub: string): string =>
-    path.join(folder, `${createHash('sha256').update(stub).digest('hex')}.json`)
+  const nameOf = (stub: string, stamp: string): string => `${hash(stub)}-${hash(stamp)}`
+
+  /** The files of every draft of one stub, newest first. */
+  const filesOf = async (stub: string): Promise<string[]> => {
+    const names = await readdir(folder).catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT') return []
+      throw err
+    })
+    const own = names.filter((name) => name.startsWith(hash(stub)) && name.endsWith('.json'))
+    const dated = await Promise.all(
+      own.map(async (name) => {
+        const file = path.join(folder, name)
+        return { file, at: (await stat(file).catch(() => null))?.mtimeMs ?? 0 }
+      }),
+    )
+    return dated.sort((a, b) => b.at - a.at).map(({ file }) => file)
+  }
 
   return {
-    read: (stub: string): Promise<string | null> => readDraftFile(fileOf(stub)),
-    write: (stub: string, draft: string): Promise<void> => writeDraftFile(fileOf(stub), draft),
-    /** Removes the draft `known`; one that another window saved since stays. */
-    remove: async (stub: string, known: string): Promise<void> => {
-      const file = fileOf(stub)
-      if ((await readDraftFile(file)) === known) await rm(file, { force: true })
+    /** The draft of the conflict `stamp`, and the newest of the stub's others. */
+    find: async (stub: string, stamp: string | null) => {
+      const found: { own: StoredDraft | null; aside: StoredDraft | null } = {
+        own: null,
+        aside: null,
+      }
+      for (const file of await filesOf(stub)) {
+        const fits = stamp !== null && path.basename(file).startsWith(nameOf(stub, stamp))
+        const place = fits && !found.own ? 'own' : 'aside'
+        if (found[place]) continue
+        const draft = await readDraftFile(file)
+        if (draft !== null) found[place] = { file, draft }
+      }
+      return found
+    },
+    write: async (stub: string, draft: string): Promise<StoredDraft> => {
+      const file = path.join(folder, `${nameOf(stub, stampOf(draft))}.json`)
+      await writeDraftFile(file, draft)
+      return { file, draft }
+    },
+    /** Removes a draft; one that another window saved in its place stays. */
+    remove: async ({ file, draft }: StoredDraft): Promise<void> => {
+      if ((await readDraftFile(file)) === draft) await rm(file, { force: true })
     },
     /** Removes the drafts, and leftovers of a crash, that are too old. */
     sweep: async (now = Date.now()): Promise<void> => {
