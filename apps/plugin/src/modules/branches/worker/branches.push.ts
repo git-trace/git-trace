@@ -12,11 +12,22 @@ import {
   describe,
   isKnownThere,
   routeOf,
+  stampOf,
 } from './push-route.ts'
 
 const DETACHED_PUSH = 'HEAD is detached; check out a branch to push'
 
-export type PushRequest = { branch?: string; force?: boolean; remote?: string; to?: PushTarget }
+const movedAway = (branch: string): string =>
+  `Nothing was pushed: ${branch} no longer goes where the dialog said, because the checked-out ` +
+  'branch or the Git config changed. Choose Push again to see where it goes now.'
+
+export type PushRequest = {
+  branch?: string
+  force?: boolean
+  remote?: string
+  to?: PushTarget
+  stamp?: string
+}
 
 /** The checked-out branch; '' when HEAD is detached. */
 const checkedOut = async (repo: string): Promise<string> =>
@@ -34,10 +45,11 @@ export const pushPlan = async (
 ): Promise<PushPlan> => {
   const branch = assertRefName(req.branch, 'branch')
   const route = await routeOf(repo, branch, (await checkedOut(repo)) === branch, req.remote)
+  const stamp = stampOf(route)
   if (route.kind === 'fixed') {
     const { to, setsUpstream } = route
     const isNew = to.seenAt !== '' && !(await isKnownThere(repo, to))
-    return { question: null, target: describe(to), isNew, setsUpstream }
+    return { stamp, question: null, target: describe(to), isNew, setsUpstream }
   }
   const question = {
     upstream: describe(route.upstream),
@@ -46,7 +58,7 @@ export const pushPlan = async (
     preferred: route.decided ?? 'own',
     retracks: retracks(route),
   }
-  return { question }
+  return { stamp, question }
 }
 
 /** The one place the push goes to; refuses to guess between the two of a choice. */
@@ -68,13 +80,16 @@ const settle = (
 
 /**
  * Pushes `branch` (default: the checked-out branch), creating its upstream when it has none. With
- * `remote`, pushes there instead; `to` answers the question of `pushPlan`.
+ * `remote`, pushes there instead; `to` answers the question of `pushPlan`. With the `stamp` of that
+ * plan it goes where the plan said or nowhere: a checkout or a config change since then may have moved
+ * the destination, and the person agreed to the one they saw.
  */
 export const push = async (repo: string, req: PushRequest = {}): Promise<string> => {
   const head = await checkedOut(repo)
   const branch = req.branch ? assertRefName(req.branch, 'branch') : head
   if (!branch) throw new GitError(DETACHED_PUSH)
   const route = await routeOf(repo, branch, branch === head, req.remote)
+  if (req.stamp !== undefined && req.stamp !== stampOf(route)) throw new GitError(movedAway(branch))
   const { to, setsUpstream } = settle(branch, route, req.to)
   const options = [
     ...(req.force ? await forceFlags(repo, branch, { ...to, name: describe(to) }) : []),

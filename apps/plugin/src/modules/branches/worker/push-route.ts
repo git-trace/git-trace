@@ -1,5 +1,6 @@
 // Where a push of a branch lands: one answer for the dialog that announces it and the push that follows.
 // It follows git's own rules (push remote, push refspecs, upstream, push.default) for that one branch.
+import { createHash } from 'node:crypto'
 import type { PushTarget } from '#src/modules/branches/branches.types.ts'
 import { gitConfig, runGit } from '../../../core/worker/git-runner.ts'
 import { assertRemote, defaultRemote, trackedUpstream } from './branches.sync.ts'
@@ -30,6 +31,19 @@ export const describe = ({ remote, ref }: Destination): string => {
   // A URL may carry a password, which has no place in a dialog.
   if (isUrl(remote)) return `${name} on ${remote.replace(/\/\/[^/@]*@/, '//')}`
   return isBranch ? `${remote}/${name}` : `${name} on ${remote}`
+}
+
+/**
+ * Tells routes apart by where they lead and what they do to the upstream, not by what has been fetched.
+ * A hash, because a remote given by its URL may carry a password.
+ */
+export const stampOf = (route: PushRoute): string => {
+  const place = ({ remote, ref }: Destination): string[] => [remote, ref]
+  const parts =
+    route.kind === 'fixed'
+      ? [place(route.to), route.setsUpstream]
+      : [place(route.own), place(route.upstream), route.decided]
+  return createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('hex')
 }
 
 export const isKnownThere = async (repo: string, { seenAt }: Destination): Promise<boolean> => {

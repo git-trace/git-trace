@@ -47,8 +47,11 @@ export type PushTargets = {
   retracks: boolean
 }
 
-/** What a push of a branch will do, worked out the same way as the push itself does. */
-export type PushPlan =
+/**
+ * What a push of a branch will do, worked out the same way as the push itself does. `stamp` stands for
+ * the place it names: sent back with the push, it keeps the push from going anywhere else.
+ */
+export type PushPlan = { stamp: string } & (
   | {
       question: null
       /** Where it lands: "origin/foo", or "refs/for/main on origin". */
@@ -59,6 +62,7 @@ export type PushPlan =
     }
   /** The branch tracks one of another name, and the person has to choose. */
   | { question: PushTargets }
+)
 
 /** Writes the branch area handles, by `op`. */
 export type BranchAction =
@@ -67,9 +71,17 @@ export type BranchAction =
   | { op: 'pull'; rebase?: boolean; remote?: string; branch?: string }
   /**
    * Pushes `branch` (default: the checked-out one), to `remote` when given. `to` is the answer for a
-   * branch that tracks one of another name; without it such a push is refused.
+   * branch that tracks one of another name; without it such a push is refused. `stamp` is the one of
+   * the plan the person agreed to; a push that would go elsewhere by now is refused.
    */
-  | { op: 'push'; branch?: string; force?: boolean; remote?: string; to?: PushTarget }
+  | {
+      op: 'push'
+      branch?: string
+      force?: boolean
+      remote?: string
+      to?: PushTarget
+      stamp?: string
+    }
   | { op: 'updateBranch'; branch: string }
   | { op: 'checkout'; ref: string; remote?: boolean; detach?: boolean }
   | { op: 'createBranch'; name: string; start?: string; checkout?: boolean }

@@ -121,7 +121,7 @@ Create `modules/<m>/` with `<m>.types.ts`, `<m>.protocol.ts`, `worker/<m>.worker
 - `buildCommand` sets `GIT_LITERAL_PATHSPECS=1` and `GIT_EDITOR=true`. Never start anything interactive.
 - Repositories named `\\wsl.localhost\<Distro>\…` run git inside the distro. Turn paths git prints into host paths with `hostPath`.
 - A view empties itself as soon as the panel moves to another repository, and drops answers that arrive for the one before; an action takes its repository before the first `await`.
-- A push names its remote and refspec (`git push -- <remote> refs/heads/<b>:<ref>`), so no config makes it send another branch.
+- A push names its remote and refspec (`git push -- <remote> refs/heads/<b>:<ref>`), so no config makes it send another branch. The dialog sends back the `stamp` of the plan it showed, and a push that would go elsewhere by then is refused.
 - Keep slow queries lazy: `git branch --contains` and the author list are read only when asked for.
 - Stub files go only in `.git/git-trace/` or an excluded `.git-trace/`, and `editor-stub.ts` only ever removes its own extensions.
 - Worker handlers throw `GitError` with a readable message; `safe(...)` passes the message and a stable `code` to the panel.
