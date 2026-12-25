@@ -1,15 +1,6 @@
 // The git the extension runs is the one VS Code uses, wherever it is.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -28,12 +19,13 @@ const makeGit = (name: string): string => {
 
 type Runner = {
   locateGit: () => Promise<void>
-  runGit: (repo: string, args: string[], options?: { timeoutMs: number }) => Promise<string>
+  runGit: (repo: string, args: string[]) => Promise<string>
+  writeGit: (repo: string, args: string[], options?: { input: string }) => Promise<string>
 }
 
-/** The runner once VS Code's Git extension and the `git.path` setting have answered so. */
-const runnerWith = async (extension: object | undefined, setting: unknown, ofFolder?: unknown) => {
-  const { locateGit, runGit } = await loadOnVscode<Runner>('host/git-process.testkit.ts', {
+/** The runners once VS Code's Git extension and the `git.path` setting have answered so. */
+const gitWith = async (extension: object | undefined, setting: unknown, ofFolder?: unknown) => {
+  const { locateGit, ...runners } = await loadOnVscode<Runner>('host/git-process.testkit.ts', {
     extensions: { getExtension: () => extension },
     workspace: {
       getConfiguration: () => ({
@@ -43,11 +35,16 @@ const runnerWith = async (extension: object | undefined, setting: unknown, ofFol
     },
   })
   await locateGit()
-  return runGit
+  return runners
 }
 
-const whichRuns = async (extension: object | undefined, setting: unknown): Promise<string> =>
-  (await (await runnerWith(extension, setting))(root, ['version'])).trim()
+/** Which git reads and writes both run. */
+const whichRuns = async (...answers: Parameters<typeof gitWith>): Promise<string> => {
+  const { runGit, writeGit } = await gitWith(...answers)
+  const read = (await runGit(root, ['version'])).trim()
+  assert.equal((await writeGit(root, ['version'])).trim(), read)
+  return read
+}
 
 const extensionWith = (getAPI: () => object) => ({ activate: async () => ({ getAPI }) })
 const turnedOff = extensionWith(() => {
@@ -75,43 +72,22 @@ test('otherwise it is the git on the PATH', async () => {
 
 test('a git.path that the opened folder sets is not run', posix, async () => {
   const planted = makeGit('planted')
-  const runGit = await runnerWith(undefined, null, planted)
-  assert.match(await runGit(root, ['version']), /^git version/)
+  assert.match(await whichRuns(undefined, null, planted), /^git version/)
 })
 
-const isAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
-test('the git of git.path is stopped with its hooks when its time is up', posix, async () => {
-  const real = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
-  // A wrapper that stays: git is then a child of what was started, not the process itself.
-  const wrapper = path.join(root, 'wrapped-git')
-  writeFileSync(wrapper, `#!/bin/sh\n"${real}" "$@"\n`)
-  chmodSync(wrapper, 0o755)
-  const repo = path.join(root, 'repo')
-  const hooks = path.join(root, 'hooks')
-  const pids = path.join(root, 'pids')
-  mkdirSync(repo)
-  mkdirSync(hooks)
-  const slow = `#!/bin/sh\nsleep 30 &\necho $PPID $$ $! > "${pids}"\nwait\n`
-  writeFileSync(path.join(hooks, 'pre-commit'), slow, { mode: 0o755 })
-
-  const runGit = await runnerWith(undefined, wrapper)
-  await runGit(repo, ['init', '-q'])
-  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', `core.hooksPath=${hooks}`]
-  const commit = [...identity, 'commit', '--allow-empty', '-qm', 'late']
-  await assert.rejects(runGit(repo, commit, { timeoutMs: 600 }), {
-    code: 'git_timeout',
-    message: 'git commit timed out after 1 s',
-  })
-  const started = readFileSync(pids, 'utf8').trim().split(/\s+/).map(Number)
-  assert.equal(started.length, 3)
-  assert.deepEqual(started.filter(isAlive), [])
-  await assert.rejects(runGit(repo, ['rev-parse', '--verify', 'HEAD']), 'no commit came after it')
+test('git started for a write prints into files and has a session of its own', posix, async () => {
+  // Says what it was started with: where its output goes, and whether it leads its process group.
+  const probe = makeGit('probe')
+  writeFileSync(
+    probe,
+    `#!/bin/sh
+[ -p /dev/fd/1 ] || [ -S /dev/fd/1 ] || echo file
+[ "$(ps -o pgid= -p $$ | tr -d ' ')" = $$ ] && echo leader
+for last; do :; done
+echo "$last"
+cat
+`,
+  )
+  const { writeGit } = await gitWith(undefined, probe)
+  assert.equal(await writeGit(root, ['add'], { input: 'typed' }), 'file\nleader\nadd\ntyped')
 })
