@@ -1,10 +1,11 @@
-// Registers the branches request, the palette commands for fetch, pull and push, and the ones that open
+// Registers the branches requests, the palette commands for fetch, pull and push, and the ones that open
 // the panel's pickers (Checkout to…, Pull from…).
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { GitActionOp } from '#src/core/shared/action.types.ts'
 import type { WorkerContext } from '#src/core/worker/worker.types.ts'
 import { lastLines, repoOf, safe } from '../../../core/worker/handler.utils.ts'
 import { conflictInfo } from '../../conflicts/worker/conflicts.ts'
+import { pushTargets } from './branches.push.ts'
 import { branches } from './branches.read.ts'
 
 const NO_FOCUS = 'No Git workspace is focused'
@@ -49,6 +50,10 @@ export const registerBranches = (orca: OrcaWorkerApi, ctx: WorkerContext): void 
   orca.panels.handle(
     'git.branches',
     safe((input) => branches(repoOf(input))),
+  )
+  orca.panels.handle(
+    'git.pushTargets',
+    safe((input) => pushTargets(repoOf(input), input.branch)),
   )
   orca.commands.register('gittrace.fetch', paletteCommand(ctx, 'fetch'))
   orca.commands.register('gittrace.pull', paletteCommand(ctx, 'pull'))

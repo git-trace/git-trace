@@ -31,13 +31,32 @@ export type Branches = {
   remotesList: string[]
 }
 
+/** Where a push lands: the remote branch of the same name, or the upstream. */
+export type PushTarget = 'own' | 'upstream'
+
+/** The choice before pushing a branch that tracks a remote branch of another name. */
+export type PushTargets = {
+  /** The branch it tracks ("origin/main"). */
+  upstream: string
+  /** The remote branch of its own name ("origin/foo"), and whether it is known to exist. */
+  own: string
+  ownExists: boolean
+  /** What the git config asks for; the branch of its own name when it says nothing. */
+  preferred: PushTarget
+  /** Pushing to its own name also makes that the upstream. */
+  retracks: boolean
+}
+
 /** Writes the branch area handles, by `op`. */
 export type BranchAction =
   | { op: 'fetch' }
   /** Pulls the upstream, or `branch` of `remote` (both or neither); `rebase` overrides pullMode once. */
   | { op: 'pull'; rebase?: boolean; remote?: string; branch?: string }
-  /** Pushes `branch` (default: the checked-out one), to `remote` when given. */
-  | { op: 'push'; branch?: string; force?: boolean; remote?: string }
+  /**
+   * Pushes `branch` (default: the checked-out one), to `remote` when given. `to` is the answer for a
+   * branch that tracks one of another name; without it such a push is refused.
+   */
+  | { op: 'push'; branch?: string; force?: boolean; remote?: string; to?: PushTarget }
   | { op: 'updateBranch'; branch: string }
   | { op: 'checkout'; ref: string; remote?: boolean; detach?: boolean }
   | { op: 'createBranch'; name: string; start?: string; checkout?: boolean }

@@ -6,7 +6,8 @@ import { assertRefName, assertRev } from '../../../core/worker/git-guards.ts'
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 import { splitRemoteName } from './branches.parse.ts'
 import { remoteNames } from './branches.read.ts'
-import { NETWORK, pullArgs, pullSource, push, trackedUpstream } from './branches.sync.ts'
+import { push } from './branches.push.ts'
+import { NETWORK, pullArgs, pullSource, trackedUpstream } from './branches.sync.ts'
 
 /** Runs git with the arguments given as plain parameters. */
 const git = (repo: string, ...args: string[]): Promise<string> => runGit(repo, args)
@@ -47,12 +48,26 @@ const updateBranch = async (repo: string, branchInput: string): Promise<string> 
   return gitOnline(repo, 'fetch', tracked.remote, `${tracked.merge}:refs/heads/${branch}`)
 }
 
-const createBranch = (repo: string, a: { name: string; start?: string; checkout?: boolean }) => {
+/** True when `start` is the branch called `name` on one of the remotes. */
+const isRemoteTwin = async (repo: string, start: string, name: string): Promise<boolean> => {
+  const short = start.replace(/^refs\/remotes\//, '')
+  return (await remoteNames(repo)).some((remote) => short === `${remote}/${name}`)
+}
+
+/**
+ * Git makes a branch started from origin/main track origin/main, and a push would then land there.
+ * Only a branch named after the remote branch it starts from keeps that upstream.
+ */
+const createBranch = async (
+  repo: string,
+  a: { name: string; start?: string; checkout?: boolean },
+): Promise<string> => {
   const created = assertRefName(a.name, 'branch name')
   const base = a.start ? assertRev(a.start) : 'HEAD'
+  const track = (await isRemoteTwin(repo, base, created)) ? [] : ['--no-track']
   return a.checkout
-    ? git(repo, 'checkout', '-b', created, base, '--')
-    : git(repo, 'branch', created, base)
+    ? git(repo, 'checkout', ...track, '-b', created, base, '--')
+    : git(repo, 'branch', ...track, created, base)
 }
 
 const deleteBranch = async (
@@ -80,7 +95,7 @@ export const branchActions: ActionHandlers<BranchAction> = {
     const source = await pullSource(repo, a)
     return runGit(repo, [...pullArgs(mode), ...source], NETWORK)
   },
-  push: (repo, a) => push(repo, a.branch, a.force, a.remote),
+  push: (repo, a) => push(repo, a),
   updateBranch: (repo, a) => updateBranch(repo, a.branch),
   checkout: (repo, a) => checkout(repo, a),
   createBranch: (repo, a) => createBranch(repo, a),
