@@ -82,12 +82,14 @@ export const push = async (branch?: string, remote?: string): Promise<void> => {
     toast(DETACHED_TITLE, DETACHED_HINT, { kind: 'error' })
     return
   }
+  const { repo } = state
   let question: TargetQuestion | null
   try {
     question = await askedTargets(name, remote)
   } catch (err) {
     return toastError('Push failed', err)
   }
+  if (repo !== state.repo) return
   const answer = await ask({
     ok: 'Push',
     title: remote ? `Push ${name} to ${remote}` : 'Push ' + name,
@@ -112,12 +114,14 @@ export const checkout = async (
 ): Promise<void> => {
   const label = opts.remote ? splitRemote(ref).branch : shortRev(ref)
   const args = { ref, ...opts }
+  const { repo } = state
   try {
     await act('checkout', args, { success: `Checked out ${label}` })
     return
   } catch (err) {
     const reason = errorText(err)
-    if (!BLOCKED_BY_LOCAL_CHANGES.test(reason)) {
+    // Asking now would offer to stash the changes of the repository the panel has moved on to.
+    if (!BLOCKED_BY_LOCAL_CHANGES.test(reason) || repo !== state.repo) {
       toastError('Checkout failed', err)
       return
     }
@@ -134,6 +138,7 @@ export const checkout = async (
     )
     if (!stashed) return
     await tryAct('checkout', args, {
+      repo,
       success: `Checked out ${label}. Your changes are in the stash.`,
     })
   }
@@ -186,11 +191,12 @@ export const deleteBranch = async (name: string, remote = false): Promise<void> 
   if (!agreed) return
 
   const success = `Deleted ${name}`
+  const { repo } = state
   try {
     await act('deleteBranch', { name, remote }, { success })
   } catch (err) {
     // Only a local delete can be retried as a forced one.
-    if (remote || !/not fully merged/i.test(errorText(err))) {
+    if (remote || repo !== state.repo || !/not fully merged/i.test(errorText(err))) {
       toastError('Delete failed', err)
       return
     }

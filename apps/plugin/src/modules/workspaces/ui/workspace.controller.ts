@@ -5,10 +5,11 @@ import { clearChangesDiff } from '../../changes/ui/changes.view.ts'
 import { conflictsDialog } from '../../conflicts/ui/conflicts.dialog.ts'
 import { resetDetails } from '../../log/ui/details.view.ts'
 import { resetLogFilters } from '../../log/ui/log-filters.view.ts'
+import { closeRebase } from '../../rebase/ui/rebase.dialog.ts'
 import { HOST_NAME } from '../../../core/shared/host-name.ts'
 import { $, writePref } from '../../../core/ui/dom.utils.ts'
 import { esc } from '../../../core/ui/format.utils.ts'
-import { toast, toastError } from '../../../core/ui/overlay.ts'
+import { cancelDialog, hideMenu, toast, toastError } from '../../../core/ui/overlay.ts'
 import { closeQuickPick } from '../../../core/ui/quick-pick.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
 import { PREF_KEYS } from '../../../core/ui/ui.constants.ts'
@@ -46,10 +47,14 @@ export const setRepo = async (path: string | null): Promise<void> => {
     lastOp: '',
   } satisfies Partial<typeof state>
   Object.assign(state, fresh)
-  // An open picker lists the refs of the previous repository; a pick there would run on this one.
+  // An open menu, picker or dialog is about the previous repository; what it does would run on this
+  // one, and between worktrees of a project it would even work, since they share their commits.
+  hideMenu()
   closeQuickPick()
-  resetLogFilters()
+  cancelDialog()
+  closeRebase()
   conflictsDialog.close()
+  resetLogFilters()
   renderSwitcher()
   resetDetails()
   clearChangesDiff()

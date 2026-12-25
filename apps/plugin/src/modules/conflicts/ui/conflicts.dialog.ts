@@ -7,7 +7,7 @@ import { plural } from '../../../core/ui/format.utils.ts'
 import { tryAct } from '../../../core/ui/git-actions.service.ts'
 import { ask, closePopups, toast, toastError } from '../../../core/ui/overlay.ts'
 import { git, state } from '../../../shell/panel.store.ts'
-import { errorText } from '../../../core/ui/request.service.ts'
+import { errorText, request } from '../../../core/ui/request.service.ts'
 import { OP_TITLES } from '../../../core/ui/ui.constants.ts'
 import { refreshAll } from '../../workspaces/ui/workspace.controller.ts'
 import { dialogHtml } from './conflicts-dialog.view.ts'
@@ -56,13 +56,18 @@ const paint = (): void => {
   box.querySelector<HTMLElement>('.p-conflicts_list')?.focus()
 }
 
-const fetchInfo = async (): Promise<ConflictInfo> => {
-  dialog.info = await git('git.conflicts')
-  return dialog.info
+/** Reads the conflicts of the repository on show; null when the panel moved on to another meanwhile. */
+const fetchInfo = async (): Promise<ConflictInfo | null> => {
+  const { repo } = state
+  const info = await git('git.conflicts')
+  if (repo !== state.repo) return null
+  dialog.info = info
+  return info
 }
 
 const close = (): void => {
   dialog.shown = false
+  dialog.info = null
   host().hidden = true
   host().innerHTML = ''
 }
@@ -71,9 +76,11 @@ const open = async (): Promise<void> => {
   closePopups()
   dialog.shown = true
   dialog.selected = new Set()
+  const { repo } = state
   try {
-    await fetchInfo()
+    if (!(await fetchInfo())) return
   } catch (err) {
+    if (repo !== state.repo) return
     dialog.shown = false
     return toastError('Could not read the conflicts', err)
   }
@@ -133,7 +140,9 @@ const settleWholeFile = async (
   path: string,
   why: Parameters<typeof reasonText>[0],
 ): Promise<void> => {
+  const { repo } = state
   const labels = dialog.info ?? (await fetchInfo().catch(() => null))
+  if (repo !== state.repo) return
   const sides: [Side, string, string | undefined][] = [
     ['ours', 'Accept Yours', labels?.oursLabel],
     ['theirs', 'Accept Theirs', labels?.theirsLabel],
@@ -149,12 +158,14 @@ const settleWholeFile = async (
 
 /** One conflicted file: a whole-file choice when lines cannot be merged, else the merge editor tab. */
 const resolve = async (path: string): Promise<void> => {
+  const { repo } = state
   let data
   try {
     data = await git('git.conflict', { path })
   } catch (err) {
     return toastError('Could not read the conflict', err)
   }
+  if (repo !== state.repo) return
   if (data.deleted === 'both') return settleBothDeleted(path)
   if (data.whole) return settleWholeFile(path, data.whole)
   try {
@@ -173,8 +184,8 @@ const acceptSelected = async (side: Side): Promise<void> => {
 }
 
 /** After a failed continue: a rebase may simply have stopped again at the next commit. */
-const explainFailure = async (op: Operation, err: unknown): Promise<void> => {
-  const latest = await git('git.conflicts').catch(() => null)
+const explainFailure = async (repo: string, op: Operation, err: unknown): Promise<void> => {
+  const latest = await request('git.conflicts', { repo }).catch(() => null)
   const stoppedAgain = latest?.op && latest.files.length > 0
   if (stoppedAgain) {
     toast('Stopped at the next conflict', `${plural(latest.files.length, 'file')} to resolve`)
@@ -190,17 +201,20 @@ const finish = async (
   step: FinishStep,
   op: Operation | null = dialog.info?.op ?? null,
 ): Promise<void> => {
+  const { repo } = state
   if (step === 'commitMerge') {
-    if (await tryAct('commitMerge', {}, { success: 'Merge committed' })) close()
+    const done = await tryAct('commitMerge', {}, { success: 'Merge committed' })
+    if (done && repo === state.repo) close()
     return
   }
-  if (!op) return
+  if (!op || !repo) return
   try {
     await git('git.action', { op: step, what: op }, 120_000)
     toast(step === 'skip' ? 'Commit skipped' : `${OP_TITLES[op]} continued`)
   } catch (err) {
-    await explainFailure(op, err)
+    await explainFailure(repo, op, err)
   }
+  if (repo !== state.repo) return
   close()
   state.lastOp = step
   void refreshAll()

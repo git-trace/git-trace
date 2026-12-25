@@ -6,6 +6,7 @@ import { $, closest } from '../../../core/ui/dom.utils.ts'
 import { plural, shortRev } from '../../../core/ui/format.utils.ts'
 import { tryAct } from '../../../core/ui/git-actions.service.ts'
 import { closePopups, toast, toastError } from '../../../core/ui/overlay.ts'
+import { request } from '../../../core/ui/request.service.ts'
 import { git, state } from '../../../shell/panel.store.ts'
 import { type RebaseFooter, dialogHtml } from './rebase-dialog.view.ts'
 import {
@@ -20,7 +21,12 @@ import {
 // Reworded commits run the commit hooks; the worker gives up a little before this.
 const REBASE_TIMEOUT_MS = 120_000
 
+const MOVED_TITLE = 'Interactive rebase closed'
+const MOVED_HINT = 'The panel moved to another repository or worktree. Nothing was rebased.'
+
 const dialog = {
+  /** The repository the plan was read from; the rebase runs there and nowhere else. */
+  repo: '',
   from: '',
   title: '',
   original: [] as RebaseCommit[],
@@ -58,6 +64,14 @@ const close = (): void => {
   host().innerHTML = ''
 }
 
+/** Closes the dialog because the panel now shows another repository; a plan in the making is lost. */
+export const closeRebase = (): void => {
+  if (host().hidden) return
+  const planned = !changesNothing(dialog.steps, dialog.original)
+  close()
+  if (planned) toast(MOVED_TITLE, MOVED_HINT, { kind: 'warn', timeout: 8000 })
+}
+
 const move = (from: number, to: number): void => {
   const moved = moveStep(dialog.steps, from, to)
   if (moved === dialog.steps) return
@@ -66,18 +80,19 @@ const move = (from: number, to: number): void => {
 }
 
 const start = async (): Promise<void> => {
-  if (!footer().ready) return
+  if (host().hidden || !footer().ready) return
+  const { repo } = dialog
   const steps = toRequest(dialog.steps)
   const kept = steps.filter((s) => s.action !== 'drop').length
   close()
   const done = await tryAct(
     'rebaseSteps',
     { from: dialog.from, steps },
-    { quiet: true, timeoutMs: REBASE_TIMEOUT_MS },
+    { quiet: true, timeoutMs: REBASE_TIMEOUT_MS, repo },
   )
   if (!done) return
   // An edit step stops the rebase on purpose, without conflicts: say how to go on.
-  const status = await git('git.status').catch(() => null)
+  const status = await request('git.status', { repo }).catch(() => null)
   if (status?.inProgress === 'rebase') {
     toast('Rebase paused', 'Amend the commit, then use Continue Rebase in the banner.', {
       kind: 'warn',
@@ -163,14 +178,18 @@ const bind = (): void => {
 /** Opens the dialog for the commits from `commit` (included) up to HEAD. */
 export const openRebase = async (commit: Commit): Promise<void> => {
   closePopups()
+  const { repo } = state
+  if (!repo) return
   let commits: RebaseCommit[]
   try {
     commits = (await git('git.rebasePlan', { from: commit.hash })).commits
   } catch (err) {
     return toastError('Cannot rebase from this commit', err)
   }
+  if (repo !== state.repo) return
   const branch = state.branches?.head.branch ?? 'HEAD'
   Object.assign(dialog, {
+    repo,
     from: commit.hash,
     title: `Rebase ${branch} from ${shortRev(commit.hash)} · ${plural(commits.length, 'commit')}`,
     original: commits,
