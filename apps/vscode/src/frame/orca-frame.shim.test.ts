@@ -62,7 +62,7 @@ test('the host hears of each new draft, and that there is none any more', async 
   draft = null
   void orca.mergeDraft.find('step 2')
   assert.deepEqual(
-    sent.slice(-2).map((m) => (m.t === 'draft' ? m.draft : m.call.method)),
+    sent.slice(-2).map((m) => (m.t === 'draft' ? m.draft : m.t === 'call' && m.call.method)),
     [null, 'draft.find'],
   )
 })

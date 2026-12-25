@@ -16,6 +16,7 @@ type Handler = (payload: unknown) => unknown
 declare const acquireVsCodeApi: () => { postMessage(message: FrameMessage): void }
 
 const channel = acquireVsCodeApi()
+channel.postMessage({ t: 'loaded' })
 const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 const listeners: Record<EventScope, Map<string, Set<Handler>>> = {
   plugin: new Map(),
