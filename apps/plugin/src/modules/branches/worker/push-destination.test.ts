@@ -1,5 +1,6 @@
 // A push of one branch moves that branch and no other, whatever the git config would add to a bare
 // `git push`: every case here is a config under which git itself pushes other branches, or elsewhere.
+import { chmodSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { assert, test } from 'orca/testing'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
@@ -217,7 +218,10 @@ test('a branch whose remote branch was deleted is announced as new again', async
   })
 })
 
-/** What may happen in a terminal while the push dialog of foo is open, and where foo went before it. */
+/**
+ * What may happen in a terminal while the push dialog of foo is open, and where foo went before it.
+ * ROOT stands for the folder of the sandbox.
+ */
 const MEANWHILE: Record<string, { before?: string[]; change: string[]; to?: 'own' | 'upstream' }> =
   {
     'another branch was checked out, and the review refspec is for HEAD': {
@@ -239,6 +243,19 @@ const MEANWHILE: Record<string, { before?: string[]; change: string[]; to?: 'own
       change: ['branch', '-q', '--set-upstream-to=origin/release', 'foo'],
       to: 'upstream',
     },
+    'the remote got another URL': {
+      change: ['remote', 'set-url', 'origin', 'ROOT/fork.git'],
+    },
+    'the remote got a URL of its own for pushes': {
+      change: ['remote', 'set-url', '--push', 'origin', 'ROOT/fork.git'],
+    },
+    'the remote got a second URL for pushes': {
+      before: ['remote', 'set-url', '--push', 'origin', 'ROOT/origin.git'],
+      change: ['remote', 'set-url', '--push', '--add', 'origin', 'ROOT/fork.git'],
+    },
+    'the config sends pushes for that URL elsewhere': {
+      change: ['config', 'url.ROOT/fork.pushInsteadOf', 'ROOT/origin'],
+    },
   }
 
 for (const [what, { before, change, to }] of Object.entries(MEANWHILE))
@@ -248,9 +265,11 @@ for (const [what, { before, change, to }] of Object.entries(MEANWHILE))
       run(repo, 'remote', 'add', 'fork', `${root}/fork.git`)
       run(repo, 'push', '-q', 'origin', 'main:refs/heads/release')
       twoAhead(repo)
-      if (before) run(repo, ...before)
+      const inTerminal = (args: string[]): string =>
+        run(repo, ...args.map((arg) => arg.replaceAll('ROOT', root)))
+      if (before) inTerminal(before)
       const { stamp } = await pushPlan(repo, { branch: 'foo' })
-      run(repo, ...change)
+      inTerminal(change)
       const was = tips(root)
       const answer = { branch: 'foo', stamp, ...(to ? { to } : {}) }
       for (const force of [false, true])
@@ -271,6 +290,55 @@ for (const [what, { before, change, to }] of Object.entries(MEANWHILE))
     })
   })
 
+test('nor when the remote is itself a URL, which the config now sends elsewhere', async () => {
+  await withRemote(async ({ repo, root }) => {
+    for (const name of ['contributor', 'fork'])
+      run(root, 'init', '-q', '--bare', '-b', 'main', `${root}/${name}.git`)
+    run(repo, 'branch', 'patch')
+    run(repo, 'config', 'branch.patch.remote', `${root}/contributor.git`)
+    run(repo, 'config', 'branch.patch.merge', 'refs/heads/patch')
+    const { stamp } = await pushPlan(repo, { branch: 'patch' })
+    run(repo, 'config', `url.${root}/fork.insteadOf`, `${root}/contributor`)
+    await assert.rejects(push(repo, { branch: 'patch', stamp }), /nothing was pushed/i)
+    assert.deepEqual(tips(root, 'fork.git'), {})
+    const again = await pushPlan(repo, { branch: 'patch' })
+    await push(repo, { branch: 'patch', stamp: again.stamp })
+    assert.deepEqual(tips(root, 'fork.git'), { patch: 'base' })
+  })
+})
+
+test('the password in the URL of a remote is in no answer and no error', async () => {
+  await withRemote(async ({ repo, root }) => {
+    const said: string[] = []
+    const listen = (err: unknown): void => void said.push(JSON.stringify([String(err), err]))
+    const urls = ['https://me:s3cret@127.0.0.1:1/app.git', 'https://me:s3cret@127.0.0.1:1/b.git']
+    run(repo, 'remote', 'set-url', 'origin', urls[0])
+    const plan = await pushPlan(repo, { branch: 'main' })
+    said.push(JSON.stringify(plan))
+    await push(repo, { branch: 'main', stamp: plan.stamp }).catch(listen)
+    run(repo, 'remote', 'set-url', 'origin', urls[1])
+    await push(repo, { branch: 'main', stamp: plan.stamp }).catch(listen)
+
+    // Stands in for a git that is ended while it lists the remotes: what it printed is all there is.
+    const { env } = process
+    const before = env.PATH
+    const cut = `case "$*" in *"remote -v"*) echo "origin	${urls[1]} (push)"; exit 9;; esac`
+    writeFileSync(path.join(root, 'git'), `#!/bin/sh\n${cut}\nPATH='${before}' exec git "$@"\n`)
+    chmodSync(path.join(root, 'git'), 0o755)
+    env.PATH = `${root}:${before}`
+    try {
+      await pushPlan(repo, { branch: 'main' }).catch(listen)
+    } finally {
+      env.PATH = before
+    }
+    assert.equal(said.length, 4, said.join('\n'))
+    assert.match(said[1], /unable to access/)
+    assert.match(said[2], /nothing was pushed/i)
+    assert.match(said[3], /could not read where/i)
+    assert.equal(said.join('\n').includes('s3cret'), false)
+  })
+})
+
 test('new commits, a fetch or a config of another branch do not stand in the way of a push', async () => {
   await withRemote(async ({ repo, root }) => {
     twoAhead(repo)
@@ -280,6 +348,7 @@ test('new commits, a fetch or a config of another branch do not stand in the way
       commitFile(repo, `later ${remote}`)
       run(repo, 'fetch', '-q')
       run(repo, 'config', 'branch.main.pushRemote', 'elsewhere')
+      run(repo, 'remote', 'add', `other-${remote}`, '../elsewhere.git')
       await push(repo, { branch: 'foo', stamp, ...picked })
       assert.equal(tips(root).foo, `later ${remote}`)
     }

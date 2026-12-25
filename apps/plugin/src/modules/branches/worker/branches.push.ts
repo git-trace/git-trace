@@ -19,7 +19,8 @@ const DETACHED_PUSH = 'HEAD is detached; check out a branch to push'
 
 const movedAway = (branch: string): string =>
   `Nothing was pushed: ${branch} no longer goes where the dialog said, because the checked-out ` +
-  'branch or the Git config changed. Choose Push again to see where it goes now.'
+  'branch, the URL of the remote or another Git setting changed. Choose Push again to see where it ' +
+  'goes now.'
 
 const switched = (was: string, now: string): string =>
   `Nothing was pushed: ${now || 'no branch'} is checked out now, ` +
@@ -52,7 +53,7 @@ export const pushPlan = async (
 ): Promise<PushPlan> => {
   const branch = assertRefName(req.branch, 'branch')
   const route = await routeOf(repo, branch, (await checkedOut(repo)) === branch, req.remote)
-  const stamp = stampOf(route)
+  const stamp = await stampOf(repo, route)
   if (route.kind === 'fixed') {
     const { to, setsUpstream } = route
     const isNew = to.seenAt !== '' && !(await isKnownThere(repo, to))
@@ -100,7 +101,8 @@ export const push = async (repo: string, req: PushRequest = {}): Promise<string>
   const branch = req.branch ? assertRefName(req.branch, 'branch') : head
   if (!branch) throw new GitError(DETACHED_PUSH)
   const route = await routeOf(repo, branch, branch === head, req.remote)
-  if (req.stamp !== undefined && req.stamp !== stampOf(route)) throw new GitError(movedAway(branch))
+  if (req.stamp !== undefined && req.stamp !== (await stampOf(repo, route)))
+    throw new GitError(movedAway(branch))
   const { to, setsUpstream } = settle(branch, route, req.to)
   const options = [
     ...(req.force ? await forceFlags(repo, branch, { ...to, name: describe(to) }) : []),
