@@ -1,11 +1,13 @@
 // Conflicts for the merge editor: which files are in conflict, the three versions of one file, and the
 // writes that settle it. Everything goes through git, so repositories git reaches inside WSL work too.
 import type {
-  ConflictData,
+  ConflictHead,
   ConflictInfo,
+  VersionHead,
   WholeReason,
 } from '#src/modules/conflicts/conflicts.types.ts'
 import type { Side } from '#src/core/shared/git.types.ts'
+import { splitText } from '../../../core/shared/text-parts.ts'
 import { assertPaths } from '../../../core/worker/git-guards.ts'
 import { parseStatus } from '../../changes/worker/status.parse.ts'
 import { GitError, runGitBuffer } from '../../../core/worker/git-runner.ts'
@@ -17,6 +19,9 @@ export { operationInProgress }
 
 /** A stage bigger than this is only offered as a whole-file Yours/Theirs choice. */
 export const MAX_MERGE_BYTES = 1 << 20
+
+/** One answer to the panel holds at most 1 MiB, and a conflict sends the first part of four versions. */
+const PART_BYTES = 192 * 1024
 
 /** Two-letter status codes of an unmerged path and how the panel words them. */
 const CODE_WORDS = new Map<string, string>([
@@ -88,23 +93,43 @@ const wholeFileReason = ({ base, ours, theirs }: Blobs): WholeReason => {
   return given.every(looksLikeText) ? false : 'binary'
 }
 
+const partsOf = (blob: Buffer): string[] => splitText(blob.toString('utf8'), PART_BYTES)
+
+const headOf = (sha: string, blob: Buffer): VersionHead => {
+  const parts = partsOf(blob)
+  return { sha, text: parts[0], parts: parts.length }
+}
+
+/** A later part of a version, by its blob: the content behind a hash cannot change between parts. */
+export const readVersionPart = async (
+  repo: string,
+  sha: unknown,
+  part: number,
+): Promise<{ text: string }> => {
+  if (typeof sha !== 'string' || !/^[0-9a-f]{40,64}$/.test(sha)) throw new GitError('Invalid blob')
+  const blob = await loadStage(repo, { mode: '', sha })
+  const text = blob ? partsOf(blob)[part] : undefined
+  if (text === undefined) throw new GitError('That part of the file does not exist')
+  return { text }
+}
+
 /**
  * The working file as the index would store it (clean filters applied), so edits made after the
  * conflict appeared can be told from the untouched markers. Null when it cannot be read as text.
  */
-const workingCopyText = async (repo: string, path: string): Promise<string | null> => {
+const workingCopy = async (repo: string, path: string): Promise<VersionHead | null> => {
   try {
     const sha = await gitText(repo, ['hash-object', '-w', '--', path])
     const blob = await runGitBuffer(repo, ['cat-file', 'blob', sha], {
       maxBytes: MAX_MERGE_BYTES + 1,
     })
-    return looksLikeText(blob) ? blob.toString('utf8') : null
+    return looksLikeText(blob) ? headOf(sha, blob) : null
   } catch {
     return null
   }
 }
 
-const deletedBy = (st: IndexStages): ConflictData['deleted'] => {
+const deletedBy = (st: IndexStages): ConflictHead['deleted'] => {
   if (!st.ours && !st.theirs) return 'both'
   if (!st.ours) return 'ours'
   if (!st.theirs) return 'theirs'
@@ -112,7 +137,7 @@ const deletedBy = (st: IndexStages): ConflictData['deleted'] => {
 }
 
 /** The three versions of a conflicted file as git stores them; `whole` says why only a whole side fits. */
-export const readConflict = async (repo: string, path: string): Promise<ConflictData> => {
+export const readConflict = async (repo: string, path: string): Promise<ConflictHead> => {
   assertPaths([path])
   const st = await readStages(repo, path)
   if (!hasAnyStage(st)) throw new GitError(`${path} is not in conflict`)
@@ -122,14 +147,15 @@ export const readConflict = async (repo: string, path: string): Promise<Conflict
     theirs: await loadStage(repo, st.theirs),
   }
   const whole = wholeFileReason(blobs)
-  const asText = (b: Buffer | null): string | null => (whole ? null : (b?.toString('utf8') ?? ''))
+  const head = (slot: keyof Blobs): VersionHead | null =>
+    whole ? null : headOf(st[slot]?.sha ?? '', blobs[slot] ?? Buffer.from(''))
   const modeSource = st.ours ?? st.theirs ?? st.base
   return {
     path,
-    base: asText(blobs.base),
-    ours: asText(blobs.ours),
-    theirs: asText(blobs.theirs),
-    current: whole ? null : await workingCopyText(repo, path),
+    base: head('base'),
+    ours: head('ours'),
+    theirs: head('theirs'),
+    current: whole ? null : await workingCopy(repo, path),
     whole,
     deleted: deletedBy(st),
     mode: modeSource?.mode ?? '100644',

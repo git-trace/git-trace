@@ -155,9 +155,9 @@ test('a conflicting merge stops, and the conflict endpoint returns all three ver
       [[NOTES, 'both modified']],
     )
     const sides = await worker.request('git.conflict', { repo: dir, path: NOTES })
-    assert.equal(sides.base, ORIGINAL)
-    assert.equal(sides.ours, lines('alpha', 'beta from main', 'gamma'))
-    assert.equal(sides.theirs, lines('alpha', 'beta from develop', 'gamma'))
+    assert.equal(sides.base?.text, ORIGINAL)
+    assert.equal(sides.ours?.text, lines('alpha', 'beta from main', 'gamma'))
+    assert.equal(sides.theirs?.text, lines('alpha', 'beta from develop', 'gamma'))
   })
 })
 

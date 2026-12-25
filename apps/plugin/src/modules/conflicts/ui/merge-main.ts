@@ -12,10 +12,12 @@ import type { MergeSide } from '#src/modules/conflicts/ui/merge-model.ts'
 import { mountMergeEditor } from './merge-editor.ts'
 import { ask, toastError } from '../../../core/ui/overlay.ts'
 import { errorText, request } from '../../../core/ui/request.service.ts'
+import { loadConflict, saveResult } from './merge-transfer.service.ts'
 
 let stub: MergeStub
 let editor: ReturnType<typeof mountMergeEditor> | null = null
 let finished = false
+let saving = false
 
 const parseStub = (text: string): MergeStub | null => {
   try {
@@ -66,19 +68,19 @@ const acceptSide = async (side: MergeSide): Promise<boolean> => {
 }
 
 const host = {
+  /** The editor keeps its content until the save has succeeded, so a failed one can be repeated. */
   apply: async (content: string): Promise<boolean> => {
+    if (saving) return false
+    saving = true
     try {
-      await request('git.action', {
-        repo: stub.repo,
-        op: 'writeResolved',
-        path: stub.path,
-        content,
-      })
+      await saveResult(stub.repo, stub.path, content)
       await showDone('Saved the Result and marked it resolved.')
       return true
     } catch (err) {
       toastError('Could not save the Result', err)
       return false
+    } finally {
+      saving = false
     }
   },
   acceptSide,
@@ -120,16 +122,21 @@ const open = (info: ConflictInfo, data: ConflictData): void => {
 }
 
 const load = async (): Promise<void> => {
-  const [info, data] = await Promise.all([
+  const [info, read] = await Promise.all([
     request('git.conflicts', { repo: stub.repo }),
-    request('git.conflict', { repo: stub.repo, path: stub.path }).catch(() => null),
+    loadConflict(stub.repo, stub.path).then(
+      (data) => ({ data }),
+      (error: unknown) => ({ error }),
+    ),
   ])
-  if (!data || !info.files.some((f) => f.path === stub.path))
+  // Only the list tells that the conflict is gone; any other failure to read it is shown as it is.
+  if (!info.files.some((f) => f.path === stub.path))
     return showState(
       `${stub.path} is not in conflict`,
       'It was resolved, or the operation was finished or aborted. You can close this tab.',
     )
-  open(info, data)
+  if ('error' in read) throw read.error
+  open(info, read.data)
 }
 
 const onState = async (e: MouseEvent): Promise<void> => {
