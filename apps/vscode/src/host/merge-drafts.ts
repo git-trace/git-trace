@@ -59,18 +59,32 @@ export const createMergeDrafts = (folder: string) => {
   }
 
   return {
-    /** The draft of the conflict `stamp`, and the newest of the stub's others. */
+    /**
+     * The draft of the conflict `stamp`, and the newest of the stub's others. One that cannot be read
+     * is passed over, and `failure` says why.
+     */
     find: async (stub: string, stamp: string | null) => {
-      const found: { own: StoredDraft | null; aside: StoredDraft | null } = {
+      const found: { own: StoredDraft | null; aside: StoredDraft | null; failure: unknown } = {
         own: null,
         aside: null,
+        failure: null,
       }
-      for (const file of await filesOf(stub)) {
+      const files = await filesOf(stub).catch((err: unknown) => {
+        found.failure = err
+        return []
+      })
+      for (const file of files) {
         const fits = stamp !== null && path.basename(file).startsWith(nameOf(stub, stamp))
         const place = fits && !found.own ? 'own' : 'aside'
         if (found[place]) continue
-        const draft = await readDraftFile(file)
-        if (draft !== null) found[place] = { file, draft }
+        try {
+          const draft = await readDraftFile(file)
+          if (draft === null) continue
+          stampOf(draft)
+          found[place] = { file, draft }
+        } catch (err) {
+          found.failure = err
+        }
       }
       return found
     },
@@ -81,7 +95,8 @@ export const createMergeDrafts = (folder: string) => {
     write: async (stub: string, draft: string, known: StoredDraft | null): Promise<StoredDraft> => {
       const name = path.join(folder, nameOf(stub, stampOf(draft)))
       const usual = known?.file.startsWith(name) ? known.file : `${name}.json`
-      const there = await readDraftFile(usual)
+      // One that cannot be read is not free either.
+      const there = await readDraftFile(usual).catch(() => undefined)
       const free = there === null || (usual === known?.file && there === known.draft)
       const file = free ? usual : `${name}-${randomUUID()}.json`
       await writeDraftFile(file, draft)

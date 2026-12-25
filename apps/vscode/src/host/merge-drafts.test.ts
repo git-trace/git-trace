@@ -23,9 +23,9 @@ test('each conflict of a file has its own draft; the newest other one is found b
   await utimes(one.file, past, past)
   const two = await drafts.write('stub', draftOf('2'), null)
   await drafts.write('other stub', draftOf('3'), null)
-  assert.deepEqual(await drafts.find('stub', '1'), { own: one, aside: two })
-  assert.deepEqual(await drafts.find('stub', '3'), { own: null, aside: two })
-  assert.deepEqual(await drafts.find('stub', null), { own: null, aside: two })
+  assert.deepEqual(await drafts.find('stub', '1'), { own: one, aside: two, failure: null })
+  assert.deepEqual(await drafts.find('stub', '3'), { own: null, aside: two, failure: null })
+  assert.deepEqual(await drafts.find('stub', null), { own: null, aside: two, failure: null })
 })
 
 test('two windows that merge one conflict keep a draft each', async (t) => {
