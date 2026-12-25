@@ -4,7 +4,7 @@
 import { GitError, runGit } from '../../../core/worker/git-runner.ts'
 
 /** For a push to the branch of the same name: git makes the reflog check itself, since 2.30. */
-export const FORCE_SAME_NAME = ['--force-with-lease', '--force-if-includes']
+const FORCE_SAME_NAME = ['--force-with-lease', '--force-if-includes']
 
 const TOO_OLD =
   'Force push needs Git 2.30 or newer: an older Git cannot tell whether the remote has commits ' +
@@ -29,26 +29,29 @@ const everContained = async (repo: string, branch: string, tip: string): Promise
 }
 
 /**
- * For a push of `branch` to its upstream of another name. git's own check would look at the reflog of
- * a local branch called like the upstream and refuse every time, so it is made here, and the lease
- * names the commit that was checked.
+ * The options that make a force push of `branch` safe. git's own check looks at the reflog of the local
+ * branch called like the remote one, so for a remote branch of another name it would refuse every time:
+ * there the check is made here, and the lease names the commit that was checked.
  */
-export const forceToUpstream = async (
+export const forceFlags = async (
   repo: string,
   branch: string,
-  upstream: { name: string; ref: string },
+  to: { ref: string; name: string; seenAt: string },
 ): Promise<string[]> => {
-  const found = await runGit(repo, ['rev-parse', '--quiet', '--verify', `${branch}@{upstream}`], {
-    okExitCodes: [0, 1, 128],
-  })
+  if (to.ref === `refs/heads/${branch}`) return FORCE_SAME_NAME
+  const found = to.seenAt
+    ? await runGit(repo, ['rev-parse', '--quiet', '--verify', to.seenAt], {
+        okExitCodes: [0, 1, 128],
+      })
+    : ''
   const tip = found.trim()
   // Never fetched, or deleted on the remote: git refuses if the branch exists there after all.
   if (!tip) return ['--force-with-lease']
   if (!(await everContained(repo, branch, tip))) {
     throw new GitError(
-      `${upstream.name} has commits that ${branch} never contained. ` +
+      `${to.name} has commits that ${branch} never contained. ` +
         'Nothing was pushed: pull them first, or they would be lost.',
     )
   }
-  return [`--force-with-lease=${upstream.ref}:${tip}`]
+  return [`--force-with-lease=${to.ref}:${tip}`]
 }
