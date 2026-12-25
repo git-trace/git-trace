@@ -16,9 +16,9 @@
       "categories": ["panels", "commands", "keybindings"],
       "releases": [
         {
-          "version": "0.1.6",
-          "commit": "bbba6968de9f6afc8058e77fd651fc84de989a1f",
-          "contentHash": "ef54eb9af6c53bdb5d59f4bc50343ad672d08355dbe56cfc738098cd56b3ed94",
+          "version": "0.1.7",
+          "commit": "458a1265c488119401d5c5b1ff4eec6b7e549dcd",
+          "contentHash": "d2e50cfd76e359e57e94ee93e540822b6b21bab2c828bad5f3faad3db40c31d8",
           "execution": "trusted-worker",
           "minimumOrca": "1.4.291",
           "name": "Git Trace",
@@ -156,6 +156,102 @@
               }
             ]
           }
+        },
+        {
+          "version": "0.1.6",
+          "commit": "bbba6968de9f6afc8058e77fd651fc84de989a1f",
+          "contentHash": "ef54eb9af6c53bdb5d59f4bc50343ad672d08355dbe56cfc738098cd56b3ed94",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.291",
+          "name": "Git Trace",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Git Trace"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Fetch"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Update (Pull)"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Push"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Checkout to…"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Pull from…"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Log"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Changes"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Show Worktrees"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Resolve Conflicts"
+            },
+            {
+              "kind": "commands",
+              "name": "Git Trace: Switch Project or Worktree"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "keybindings",
+              "name": "Mod+Shift+U",
+              "detail": "gittrace.pull"
+            },
+            {
+              "kind": "keybindings",
+              "name": "Mod+Shift+B",
+              "detail": "gittrace.checkout"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Merge",
+              "detail": ".gittrace"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Diff",
+              "detail": ".gitdiff"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Git Trace Blame",
+              "detail": ".gitblame"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Git"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "notifications:show",
+            "storage:own",
+            "settings:own"
+          ],
+          "fileTypes": ["gittrace", "gitdiff", "gitblame"],
+          "editorFileTypes": ["gittrace", "gitdiff", "gitblame"]
         },
         {
           "version": "0.1.5",
