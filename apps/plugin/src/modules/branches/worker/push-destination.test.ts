@@ -4,6 +4,7 @@ import path from 'node:path'
 import { assert, test } from 'orca/testing'
 import type { BranchAction } from '#src/modules/branches/branches.types.ts'
 import { branchActions } from './branches.actions.ts'
+import { pushPlan } from './branches.push.ts'
 import { commitFile, ctx, run, upstreamOf, withRemote } from './remote-sandbox.testkit.ts'
 
 const push = (repo: string, fields: Omit<Extract<BranchAction, { op: 'push' }>, 'op'> = {}) =>
@@ -160,5 +161,58 @@ test('a force push through a renaming refspec cannot lose a commit of a teammate
     run(repo, 'commit', '-q', '--amend', '-m', 'work on foo, again')
     await assert.rejects(push(repo, { force: true }), /origin\/dev\/foo has commits/)
     assert.equal(tips(root)['dev/foo'], 'theirs')
+  })
+})
+
+/** What the dialog says about pushing `branch`, in one line. */
+const announced = async (repo: string, branch: string, remote?: string): Promise<string> => {
+  const plan = await pushPlan(repo, { branch, ...(remote ? { remote } : {}) })
+  if (plan.question) return `ask: ${plan.question.own} or ${plan.question.upstream}`
+  return [plan.target, plan.isNew && 'new', plan.setsUpstream && 'upstream']
+    .filter(Boolean)
+    .join(', ')
+}
+
+test('the dialog names the place the push goes to, whatever the config says', async () => {
+  await withRemote(async ({ repo, root }) => {
+    run(root, 'init', '-q', '--bare', '-b', 'main', `${root}/fork.git`)
+    run(repo, 'remote', 'add', 'fork', `${root}/fork.git`)
+    twoAhead(repo)
+    run(repo, 'branch', 'topic')
+    assert.equal(await announced(repo, 'foo'), 'origin/foo')
+    assert.equal(await announced(repo, 'topic'), 'origin/topic, new, upstream')
+    assert.equal(await announced(repo, 'foo', 'fork'), 'fork/foo, new')
+
+    run(repo, 'config', 'remote.pushDefault', 'fork')
+    assert.equal(await announced(repo, 'foo'), 'fork/foo, new')
+    await push(repo)
+    assert.equal(tips(root, 'fork.git').foo, 'work on foo')
+    assert.equal(await announced(repo, 'foo'), 'fork/foo')
+    assert.equal(await announced(repo, 'topic'), 'fork/topic, new, upstream')
+
+    run(repo, 'config', 'branch.foo.pushRemote', 'origin')
+    assert.equal(await announced(repo, 'foo'), 'origin/foo')
+    run(repo, 'config', 'remote.origin.push', 'HEAD:refs/for/main')
+    assert.equal(await announced(repo, 'foo'), 'refs/for/main on origin')
+    run(repo, 'config', 'remote.origin.push', 'refs/heads/*:refs/heads/dev/*')
+    assert.equal(await announced(repo, 'foo'), 'origin/dev/foo, new')
+    assert.equal(await announced(repo, 'topic'), 'fork/topic, new, upstream')
+  })
+})
+
+test('a remote given by its URL is shown without the password in it, and never called new', async () => {
+  await withRemote(async ({ repo }) => {
+    run(repo, 'branch', 'patch')
+    run(repo, 'config', 'branch.patch.merge', 'refs/heads/patch')
+    run(repo, 'config', 'branch.patch.remote', 'https://me:s3cret@example.test/app.git')
+    assert.equal(await announced(repo, 'patch'), 'patch on https://example.test/app.git')
+  })
+})
+
+test('a branch whose remote branch was deleted is announced as new again', async () => {
+  await withRemote(async ({ repo }) => {
+    twoAhead(repo)
+    run(repo, 'push', '-q', 'origin', '--delete', 'foo')
+    assert.equal(await announced(repo, 'foo'), 'origin/foo, new')
   })
 })

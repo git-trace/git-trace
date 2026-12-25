@@ -31,8 +31,9 @@ const pushButton = (
 ): SyncButton => {
   let tip: string
   if (!upstream) tip = onBranch ? 'Push and set an upstream branch…' : 'Push…'
-  else if (ahead > 0) tip = `Push ${plural(ahead, 'commit')} to ${upstream}…`
-  else tip = `Push to ${upstream}: nothing to push`
+  // Counted against the upstream; a push may go elsewhere (a fork), which its dialog says.
+  else if (ahead > 0) tip = `Push… (${plural(ahead, 'commit')} ahead of ${upstream})`
+  else tip = `Push… (nothing ahead of ${upstream})`
   return { action: 'push', count: ahead, tip, due: ahead > 0 || (!upstream && onBranch) }
 }
 

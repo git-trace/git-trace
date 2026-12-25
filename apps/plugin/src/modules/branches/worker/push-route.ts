@@ -7,7 +7,7 @@ import { destinationOf } from './push-refspec.ts'
 
 export const HEADS = 'refs/heads/'
 
-/** A ref of a remote, and the local revision that says where it was last seen ('' when unknown). */
+/** A ref of a remote, and the local revision that says where it was last seen ('' without one). */
 export type Destination = { remote: string; ref: string; seenAt: string }
 
 export type PushRoute =
@@ -21,12 +21,14 @@ export type PushRoute =
       decided: PushTarget | null
     }
 
+const isUrl = (remote: string): boolean => /[:\\]|^\.{0,2}\//.test(remote)
+
 /** "origin/foo"; a ref that is no branch, or a remote given by its URL, is spelled out. */
 export const describe = ({ remote, ref }: Destination): string => {
   const isBranch = ref.startsWith(HEADS)
   const name = isBranch ? ref.slice(HEADS.length) : ref
   // A URL may carry a password, which has no place in a dialog.
-  if (/[:\\]|^\.{0,2}\//.test(remote)) return `${name} on ${remote.replace(/\/\/[^/@]*@/, '//')}`
+  if (isUrl(remote)) return `${name} on ${remote.replace(/\/\/[^/@]*@/, '//')}`
   return isBranch ? `${remote}/${name}` : `${name} on ${remote}`
 }
 
@@ -46,7 +48,10 @@ const configList = async (repo: string, key: string): Promise<string[]> => {
 const at = (remote: string, ref: string): Destination => ({
   remote,
   ref,
-  seenAt: ref.startsWith(HEADS) ? `refs/remotes/${remote}/${ref.slice(HEADS.length)}` : '',
+  seenAt:
+    ref.startsWith(HEADS) && !isUrl(remote)
+      ? `refs/remotes/${remote}/${ref.slice(HEADS.length)}`
+      : '',
 })
 
 /**
@@ -92,7 +97,9 @@ export const routeOf = async (
 
   const own = at(remote, ownRef)
   if (!tracked) return { kind: 'fixed', to: own, setsUpstream: needsUpstream }
-  const upstream = { remote: tracked.remote, ref: tracked.merge, seenAt: `${branch}@{upstream}` }
+  const upstream = at(tracked.remote, tracked.merge)
+  // git knows the upstream's own remote-tracking branch, wherever the fetch config puts it.
+  if (upstream.seenAt) upstream.seenAt = `${branch}@{upstream}`
   const triangular = remote !== tracked.remote
   if (tracked.merge === ownRef)
     return { kind: 'fixed', to: triangular ? own : upstream, setsUpstream: false }

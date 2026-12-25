@@ -5,7 +5,7 @@ import type { GitActionOp } from '#src/core/shared/action.types.ts'
 import type { WorkerContext } from '#src/core/worker/worker.types.ts'
 import { lastLines, repoOf, safe } from '../../../core/worker/handler.utils.ts'
 import { conflictInfo } from '../../conflicts/worker/conflicts.ts'
-import { pushTargets } from './branches.push.ts'
+import { pushPlan } from './branches.push.ts'
 import { branches } from './branches.read.ts'
 
 const NO_FOCUS = 'No Git workspace is focused'
@@ -52,8 +52,8 @@ export const registerBranches = (orca: OrcaWorkerApi, ctx: WorkerContext): void 
     safe((input) => branches(repoOf(input))),
   )
   orca.panels.handle(
-    'git.pushTargets',
-    safe((input) => pushTargets(repoOf(input), input.branch)),
+    'git.pushPlan',
+    safe((input) => pushPlan(repoOf(input), input)),
   )
   orca.commands.register('gittrace.fetch', paletteCommand(ctx, 'fetch'))
   orca.commands.register('gittrace.pull', paletteCommand(ctx, 'pull'))
